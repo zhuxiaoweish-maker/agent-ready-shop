@@ -5,7 +5,7 @@ import { createServerDeps } from '../server/deps';
 import { ProductCard } from './_components/product-card';
 import { SearchIcon } from './_components/icons';
 import { StoreShell } from './_components/store-shell';
-import { buildCatalogView } from './_view-models/catalog';
+import { buildCatalogView, CATALOG_COPY } from './_view-models/catalog';
 
 /**
  * 商品列表页 `/`。
@@ -19,7 +19,7 @@ import { buildCatalogView } from './_view-models/catalog';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: '商品｜SHEPHERD',
+  title: `${CATALOG_COPY.title}｜SHEPHERD`,
 };
 
 interface CatalogPageProps {
