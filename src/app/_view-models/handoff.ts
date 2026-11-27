@@ -345,8 +345,11 @@ function freeShippingNote(fields: AmountFields): string | null {
 /**
  * 五段金额逐行。字段只从传入的快照取，不做任何加减乘除；
  * 折扣行编号决定是否渲染成红色。
+ *
+ * 导出给下单页复用：五段金额的符号与格式只该有一份实现，
+ * 两个页面不能各自拼一遍（`formatTWD` 之外不再有第二个格式化路径）。
  */
-function buildSummary(fields: AmountFields, title: string): HandoffSummary {
+export function buildSummary(fields: AmountFields, title: string): HandoffSummary {
   return {
     title,
     lines: [
@@ -390,7 +393,8 @@ function buildSummary(fields: AmountFields, title: string): HandoffSummary {
   };
 }
 
-function buildValidity(quote: QuoteDto, now: Date): HandoffValidity {
+/** 报价有效期文案（下单页复用；`now` 由调用方传入，不读时钟）。 */
+export function buildValidity(quote: QuoteDto, now: Date): HandoffValidity {
   const expiresAt = new Date(quote.expires_at);
   const clock = taipeiClock(expiresAt);
   if (clock === null) {
@@ -409,7 +413,8 @@ function buildValidity(quote: QuoteDto, now: Date): HandoffValidity {
   };
 }
 
-function specLabelOf(product: ProductDto | undefined): string | null {
+/** 规格值以「・」连接（下单页的商品明细复用同一条展示规则）。 */
+export function specLabelOf(product: ProductDto | undefined): string | null {
   if (product === undefined) return null;
   const values = Object.values(product.specs)
     .map((value) => value.trim())
