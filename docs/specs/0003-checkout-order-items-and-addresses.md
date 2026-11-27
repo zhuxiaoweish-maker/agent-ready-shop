@@ -104,6 +104,8 @@ depends_on:
   - `parseAddressBook(raw: string | null): AddressBook`：JSON.parse + 逐欄位驗證（zod 或手寫 narrow），任一條壞掉只丟該條；整體壞掉回空簿。版本欄位 `version: 1`，未來遷移點。
 - 新模組 `src/lib/address-book-storage.ts`（唯一碰 `localStorage` 的檔案）：`isStorageAvailable()`, `loadAddressBook()`, `saveAddressBook(book)`；`try/catch` 吞 quota / SecurityError；SSR 時回空簿（`typeof window === 'undefined'`）。
 - React 邊界：`useAddressBook()` hook 只在 `'use client'` 島裡用；本地狀態初始化用 `useState(() => ...)` 會與 SSR 不一致，需 `useEffect` 後載入或 `useSyncExternalStore`，首屏先渲染「載入中/空白」再補卡。
+- 地址簿不變量（T2 已實現，UI 直接依賴）：非空簿恰好一條 `isDefault` 且排第一；`selectedId` 永遠指向現存條目；新增即選中；刪除預設地址 → 自動把剩餘第一條設為預設（確認框需點名將被提升的那條）；刪光回到空簿。
+- Email 歸屬：Email 是地址條目的一部分（切換地址即切換 Email），不是訂單層級欄位；選中地址後隨其他三欄一起進入 `recipient`。
 - 地址欄位沿用 `RecipientDto` 三必填 + email 選填，長度上限取 `RECIPIENT_MAX_LENGTHS`；不新增手機格式校驗。
 - 選中地址 → confirm 請求體只送 `toConfirmRecipient(selected)`；未選地址時顯示「新增收貨地址」入口，CTA 不可用（與現有 `canSubmitCheckout` 同一謂詞）。
 - 文案（全部集中在 checkout view model 的 `CHECKOUT_COPY` 或新 `address-copy.ts`）：含「地址僅儲存在此裝置」與「清除此裝置上的地址」。不得出現 AI/助理字樣（D-12 守衛例外只有結帳金額的 95 折列）。
@@ -128,6 +130,8 @@ depends_on:
 - 圖片仍是 `cdn-v2.dogcatstar.com` 熱鏈（D-20 已知風險）；新增的收據快照也只是把 URL 存下來，若 CDN 之後加防盜鏈，fallback 是 `public/products/<id>.jpg`（不在本 spec 範圍，登記風險即可）。
 - localStorage 明文保存個資：設備丟失/共用電腦是已知風險；頁面提供「清除本裝置地址」按鈕緩解，且不與任何帳號綁定。
 - 既有訂單（image_snapshot 為 NULL）收據顯示佔位，不回流改寫歷史資料。
+- **規格字串過長（已知限制）**：`specLabelOf()` 把 `product.specs` 的所有 value 用「・」串起來，而 `specs` 存的是選項全集而不是已選規格；真實商品會出現很長的規格字串。本期只在 UI 做 2 行 clamp + 省略號，正解是資料層在 Cart 行上記「已選規格」（屬於目錄/交易模型變更，不在本 spec 範圍，留待 v2）。
+- 地址列表的管理連結高度 36px，低於 44px 觸控通則；這是 Open Design 允許的例外（主要選取區仍 ≥44px），使用者驗收時確認可接受。
 
 ## Testing Decisions
 
