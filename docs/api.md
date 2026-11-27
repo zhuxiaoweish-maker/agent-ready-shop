@@ -26,7 +26,7 @@
 | PATCH | `/api/carts/[id]` | 改车（绝对清单） | web | 预留同步调整；省略的商品即移除 |
 | GET | `/api/handoffs/[token]` | 交接链接预览 | web | 已成交时 `order` 非 null（收据） |
 | POST | `/api/handoffs/[token]/confirm` | **唯一成交入口** | **web** | 必须带 `recipient`；只接受网页来源 |
-| GET | `/c/[token]` | 人类永久链接 | web | 本期返回 JSON；见 §1.4 |
+| GET | `/c/[token]` | 人类永久链接页（购物车四态） | web | 页面，不是 JSON；见 §1.4 |
 | POST | `/api/mcp` | 远程 MCP | **agent** | 见 §2 |
 
 ### 1.1 统一信封与 `as_of`
@@ -59,17 +59,30 @@
 
 请求体里出现 `channel` / `created_channel` 会被 strict zod schema 拒绝（`INVALID_INPUT`）；`X-Channel` 之类请求头不会被读取。渠道随记录落库：`Cart.created_channel`、`Order.created_channel`，以及成交入口的 `Order.checkout_channel`（本期恒为 `web`）。
 
-### 1.4 `/c/<token>`：为什么返回 JSON 而不是重定向
+### 1.4 `/c/<token>`：永久链接现在是页面
 
-ADR 0003 要求交接链接**永久可达**。本期不做前端页面，若把 `/c/<token>` 重定向到一个还不存在的路由，链接会立刻 404，正好违反这条承诺。因此它返回一份说明性 JSON（当前报价、已成交订单、确认端点），并带：
+ADR 0003 要求交接链接**永久可达**。自 ticket #3 起 `/c/<token>` 是一个 Server Component 页面，不是 JSON，也不做 302：永久可达的承诺只挂在这一条 URL 上，二次跳转会把「链接有效」变成「跳转链有效」。
+
+页面按四态渲染，**token 不存在才 404**（车存在但空 / 已作废 / 已成交都照常打开）：
+
+| 状态 | 判定 | 页面内容 |
+| --- | --- | --- |
+| 收据 | `order` 非 null | 订单编号 + 成交快照（五段金额取 `order.pricing`）+ 掩码收件信息 + 模拟付款声明；不显示取消按钮与渠道字段 |
+| 已作废 | `cart.state === 'void'` | 作废说明 +「回到商品頁」 |
+| 空车 | 没有商品行 | 空车说明 +「回到商品頁」 |
+| 可核对 | 其余 | 商品明细 + 五段金额 + 报价有效期 +「前往結帳」（链接到 `/c/<token>/checkout`） |
+
+页面读数据**直接调应用服务层**（`getHandoffPreview`：重新报价并落一份 Quote 快照），不经自己的 REST。每次打开都得到最新报价，页面展示的 `expires_at` 永远来自这份快照；页面上不出现任何个资输入框。收据态用成交时的快照，不随商品改名/改价变化。
+
+响应头由 `next.config.ts` 的 `headers()` 对 `/c/:path*` 统一设置（未来的 `/c/<token>/checkout` 一并覆盖）：
 
 ```
-Referrer-Policy: no-referrer
 X-Robots-Tag: noindex, nofollow
+Referrer-Policy: no-referrer
 Cache-Control: no-store
 ```
 
-前端确认页就绪后，把这个 route 改成 `302 → /handoff/<token>` 即可，链接本身不变。
+页面 HTML 不把 token 当文本输出，只用于链接本身；`GET /api/handoffs/[token]` 仍是给程序用的预览接口（§1.9 的 Cart DTO）。
 
 ### 1.5 幂等
 
@@ -168,7 +181,7 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/confirm" \
 - REST（网页入口，channel = web）：`/api/products`、`/api/products/[id]`、
   `/api/products/[id]/reviews`、`/api/availability`、`/api/carts`、
   `/api/carts/[id]`、`/api/handoffs/[token]`、`/api/handoffs/[token]/confirm`
-- 人类交接链接：`/c/<token>`（永久可达；本期返回 JSON）
+- 人类交接链接：`/c/<token>`（永久可达；购物车页四态，成交后同一条链接变收据）
 - 远程 MCP（agent 入口，channel = agent）：`/api/mcp`，七个工具：
   `search_products`、`get_product`、`check_availability`、`get_reviews`、
   `create_cart`、`get_cart`、`update_cart`。没有成交工具：成交只能由人打开
