@@ -366,50 +366,11 @@ const FIELD_DEFINITIONS: readonly { id: CheckoutFieldId; required: boolean }[] =
   { id: 'email', required: false },
 ];
 
-/** 三个必填字段；顺序即页面顺序。 */
-const REQUIRED_FIELDS: readonly CheckoutFieldId[] = FIELD_DEFINITIONS.filter(
-  (field) => field.required,
-).map((field) => field.id);
-
 export interface CheckoutRecipientValues {
   name: string;
   phone: string;
   address: string;
   email: string;
-}
-
-/**
- * CTA 可用性：三个必填非空（trim 后）、四个字段都不超过契约上限，且不在请求中。
- *
- * 刻意不做手机号/Email 的格式判断（story 47）：没有真实物流，格式校验是伪需求；
- * 服务端的 `recipientSchema` 也只 trim + 限长。
- */
-export function canSubmitCheckout(
-  values: CheckoutRecipientValues,
-  options: { pending?: boolean } = {},
-): boolean {
-  if (options.pending === true) return false;
-
-  for (const id of REQUIRED_FIELDS) {
-    if (values[id].trim() === '') return false;
-  }
-
-  return (Object.keys(CHECKOUT_FIELD_LIMITS) as CheckoutFieldId[]).every(
-    (id) => values[id].trim().length <= CHECKOUT_FIELD_LIMITS[id],
-  );
-}
-
-/**
- * 单个字段的长度提示；只有超限才返回文案（留空不打扰，必填态由 CTA 表达）。
- * 服务端对 trim 后的值限长，这里也按 trim 后的长度算，避免「多打了空格」误报。
- */
-export function checkoutFieldLengthError(
-  field: Pick<CheckoutFieldViewModel, 'id' | 'maxLength'>,
-  value: string,
-): string | null {
-  return value.trim().length > field.maxLength
-    ? CHECKOUT_COPY.lengthError(field.maxLength)
-    : null;
 }
 
 /**
@@ -679,7 +640,7 @@ export function buildAddressCardView(
 /**
  * 新增/编辑地址表单的逐字段校验：必填 + 长度上限，**不做手机/Email 格式校验**。
  *
- * 长度上限与 `canSubmitCheckout` 同源（`RECIPIENT_MAX_LENGTHS`），错误文案
+ * 长度上限取 `RECIPIENT_MAX_LENGTHS`（经 `CHECKOUT_FIELD_LIMITS`），错误文案
  * 就近显示在每个输入框下方。空串先报「請填寫…」，超长才报「最多 N 字」。
  */
 export function validateCheckoutAddressForm(

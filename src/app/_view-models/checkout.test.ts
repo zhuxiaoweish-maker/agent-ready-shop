@@ -35,11 +35,9 @@ import {
   buildCheckoutSubmission,
   buildCheckoutView,
   buildRefreshedCheckoutView,
-  canSubmitCheckout,
   CHECKOUT_COPY,
   checkoutAddressToast,
   checkoutErrorMessage,
-  checkoutFieldLengthError,
   formatAddressPhone,
   selectedAddressEntry,
   toConfirmRecipient,
@@ -671,57 +669,7 @@ describe('错误码 → 人话（成交端点）', () => {
   });
 });
 
-describe('表单校验谓词：只做必填 + 长度', () => {
-  it('三个必填都有值才可提交；空串 / 纯空白都不算填了', () => {
-    expect(canSubmitCheckout(values({ name: '' }))).toBe(false);
-    expect(canSubmitCheckout(values({ phone: '   ' }))).toBe(false);
-    expect(canSubmitCheckout(values({ address: '' }))).toBe(false);
-    expect(canSubmitCheckout(values())).toBe(true);
-  });
-
-  it('请求进行中不可再按（前端只做这一层幂等，不自造幂等键）', () => {
-    expect(canSubmitCheckout(values(), { pending: true })).toBe(false);
-    expect(canSubmitCheckout(values(), { pending: false })).toBe(true);
-  });
-
-  it('长度上限取契约值：等于上限可提交，超一个字不可', () => {
-    for (const [id, max] of Object.entries(RECIPIENT_MAX_LENGTHS) as [
-      CheckoutFieldId,
-      number,
-    ][]) {
-      expect(canSubmitCheckout(values({ [id]: '字'.repeat(max) }))).toBe(true);
-      expect(canSubmitCheckout(values({ [id]: '字'.repeat(max + 1) }))).toBe(false);
-    }
-  });
-
-  it('Email 选填：留空可提交，填了就要守住长度上限', () => {
-    expect(canSubmitCheckout(values({ email: '' }))).toBe(true);
-    expect(
-      canSubmitCheckout(values({ email: 'a'.repeat(RECIPIENT_MAX_LENGTHS.email) })),
-    ).toBe(true);
-    expect(
-      canSubmitCheckout(values({ email: 'a'.repeat(RECIPIENT_MAX_LENGTHS.email + 1) })),
-    ).toBe(false);
-  });
-
-  it('长度错误只在超限时提示，等于上限/留空时不打扰', () => {
-    const view = formView();
-
-    expect(checkoutFieldLengthError(fieldOf(view, 'phone'), '')).toBeNull();
-    expect(
-      checkoutFieldLengthError(
-        fieldOf(view, 'phone'),
-        '0'.repeat(RECIPIENT_MAX_LENGTHS.phone),
-      ),
-    ).toBeNull();
-    expect(
-      checkoutFieldLengthError(
-        fieldOf(view, 'phone'),
-        '0'.repeat(RECIPIENT_MAX_LENGTHS.phone + 1),
-      ),
-    ).toBe(CHECKOUT_COPY.lengthError(RECIPIENT_MAX_LENGTHS.phone));
-  });
-
+describe('请求体只带契约字段（服务端按选填处理）', () => {
   it('请求体只带契约字段；Email 留空时省略（服务端按选填处理）', () => {
     expect(toConfirmRecipient(values())).toEqual({
       name: '王小明',
