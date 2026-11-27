@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>SHEPHERD · 購物車交接</title>
+<style>
+  :root{
+    --bg:#FFFFFF;
+    --ink:#0E1116;
+    --muted:#5E6673;
+    --line:#D8DCE3;
+    --accent:#2F6FEB;
+    --sw1:#EDE7DA;
+    --sw2:#ACB9C3;
+    --sw3:#DBCEB6;
+    --sans:-apple-system,BlinkMacSystemFont,"Helvetica Neue","PingFang TC","Noto Sans TC",Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:var(--sans);
+    font-size:15px;
+    line-height:1.65;
+    font-variant-numeric:tabular-nums;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit}
+  .num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .shell{max-width:1240px;margin:0 auto;padding:0 32px}
+  .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+  .bar{border-bottom:1px solid var(--ink)}
+  .bar-in{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 0}
+  .brand{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12.5px;font-weight:600;letter-spacing:.24em;text-decoration:none}
+  .brand::before{content:"";display:block;width:8px;height:8px;background:var(--accent)}
+  .agent{font-size:11px;letter-spacing:.08em;color:var(--muted)}
+
+  .masthead{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:40px;
+    align-items:end;
+    padding:64px 0 48px;
+    border-bottom:2px solid var(--ink);
+  }
+  h1{margin:0;font-size:clamp(36px,4.6vw,64px);line-height:1.08;font-weight:600;letter-spacing:0}
+  h1 span{display:block}
+  .sub{margin:22px 0 0;font-size:14px;line-height:1.75;color:var(--muted);max-width:32em}
+  .ttl-box{
+    display:flex;align-items:baseline;gap:10px;
+    padding:14px 16px;border:1px solid var(--ink);
+    white-space:nowrap;
+  }
+  .ttl-k{font-size:10.5px;letter-spacing:.14em;color:var(--muted)}
+  .ttl-v{font-size:22px;font-weight:600}
+
+  .sheet{display:grid;grid-template-columns:minmax(0,1fr) 380px}
+  .main{padding-right:48px;min-width:0}
+  .rail{border-left:1px solid var(--ink);padding:0 0 56px 40px}
+  .rail-in{position:sticky;top:32px;padding-top:30px}
+
+  .sec{display:grid;grid-template-columns:112px minmax(0,1fr);gap:24px;border-bottom:1px solid var(--ink)}
+  .sec-h{padding:30px 0;font-size:11px;letter-spacing:.14em;color:var(--muted);line-height:1.6}
+  .sec-b{padding:30px 0;min-width:0}
+
+  .thead{
+    display:grid;grid-template-columns:minmax(0,1fr) 96px 56px;gap:16px;
+    padding-bottom:10px;border-bottom:1px solid var(--ink);
+    font-size:10px;letter-spacing:.16em;color:var(--muted);
+  }
+  .thead span:nth-child(2),.thead span:nth-child(3){text-align:right}
+
+  .trow{
+    display:grid;grid-template-columns:minmax(0,1fr) 96px 56px;gap:16px;
+    align-items:center;padding:15px 0;border-bottom:1px solid var(--line);
+  }
+  .trow:last-child{border-bottom:0}
+  .it{display:flex;align-items:center;gap:14px;min-width:0}
+  .sw{width:60px;height:60px;flex:0 0 auto;border:1px solid rgba(14,17,22,.1)}
+  .s1{background:var(--sw1)}
+  .s2{background:var(--sw2)}
+  .s3{background:var(--sw3)}
+  .nm{margin:0;font-size:15px;font-weight:500;line-height:1.5}
+  .sp{margin:3px 0 0;font-size:12px;color:var(--muted);line-height:1.5}
+  .price{font-size:13px;text-align:right}
+  .qty{font-size:13px;text-align:right;color:var(--muted)}
+
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:18px 24px}
+  .field{display:grid;gap:7px;min-width:0}
+  .field.full{grid-column:1 / -1}
+  .field span{font-size:10px;letter-spacing:.16em;color:var(--muted)}
+  .field input{
+    width:100%;height:46px;border:1px solid var(--ink);border-radius:0;
+    background:var(--bg);padding:0 12px;font:inherit;font-size:14px;color:var(--ink);
+    -webkit-appearance:none;appearance:none;
+  }
+  .field input:focus{outline:none;border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+
+  .rail h2{margin:0 0 16px;font-size:11px;font-weight:500;letter-spacing:.16em;color:var(--muted)}
+  .sum{list-style:none;margin:0;padding:0;border-top:1px solid var(--ink)}
+  .sum li{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .sum .v{font-family:var(--mono);font-size:13px;white-space:nowrap}
+  .sum .k .note{font-size:11px;color:var(--muted);white-space:nowrap}
+
+  .due{margin-top:24px;padding-top:18px;border-top:2px solid var(--ink);display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+  .due .k{display:block;font-size:10.5px;letter-spacing:.18em;color:var(--muted);margin-bottom:6px}
+  .due .v{font-size:34px;font-weight:600;line-height:1;letter-spacing:-.02em}
+
+  .cta{
+    display:block;width:100%;height:56px;margin-top:22px;border:0;border-radius:0;
+    background:var(--accent);color:#fff;font-family:var(--sans);font-size:15px;font-weight:600;
+    letter-spacing:.02em;cursor:pointer;transition:background 150ms ease,transform 150ms ease;
+  }
+  .cta .num{letter-spacing:0}
+  .cta:hover{background:color-mix(in oklab, var(--accent), black 8%)}
+  .cta:active{transform:translateY(1px)}
+  .cta:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+  .cta[disabled]{opacity:.7;cursor:default;transform:none}
+
+  .fine{margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+
+  @media (max-width:1000px){
+    .shell{padding:0 22px}
+    .masthead{grid-template-columns:1fr;gap:24px;padding:44px 0 32px}
+    .ttl-box{justify-self:start}
+    .sheet{grid-template-columns:1fr}
+    .main{padding-right:0}
+    .sec{grid-template-columns:1fr;gap:0}
+    .sec-h{padding:26px 0 0}
+    .sec-b{padding:14px 0 26px}
+    .thead{display:none}
+    .trow{
+      grid-template-columns:minmax(0,1fr) auto;
+      grid-template-areas:"it price" "it qty";
+      column-gap:14px;row-gap:2px;padding:16px 0;
+    }
+    .it{grid-area:it}
+    .price{grid-area:price;justify-self:end}
+    .qty{grid-area:qty;justify-self:end}
+    .sw{width:56px;height:56px}
+    .fields{grid-template-columns:1fr;gap:18px}
+    .field.full{grid-column:auto}
+    .rail{border-left:0;border-top:2px solid var(--ink);margin-top:36px;padding:0 0 48px}
+    .rail-in{position:static;padding-top:26px}
+    .due .v{font-size:32px}
+  }
+  @media (max-width:420px){
+    .agent{max-width:118px;text-align:right;line-height:1.5}
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="shell bar-in">
+    <a class="brand" href="#">SHEPHERD</a>
+    <span class="agent">由 AI 助理建立</span>
+  </div>
+</header>
+
+<main class="shell">
+  <div class="masthead">
+    <div>
+      <h1><span>你的 AI 助理</span><span>幫你準備好了</span></h1>
+      <p class="sub">這筆購物車由 AI 助理建立，確認後即成立訂單</p>
+    </div>
+    <div class="ttl-box">
+      <span class="ttl-k">此報價</span>
+      <span class="ttl-v num" data-ttl>28:14</span>
+      <span class="ttl-k">後失效</span>
+    </div>
+  </div>
+
+  <form class="sheet" id="checkout">
+    <div class="main">
+      <section class="sec" aria-labelledby="items-h">
+        <div class="sec-h" id="items-h">明細</div>
+        <div class="sec-b">
+          <div class="thead" aria-hidden="true"><span>品項</span><span>單價</span><span>數量</span></div>
+          <div class="trow">
+            <div class="it">
+              <span class="sw s1" aria-hidden="true"></span>
+              <div>
+                <p class="nm">亞麻襯衫</p>
+                <p class="sp">米白 · M</p>
+              </div>
+            </div>
+            <div class="price num">NT$1,280</div>
+            <div class="qty num">× 1</div>
+          </div>
+          <div class="trow">
+            <div class="it">
+              <span class="sw s2" aria-hidden="true"></span>
+              <div>
+                <p class="nm">陶瓷馬克杯</p>
+                <p class="sp">灰藍</p>
+              </div>
+            </div>
+            <div class="price num">NT$420</div>
+            <div class="qty num">× 2</div>
+          </div>
+          <div class="trow">
+            <div class="it">
+              <span class="sw s3" aria-hidden="true"></span>
+              <div>
+                <p class="nm">帆布托特包</p>
+              </div>
+            </div>
+            <div class="price num">NT$690</div>
+            <div class="qty num">× 1</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="sec" aria-labelledby="del-h">
+        <div class="sec-h" id="del-h">收件資訊</div>
+        <div class="sec-b">
+          <div class="fields">
+            <label class="field">
+              <span>姓名</span>
+              <input type="text" name="name" autocomplete="name" required>
+            </label>
+            <label class="field">
+              <span>手機</span>
+              <input type="tel" name="phone" autocomplete="tel" inputmode="tel" required>
+            </label>
+            <label class="field full">
+              <span>地址</span>
+              <input type="text" name="address" autocomplete="street-address" required>
+            </label>
+            <label class="field full">
+              <span>Email（選填）</span>
+              <input type="email" name="email" autocomplete="email">
+            </label>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="rail" aria-labelledby="sum-h">
+      <div class="rail-in">
+        <h2 id="sum-h">金額分項</h2>
+        <ul class="sum">
+          <li><span class="k">商品金額</span><span class="v">NT$2,810</span></li>
+          <li><span class="k">滿千折百</span><span class="v">−NT$100</span></li>
+          <li><span class="k">運費 <span class="note">（已達免運）</span></span><span class="v">NT$0</span></li>
+          <li><span class="k">AI 助理 95 折</span><span class="v">−NT$128</span></li>
+        </ul>
+        <div class="due">
+          <div>
+            <span class="k">應付</span>
+            <span class="v num">NT$2,582</span>
+          </div>
+        </div>
+        <button class="cta" type="submit" id="pay" data-label="確認付款 NT$2,582">確認付款 <span class="num">NT$2,582</span></button>
+        <p class="fine">模擬付款，不會真實扣款</p>
+      </div>
+    </aside>
+  </form>
+</main>
+
+<p class="sr" id="live" aria-live="polite"></p>
+
+<script>
+(function () {
+  var el = document.querySelector('[data-ttl]');
+  var left = 28 * 60 + 14;
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function tick() {
+    if (!el) return;
+    el.textContent = pad(Math.floor(left / 60)) + ':' + pad(left % 60);
+    if (left > 0) left -= 1;
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  var form = document.getElementById('checkout');
+  var btn = document.getElementById('pay');
+  var live = document.getElementById('live');
+  if (form && btn) {
+    var label = btn.innerHTML;
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      btn.disabled = true;
+      btn.textContent = '已送出模擬付款';
+      if (live) live.textContent = '已送出模擬付款';
+      setTimeout(function () {
+        btn.disabled = false;
+        btn.innerHTML = label;
+        if (live) live.textContent = '';
+      }, 2600);
+    });
+  }
+})();
+</script>
+</body>
+</html>
