@@ -68,7 +68,7 @@ ADR 0003 要求交接链接**永久可达**。自 ticket #3 起 `/c/<token>` 是
 
 | 状态 | 判定 | 页面内容 |
 | --- | --- | --- |
-| 收据 | `order` 非 null | 订单编号 + 成交快照（五段金额取 `order.pricing`）+ 掩码收件信息 + 模拟付款声明；**30 分钟窗口内**多一个「取消訂單」按钮与剩余时间（`cancel_deadline`），超窗只解释期限已过，已取消只给状态说明；不显示渠道字段 |
+| 收据 | `order` 非 null | 订单编号 + 成交快照（五段金额取 `order.pricing`；商品行带下单时的图片快照 `image_url`）+ 掩码地址卡（姓名 / 手机 / 地址，Email 有值时多一行）+ 模拟付款声明；**30 分钟窗口内**多一个「取消訂單」按钮与剩余时间（`cancel_deadline`），超窗只解释期限已过，已取消只给状态说明；不显示渠道字段 |
 | 已作废 | `cart.state === 'void'` | 作废说明 +「回到商品頁」 |
 | 空车 | 没有商品行 | 空车说明 +「回到商品頁」 |
 | 可核对 | 其余 | 商品明细（数量可 −/+、移除）+ 五段金额 + 报价有效期 +「前往結帳」（链接到 `/c/<token>/checkout`）；数量变化后由服务端重新报价并提示「已重新報價」 |
@@ -190,7 +190,8 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/cancel" \
 | Review | `id`、`product_id`、`user`、`rating`（0–5）、`content`、`created_at` |
 | Quote | `id`、`subtotal`、`threshold_discount`、`shipping`（≤0）、`agent_discount`、`total`、`as_of`、`expires_at` |
 | Cart | `id`、`state`（`open`/`converted`/`void`）、`created_channel`、`items[]`、`reservations[]`、`quote`、`handoff_url`、`as_of` |
-| Order | `id`、`order_no`、`cart_id`、`status`、`created_channel`、`checkout_channel`、`items[]`、`pricing`（五段 + `quote_id`）、`recipient`（**掩码**）、`payment`、`cancel_deadline`、`created_at` |
+| Order | `id`、`order_no`、`cart_id`、`status`、`created_channel`、`checkout_channel`、`items[]`（每行见 OrderItem）、`pricing`（五段 + `quote_id`）、`recipient`（**掩码**）、`payment`、`cancel_deadline`、`created_at` |
+| OrderItem | `product_id`、`name`、`image_url`（D-21 成交快照；`null` = 商品无图或历史订单）、`unit_price`、`quantity` |
 | Availability | `product_id`、`price`、`stock`、`reserved`、`available`（无限时为 `null`）、`unlimited`、`reservable`、`sale_starts_at` |
 
 取消端点（`POST /api/handoffs/[token]/cancel`）的响应是 **`{ order, as_of }`**：`order` 与确认端点同一形状，状态位变成 `cancelled`，金额与 `cancel_deadline` 原样保留；不带 `created`（取消不创建资源，也没有「新建 / 命中幂等」的语义差异）。
@@ -364,7 +365,7 @@ pnpm dev           # http://localhost:3000
 ## 5. 测试
 
 ```bash
-pnpm test        # vitest：299 个用例 / 21 个文件
+pnpm test        # vitest：395 个用例 / 24 个文件
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 ```
