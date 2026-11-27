@@ -82,7 +82,7 @@ function CheckoutPageView({
 }) {
   return (
     <StoreShell variant="document" announce={view.announce}>
-      <div className="mb-4.5">
+      <div className="mb-4.5 flex flex-col items-start gap-0.5">
         <a
           href={view.back.href}
           className="inline-flex min-h-tap items-center text-copy font-semibold text-cocoa underline decoration-1 underline-offset-4 transition-colors hover:text-brown-ink"
