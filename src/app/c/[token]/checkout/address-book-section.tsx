@@ -30,6 +30,7 @@ import {
   addressEntryToValues,
   buildAddressCardView,
   CHECKOUT_COPY,
+  checkoutAddressToast,
   formatAddressPhone,
   hasCheckoutAddressFormErrors,
   validateCheckoutAddressForm,
@@ -73,6 +74,11 @@ const FIELD_ORDER: readonly CheckoutFieldId[] = [
   'email',
 ];
 
+/** 原型 checkout-v2.html:1312：2400ms 后收起；toast 只做提示，不阻塞操作。 */
+const TOAST_VISIBLE_MS = 2400;
+/** 同一句话连续出现时先清空、下一拍再写，aria-live 才会重播（原型 announce 的 30ms）。 */
+const LIVE_REANNOUNCE_DELAY_MS = 30;
+
 export function CheckoutAddressBookSection({
   controller,
   fields,
@@ -86,12 +92,44 @@ export function CheckoutAddressBookSection({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [focusTick, setFocusTick] = useState(0);
+  // 操作成功的轻提示：toast 只给视觉，aria-live 只给读屏，两者共用同一句文案。
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
+  const [liveMessage, setLiveMessage] = useState('');
+  const toastTimer = useRef<number | null>(null);
+  const liveTimer = useRef<number | null>(null);
   const cardRef = useRef<HTMLButtonElement>(null);
   const sheetId = useId();
   // 清除 / 删除最后一条时需要「先关确认框、再关 sheet」：两个原生 dialog
   // 同时 close 时，后关闭的那个会把焦点还原到已经隐藏的触发按钮上，可能
   // 把焦点丢回 body。排队关闭让 sheet 的 close 事件成为最后一次焦点落点。
   const closeSheetAfterConfirm = useRef(false);
+
+  useEffect(() => {
+    // 计时器只属于这个岛：卸载后不再 setState。
+    return () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+      if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
+    };
+  }, []);
+
+  function showToast(message: string) {
+    setToastMessage(message);
+    setToastVisible(true);
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(
+      // 只收可见性、保留文案：淡出时不会先变成一个空框（原型同样保留 textContent）。
+      () => setToastVisible(false),
+      TOAST_VISIBLE_MS,
+    );
+
+    setLiveMessage('');
+    if (liveTimer.current !== null) window.clearTimeout(liveTimer.current);
+    liveTimer.current = window.setTimeout(
+      () => setLiveMessage(message),
+      LIVE_REANNOUNCE_DELAY_MS,
+    );
+  }
 
   function openSheet(view: SheetView, id: string | null = null) {
     setSheetView(view);
@@ -125,14 +163,15 @@ export function CheckoutAddressBookSection({
       : null;
 
   function saveAddress(input: AddressInput, isDefault: boolean): boolean {
-    const saved =
-      sheetView === 'edit' && editingId !== null
-        ? controller.update(editingId, input, isDefault)
-        : controller.create(input, isDefault);
+    const editing = sheetView === 'edit' && editingId !== null;
+    const saved = editing
+      ? controller.update(editingId, input, isDefault)
+      : controller.create(input, isDefault);
     if (saved) {
       setEditingId(null);
       setSheetView('list');
       setSheetOpen(false);
+      showToast(checkoutAddressToast(editing ? 'updated' : 'created'));
     }
     return saved;
   }
@@ -144,6 +183,7 @@ export function CheckoutAddressBookSection({
       controller.clear();
       closeSheetAfterConfirm.current = true;
       setConfirm(null);
+      showToast(checkoutAddressToast('cleared'));
       return;
     }
 
@@ -173,9 +213,11 @@ export function CheckoutAddressBookSection({
       ? copy.confirm.clearBody(controller.book.entries.length)
       : copy.confirm.deleteBody;
   const confirmNote =
-    activeConfirm?.kind === 'delete' && deleteNext !== null
-      ? copy.confirm.deleteDefaultNote(deleteNext.name)
-      : null;
+    activeConfirm?.kind === 'clear'
+      ? copy.confirm.clearNote
+      : activeConfirm?.kind === 'delete' && deleteNext !== null
+        ? copy.confirm.deleteDefaultNote(deleteNext.name)
+        : null;
 
   return (
     <div className="flex flex-col gap-2">
@@ -325,6 +367,23 @@ export function CheckoutAddressBookSection({
           setSheetOpen(false);
         }}
       />
+
+      {/* 视觉 toast（原型 checkout-v2.html:454-463）；手机端让开底部固定付款栏。 */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none fixed bottom-[calc(100px+env(safe-area-inset-bottom))] left-1/2 z-[140] -translate-x-1/2 rounded-ds border border-edge bg-card px-4 py-2.5 text-note whitespace-nowrap text-brown-ink transition duration-150 ease-out lg:bottom-6 ${
+          toastVisible
+            ? 'translate-y-0 opacity-100'
+            : 'translate-y-2 opacity-0'
+        }`}
+      >
+        {toastMessage}
+      </div>
+
+      {/* 读屏播报：与 toast 同一句文案（原型 checkout-v2.html:642 的 #live）。 */}
+      <div className="sr-only" aria-live="polite">
+        {liveMessage}
+      </div>
     </div>
   );
 }
@@ -543,7 +602,7 @@ function AddressSheet({
             )}
           </div>
 
-          <footer className="flex flex-none flex-col gap-1 border-t border-dotted border-dot px-4 py-3 pb-[calc(12px+env(safe-area-inset-bottom))] md:px-6 md:py-4">
+          <footer className="flex flex-none flex-col border-t border-dotted border-dot px-4 py-3 pb-[calc(12px+env(safe-area-inset-bottom))] md:px-6 md:py-4">
             <button
               type="button"
               onClick={onNew}
@@ -555,7 +614,7 @@ function AddressSheet({
               <button
                 type="button"
                 onClick={onClear}
-                className="inline-flex min-h-9 items-center justify-center rounded-ds px-2 text-note text-save transition-colors hover:bg-pill"
+                className="mt-1.5 block min-h-11 w-full rounded-ds text-note font-semibold text-brown-ink underline underline-offset-[3px] transition-colors hover:bg-pill"
               >
                 {copy.sheet.clear}
               </button>

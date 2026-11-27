@@ -76,6 +76,11 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
     pending: busy,
   });
 
+  // 首帧地址簿还没载入：CTA 必然禁用，用同一句 loading 说明原因（不新增计时逻辑）。
+  const ctaHint = address.hydrated
+    ? submission.hint
+    : CHECKOUT_COPY.address.loading;
+
   // 手动填写仍只做「长度」的就近提示；必填由 CTA 禁用表达（与改版前一致）。
   const manualErrors: Partial<Record<CheckoutFieldId, string | null>> = {};
   for (const field of view.fields) {
@@ -221,9 +226,9 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
               >
                 {ctaLabel}
               </button>
-              {submission.hint !== null ? (
+              {ctaHint !== null ? (
                 <p className="mt-2 text-center text-meta leading-[1.5] text-cocoa">
-                  {submission.hint}
+                  {ctaHint}
                 </p>
               ) : null}
               <p className="mt-2 text-center text-meta leading-[1.5] text-mut">
@@ -245,9 +250,9 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
           <strong className="mt-px text-title font-bold tracking-[-0.01em] whitespace-nowrap tabular-nums text-brown-ink">
             {view.mobileBar.totalLabel}
           </strong>
-          {submission.hint !== null ? (
+          {ctaHint !== null ? (
             <span className="mt-0.5 text-[11px] leading-tight text-cocoa">
-              {submission.hint}
+              {ctaHint}
             </span>
           ) : null}
         </span>
