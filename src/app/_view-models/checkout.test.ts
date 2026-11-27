@@ -836,8 +836,9 @@ describe('地址簿确认框：清除与删除都不再提装置范围（D-24）
     expect(CHECKOUT_COPY.address.sheet.clear).toBe('清除所有收貨地址');
     expect(CHECKOUT_COPY.address.confirm.clearTitle).toBe('清除所有收貨地址？');
     expect(CHECKOUT_COPY.address.confirm.clearBody(3)).toBe(
-      '3 筆收貨地址會被刪除，無法復原。',
+      '3 筆地址會全部刪除，無法復原。',
     );
+    expect(CHECKOUT_COPY.address.confirm.clearAction).toBe('清除所有收貨地址');
   });
 
   it('单条删除只说无法复原；clearNote 字段已不存在', () => {

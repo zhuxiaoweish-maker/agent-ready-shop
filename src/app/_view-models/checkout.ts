@@ -298,8 +298,8 @@ export const CHECKOUT_COPY = {
       deleteAction: '刪除',
       clearTitle: '清除所有收貨地址？',
       clearBody: (count: number) =>
-        `${count} 筆收貨地址會被刪除，無法復原。`,
-      clearAction: '清除',
+        `${count} 筆地址會全部刪除，無法復原。`,
+      clearAction: '清除所有收貨地址',
     },
     /**
      * 操作成功後的輕提示（原型 1187 / 1253）。
