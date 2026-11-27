@@ -318,6 +318,8 @@ export const CHECKOUT_COPY = {
       clearTitle: '清除此裝置的地址？',
       clearBody: (count: number) =>
         `這台裝置上的 ${count} 筆收貨地址會被刪除，無法復原。`,
+      /** 原型 checkout-v2.html:956：清除確認框的第二句（「只影響這台裝置」）。 */
+      clearNote: '這些地址僅儲存在此裝置，清除後不影響其他裝置。',
       clearAction: '清除',
     },
   },

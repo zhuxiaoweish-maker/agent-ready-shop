@@ -173,9 +173,11 @@ export function CheckoutAddressBookSection({
       ? copy.confirm.clearBody(controller.book.entries.length)
       : copy.confirm.deleteBody;
   const confirmNote =
-    activeConfirm?.kind === 'delete' && deleteNext !== null
-      ? copy.confirm.deleteDefaultNote(deleteNext.name)
-      : null;
+    activeConfirm?.kind === 'clear'
+      ? copy.confirm.clearNote
+      : activeConfirm?.kind === 'delete' && deleteNext !== null
+        ? copy.confirm.deleteDefaultNote(deleteNext.name)
+        : null;
 
   return (
     <div className="flex flex-col gap-2">

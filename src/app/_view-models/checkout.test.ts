@@ -892,6 +892,23 @@ describe('新增 / 编辑地址表单：只校验必填 + 长度（story 47）',
   });
 });
 
+describe('地址簿确认框：清除的装置范围说明（原型 :956）', () => {
+  it('清除确认框补上「僅儲存在此裝置，清除後不影響其他裝置」', () => {
+    expect(CHECKOUT_COPY.address.confirm.clearNote).toBe(
+      '這些地址僅儲存在此裝置，清除後不影響其他裝置。',
+    );
+  });
+
+  it('删除单条仍然只说「只會影響這台裝置」；两种确认共用同一段装置范围语义', () => {
+    expect(CHECKOUT_COPY.address.confirm.deleteBody).toBe(
+      '刪除後無法復原，且只會影響這台裝置。',
+    );
+    expect(CHECKOUT_COPY.address.confirm.clearBody(3)).toBe(
+      '這台裝置上的 3 筆收貨地址會被刪除，無法復原。',
+    );
+  });
+});
+
 describe('成交按钮与请求体：地址簿选中 / 无地址 / 手动 fallback', () => {
   it('首帧尚未载入地址簿时一律不可提交', () => {
     const submission = submissionOf(addressBookOf(), { hydrated: false });
