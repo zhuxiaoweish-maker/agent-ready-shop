@@ -37,6 +37,7 @@ import {
   buildRefreshedCheckoutView,
   canSubmitCheckout,
   CHECKOUT_COPY,
+  checkoutAddressToast,
   checkoutErrorMessage,
   checkoutFieldLengthError,
   formatAddressPhone,
@@ -889,6 +890,43 @@ describe('新增 / 编辑地址表单：只校验必填 + 长度（story 47）',
     );
 
     expect(Object.values(errors)).toEqual([null, null, null, null]);
+  });
+});
+
+describe('地址簿确认框：清除的装置范围说明（原型 :956）', () => {
+  it('清除确认框补上「僅儲存在此裝置，清除後不影響其他裝置」', () => {
+    expect(CHECKOUT_COPY.address.confirm.clearNote).toBe(
+      '這些地址僅儲存在此裝置，清除後不影響其他裝置。',
+    );
+  });
+
+  it('删除单条仍然只说「只會影響這台裝置」；两种确认共用同一段装置范围语义', () => {
+    expect(CHECKOUT_COPY.address.confirm.deleteBody).toBe(
+      '刪除後無法復原，且只會影響這台裝置。',
+    );
+    expect(CHECKOUT_COPY.address.confirm.clearBody(3)).toBe(
+      '這台裝置上的 3 筆收貨地址會被刪除，無法復原。',
+    );
+  });
+});
+
+describe('地址簿操作回饋：toast 与 aria-live 共用同一句（原型 :1187 / :1253）', () => {
+  it('新增 / 编辑保存 / 清除全部各有一句与原型一致的文案', () => {
+    expect(checkoutAddressToast('created')).toBe('已新增收貨地址');
+    expect(checkoutAddressToast('updated')).toBe('已儲存變更');
+    expect(checkoutAddressToast('cleared')).toBe('已清除此裝置的地址');
+  });
+
+  it('回馈文案全部来自 CHECKOUT_COPY，三句互不重复且非空', () => {
+    const messages = [
+      checkoutAddressToast('created'),
+      checkoutAddressToast('updated'),
+      checkoutAddressToast('cleared'),
+    ];
+
+    for (const message of messages) expect(message.trim()).not.toBe('');
+    expect(new Set(messages).size).toBe(messages.length);
+    expect(messages).toEqual(Object.values(CHECKOUT_COPY.address.toast));
   });
 });
 

@@ -237,17 +237,23 @@ function ReceiptPage({ view }: { view: HandoffReceiptState }) {
         </ReceiptSection>
 
         <ReceiptSection title={view.recipient.title}>
-          <dl className="mt-1">
-            {view.recipient.rows.map((row) => (
-              <div
-                key={row.label}
-                className="grid grid-cols-[92px_minmax(0,1fr)] gap-3 py-[7px] text-note-lg"
-              >
-                <dt className="text-mut">{row.label}</dt>
-                <dd className="text-cocoa">{row.value}</dd>
-              </div>
-            ))}
-          </dl>
+          {/*
+            个资永远是掩码后的（ADR 0003 / maskedRecipient）；容器与结账页地址卡
+            一致（spec 0003 Solution 4），但行数据与掩码规则原样来自视图模型。
+          */}
+          <div className="mt-2 rounded-ds border border-line bg-card p-panel md:p-panel-lg">
+            <dl>
+              {view.recipient.rows.map((row) => (
+                <div
+                  key={row.label}
+                  className="grid grid-cols-[92px_minmax(0,1fr)] items-baseline gap-3 py-[7px] text-note-lg first:pt-0 last:pb-0"
+                >
+                  <dt className="text-mut">{row.label}</dt>
+                  <dd className="text-cocoa [overflow-wrap:anywhere]">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </ReceiptSection>
 
         <ReceiptSection title={view.payment.title}>

@@ -3,7 +3,8 @@
  *
  * 字段定义、必填/选填、长度上限全部来自 `CheckoutFieldViewModel`（最终来自
  * `RECIPIENT_MAX_LENGTHS`）；这里只负责渲染与把错误就近放在输入框下方。
- * **不做任何格式校验**：没有手机 regex、没有 Email regex，错误只可能是
+ * `maxLength` 是浏览器层的同一份上限（原型 checkout-v2.html:1063-1078），
+ * 不做任何格式校验：没有手机 regex、没有 Email regex，错误只可能是
  * 「必填未填」或「超过长度」。
  */
 
@@ -54,6 +55,7 @@ export function RecipientFields({
               inputMode={field.inputMode}
               autoComplete={field.autoComplete}
               placeholder={field.placeholder}
+              maxLength={field.maxLength}
               value={values[field.id]}
               onChange={(event) => onChange(field.id, event.target.value)}
               aria-required={field.required}
