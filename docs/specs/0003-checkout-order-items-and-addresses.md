@@ -20,6 +20,69 @@ depends_on:
 > 本 spec 由使用者对结账页的截图反馈驱动，不是新需求，是把「确认页该有的电商常识」补到位。
 > 原型见 `docs/prototypes/checkout-v2/checkout-v2.html`（Open Design 产出，使用者手动验收；agent 不得自行浏览器验证原型）。
 
+## 實現後記（2026-11-27）
+
+> 本節記錄實現之後追加的口徑與驗收修正，**不改寫上面的 story 與 Implementation Decisions 歷史正文**。每條都指向落地的代碼事實；原型相關的人工驗收由使用者完成，這裡不做瀏覽器驗證。
+
+### 1. 落地範圍（T1–T3）
+
+**T1 訂單行圖片快照（D-21）**
+
+- `order_items` 新增可空列 `image_snapshot TEXT`。全新庫由 `drizzle/0000_init.sql` 建表時直接帶列；既有庫由 `drizzle/0002_order_item_image.sql` 補列；`src/db/client.ts` 的編號遷移執行器容忍 `duplicate column name`，兩條路徑都冪等。
+- 成交在 `src/domain/cart-service.ts` 的同一個事務裡把 `products.image_url` 寫成快照（無圖寫 `NULL`）；歷史訂單與無圖商品保持 `NULL`，收據退回佔位塊，不回填、不回查目錄。
+- `OrderItemDto` 新增 `image_url: string | null`（`src/contracts/order.ts`），`toOrderDto` 映射 `item.imageSnapshot`（`src/server/dto.ts`）。只增不改，REST / MCP 既有 consumer 不受影響。
+
+**T2 地址簿核心（D-23）**
+
+- `src/lib/address-book.ts`：純函數、不碰 DOM；`AddressBookEntry`、`addAddress` / `updateAddress` / `removeAddress` / `setDefault` / `selectAddress` / `clearAddressBook`、`parseAddressBook`；`ADDRESS_BOOK_MAX = 10`、`version: 1`。失敗返回原引用（調用方可用 `next === prev` 判斷沒變），`parseAddressBook` 永不拋；`now` / `makeId` 可注入，測試不依賴時鐘與隨機源。
+- `src/lib/address-book-storage.ts`：全倉庫唯一碰 `localStorage` 的模組，key `shepherd.address-book.v1`；`isStorageAvailable()` 用一次 set + remove 探測；`loadAddressBook` / `saveAddressBook` 吞掉 SecurityError / QuotaExceededError；SSR 回空簿；三個函數都接受注入的 storage（顯式 `null` = 沒有存儲）。
+
+**T3 結帳頁拆組件與視圖模型**
+
+- 組件：`checkout/address-book-section.tsx`（地址卡 + 列表 / 表單 sheet + 確認框 + toast / aria-live）、`address-book-state.ts`（`useCheckoutAddressBook()`，`useEffect` 後才讀存儲，SSR 與首幀先渲染 loading）、`checkout-items.tsx`（明細常顯）、`product-thumb.tsx`（結帳明細 / 購物車行 / 收據行三處共用縮圖與破圖佔位）、`recipient-fields.tsx`（手動填寫與地址表單共用的四字段輸入區）。
+- `checkout.ts` 新增地址簿相關類型與純函數：`CheckoutAddressMode`、地址卡 / 表單錯誤 / 提交視圖模型、`CHECKOUT_COPY.address`、`buildAddressCardView`、`validateCheckoutAddressForm`、`buildCheckoutSubmission`、`initialCheckoutAddressMode`、`checkoutAddressToast`。`CheckoutItemViewModel` 加 `imageUrl`；明細保留 `countLabel`，不再有 `expandLabel` / `collapseLabel` / `itemsOpen`。
+- 圖片：收據的 `HandoffReceiptItem.imageUrl` 取自 `order.items[].image_url`（快照；`null` 用佔位）；購物車 review 的 `HandoffCartItem.imageUrl` 取自商品目錄實時圖；兩處與結帳明細共用 `ProductThumb`。購物車行不再只顯示品類色塊。
+
+### 2. 驗收後的修正輪
+
+- **清除地址按鈕**：依原型改成通欄下劃線按鈕（`block w-full min-h-11`，即 44px 最小高度），不再是行內 flex 居中。
+- **清除確認文案**：確認框補上「這些地址僅儲存在此裝置，清除後不影響其他裝置。」（`CHECKOUT_COPY.address.confirm.clearNote`）。
+- **四字段 `maxLength`**：姓名 100 / 手機 40 / 地址 300 / Email 254，數值與 `RECIPIENT_MAX_LENGTHS` 同源，經 `CHECKOUT_FIELD_LIMITS` 進 `CheckoutFieldViewModel.maxLength`；不新增格式校驗。
+- **收據掩碼地址卡**：收件資訊由散行改成地址卡容器（複用結帳頁地址卡的 `rounded-ds border border-line bg-card p-panel`），內容仍是既有 `maskedRecipient` 的掩碼行，沒有放開個資。
+- **成功 toast + `aria-live`**：新增 / 編輯 / 清除整本分別提示「已新增收貨地址」/「已儲存變更」/「已清除此裝置的地址」；toast 2400ms 後只收可見性、保留文案，讀屏用 `aria-live="polite"` 播報同一句（先清空再下一拍寫入，支持連續同句）。單條刪除不給 toast（與原型一致）。
+- **地址載入中 CTA 提示**：`hydrated === false` 時按鈕禁用，提示位顯示「地址載入中…」（桌面摘要與手機固定條共用同一句），不另造計時邏輯。
+
+### 3. 與 spec / 原型的偏差與理由
+
+- **`drizzle/0000_init.sql` 也帶了 `image_snapshot`**：spec 原文寫「0000 不重寫歷史」，實現選擇讓全新庫建表即帶列，另用 0002 給存量庫補列。理由是 `src/db/client.ts` 已容忍 duplicate column，兩條路徑都冪等，且新庫不必先建舊表再 ALTER；`0002` 的註解也把這條路徑寫明了。
+- **收據態沒有原型可抄**：驗收原型只覆蓋結帳頁。實現沒有新增色值或新組件風格，收據地址卡 = 既有地址卡容器 + 既有掩碼行；商品行複用既有 `ProductThumb`。因此視覺與結帳頁同源，契約（掩碼、金額快照）不變。
+- **單條刪除無 toast**：原型刪除單條地址不給成功提示，實現保持一致；讀屏也不會為單條刪除播報。只有新增 / 編輯 / 清除整本有回饋。
+- **清除整本的讀屏文案收斂**：原型可見 toast 是「已清除此裝置的地址」，另有一句 `announce`「已清除所有收貨地址」；實現讓可見 toast 與 `aria-live` 共用同一句，避免視覺與讀屏漂移。
+
+### 4. 測試與門禁
+
+- `pnpm test`：**24 files / 395 tests** 全部通過（Vitest）。
+- `pnpm typecheck`：`tsc --noEmit` 通過。
+- `pnpm build`：Next.js 生產構建通過，路由含 `/c/[token]` 與 `/c/[token]/checkout`。
+- `bash scripts/check-pricing-guard.sh`：通過，定價常量仍只出現在 `src/domain/pricing.ts`。
+- 依 AGENTS 硬規則 2，沒有跑瀏覽器 / 截圖 / DOM 斷言；原型與端到端由使用者手動驗收。
+
+### 5. 已知限制
+
+- **無 JS 無法成交**（D-13 既有設計）：成交由客戶端島 `fetch` confirm 端點，地址簿也在客戶端島裡；沒有 JS 時頁面只能看，不能下單。這不是本 spec 引入的退化。
+- **規格字串是全集**：`specLabelOf()` 把 `product.specs` 的全部 value 用「・」串起來，代表選項全集而不是已選規格；UI 只做 2 行截斷。正解是在 Cart 行記錄已選規格，屬目錄 / 交易模型變更，留待 v2。
+- **地址管理連結 36px**：列表裡的管理連結低於 44px 觸控通則，是 Open Design 允許的例外（主要選取區仍 ≥44px），使用者驗收已確認。
+- **localStorage 明文個資**：共用電腦 / 裝置丟失是已知風險；只有「僅儲存在此裝置」說明與「清除此裝置的地址」按鈕緩解，不做加密（沒有帳號就沒有金鑰管理）。
+- **CDN 熱鏈**（D-20）：商品圖仍直接引用 `cdn-v2.dogcatstar.com`；訂單快照只保存 URL，若 CDN 之後加防盜鏈，新舊訂單都會受影響，fallback 是本地圖（不在本 spec 範圍）。
+- **歷史訂單無圖**：`image_snapshot` 為 `NULL` 的舊訂單顯示佔位塊，不回填、不回查目錄。
+- **地址簿上限 10 條、不跨裝置**：換瀏覽器 / 清緩存即丟失；這是 D-23 的刻意取捨。
+
+### 6. 文檔同步
+
+- `DECISIONS.md` 的 D-21 / D-22 / D-23 與 `GLOSSARY.md` 的 Recipient / Address Book 經核對與實現一致，本次未改。
+- 同步更新：`docs/architecture.md`（`order_items.image_snapshot`、頁面現狀、測試計數 395）、`docs/api.md`（OrderItem DTO 的 `image_url`、收據頁描述、測試計數）、`docs/deployment.md`（本地 `127.0.0.1` 的 `allowedDevOrigins`）。
+- `README.md` 目前不存在（`docs/architecture.md` §14 仍把 README / AI_WORKFLOW / SHARE 列為未完成），本次沒有新增。
+
 ## Problem Statement
 
 结账页现在能成交，但「确认」这件事没做好，三处都卡在同一个习惯上：**顾客在点下「確認付款」之前，看不到自己要买的东西长什么样，也看不到货要送到哪。**
