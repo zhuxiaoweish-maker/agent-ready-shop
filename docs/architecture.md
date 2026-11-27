@@ -126,7 +126,7 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 |---|---|---|
 | `/` | 商品列表（搜索 + 排序，2 列 / 4 列网格） | 🔲 |
 | `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论 | 🔲 |
-| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：只核对金额，零个资 | 🔲 目前返回 JSON |
+| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：只核对金额，零个资 | ✅ 四态页面 |
 | `/c/[token]/checkout` | 下单页：收货信息 + 金额摘要 + 确认付款；车不可成交时 302 回购物车页 | 🔲 |
 | `/api/**` | REST + MCP | ✅ |
 
@@ -190,7 +190,7 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 | 决策 | 落点 |
 |---|---|
 | D-01 成交前有人确认 | `app/api/handoffs/[token]/confirm` 是唯一成交入口；MCP 无成交工具 |
-| D-02 链接永久可达 | `/c/[token]` 不 404；三态同一路由 |
+| D-02 链接永久可达 | `/c/[token]` 不 404；四态同一路由 |
 | D-03 建车即 24h 硬预留 | `reservations.expires_at` + `ttl_policy`，TTL 不硬编码 |
 | D-04 定价 A→B→C | `src/domain/pricing.ts` 唯一实现 + CI 守卫 |
 | D-05 渠道双记 | `orders.created_channel` / `checkout_channel` |

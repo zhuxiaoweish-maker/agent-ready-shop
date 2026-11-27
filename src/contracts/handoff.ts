@@ -23,15 +23,6 @@ export const handoffPreviewSchema = z.object({
 
 export type HandoffPreview = z.infer<typeof handoffPreviewSchema>;
 
-/** `/c/<token>` 的说明性响应（本期没有前端页面，直接返回 JSON）。 */
-export const handoffLandingSchema = handoffPreviewSchema.extend({
-  note: z.string(),
-  /** 确认端点，方便没有页面时用 curl 走完最后一步（仍需网页来源头）。 */
-  confirm_endpoint: z.string(),
-});
-
-export type HandoffLanding = z.infer<typeof handoffLandingSchema>;
-
 export const confirmHandoffRequestSchema = z.strictObject({
   /** 必填；只在网页确认页采集。 */
   recipient: recipientSchema,

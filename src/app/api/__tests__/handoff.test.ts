@@ -18,7 +18,6 @@ import {
 import {
   handleConfirmHandoff,
   handleGetHandoff,
-  handleHandoffLanding,
 } from '../../../server/rest/handoffs';
 import {
   createTestHarness,
@@ -297,26 +296,5 @@ describe('POST /api/handoffs/[token]/confirm：成交与幂等', () => {
     );
     expect(sameOrigin.status).toBe(201);
     expect(await countOrders()).toBe(1);
-  });
-});
-
-describe('GET /c/[token]：人类永久链接', () => {
-  it('返回 JSON 说明而不是制造 404，并带 no-referrer / noindex 头', async () => {
-    const created = await createOpenCart(1);
-    const response = await handleHandoffLanding(
-      testRequest(`/c/${created.token}`),
-      { params: Promise.resolve({ token: created.token }) },
-      h.deps,
-    );
-    expect(response.status).toBe(200);
-    expect(response.headers.get('referrer-policy')).toBe('no-referrer');
-    expect(response.headers.get('x-robots-tag')).toContain('noindex');
-
-    const body = await readJson(response);
-    expect(body.cart.id).toBe(created.id);
-    expect(body.order).toBeNull();
-    expect(body.confirm_endpoint).toBe(`/api/handoffs/${created.token}/confirm`);
-    expect(body.note).toContain('JSON');
-    expect(body.as_of).toBe(h.now().toISOString());
   });
 });

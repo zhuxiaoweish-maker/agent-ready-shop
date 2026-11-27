@@ -44,10 +44,35 @@ function resolveTurbopackRoot(): string | undefined {
 
 const turbopackRoot = resolveTurbopackRoot();
 
+/**
+ * 交接链接的安全响应头（spec 0001「安全与响应头」）。
+ *
+ * `/c/<token>` 与未来的 `/c/<token>/checkout` 共用这条规则：token 就是凭证，
+ * 不能被搜索引擎收录，也不能通过 Referer 外流给第三方；页面每次都是实时
+ * 快照（价格/库存/报价有效期），不允许任何中间层缓存。
+ *
+ * 放在 `next.config.ts` 而不是页面里，是因为 `headers()` 覆盖整个子树，
+ * 下单页 ticket 落地时不需要再记得补一次；页面路由与将来的子路由都受同一
+ * 套头保护。
+ */
+const HANDOFF_SECURITY_HEADERS = [
+  { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+  { key: 'Referrer-Policy', value: 'no-referrer' },
+  { key: 'Cache-Control', value: 'no-store' },
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   ...(turbopackRoot ? { turbopack: { root: turbopackRoot } } : {}),
+  async headers() {
+    return [
+      {
+        source: '/c/:path*',
+        headers: HANDOFF_SECURITY_HEADERS,
+      },
+    ];
+  },
 };
 
 export default nextConfig;
