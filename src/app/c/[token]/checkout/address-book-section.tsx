@@ -214,11 +214,9 @@ export function CheckoutAddressBookSection({
       ? copy.confirm.clearBody(controller.book.entries.length)
       : copy.confirm.deleteBody;
   const confirmNote =
-    activeConfirm?.kind === 'clear'
-      ? copy.confirm.clearNote
-      : activeConfirm?.kind === 'delete' && deleteNext !== null
-        ? copy.confirm.deleteDefaultNote(deleteNext.name)
-        : null;
+    activeConfirm?.kind === 'delete' && deleteNext !== null
+      ? copy.confirm.deleteDefaultNote(deleteNext.name)
+      : null;
 
   return (
     <div className="flex flex-col gap-2">
@@ -263,9 +261,6 @@ export function CheckoutAddressBookSection({
                 {card.actionLabel}
               </span>
             </span>
-            <span className="mt-3 block text-[11.5px] text-mut">
-              {card.foot}
-            </span>
           </>
         ) : card.selected !== null ? (
           <>
@@ -296,9 +291,6 @@ export function CheckoutAddressBookSection({
               <span className="inline-flex min-h-8 flex-none items-center text-note font-semibold text-brown-ink">
                 {card.actionLabel}
               </span>
-            </span>
-            <span className="mt-3 block text-[11.5px] text-mut">
-              {card.foot}
             </span>
           </>
         ) : null}

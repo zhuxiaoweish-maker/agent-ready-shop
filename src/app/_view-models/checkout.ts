@@ -161,8 +161,6 @@ export interface CheckoutAddressCardViewModel {
   description: string | null;
   /** 空态的「新增收貨地址」或选中态的「切換」。 */
   actionLabel: string | null;
-  /** 卡片底部「僅儲存在此裝置」。 */
-  foot: string;
   selected: CheckoutAddressCardSelected | null;
 }
 
@@ -246,15 +244,15 @@ export const CHECKOUT_COPY = {
   mobileBarLabel: '訂購總額',
   quoteExpiredNotice: QUOTE_EXPIRED_NOTICE,
   /**
-   * 收货地址簿（D-23）的全部可见文案。
+   * 收货地址簿（D-23 / D-24）的全部可见文案。
    *
-   * 地址只存在本装置：服务端不新增接口、不感知地址簿；这里只描述
-   * 「卡片 / 列表 / 表单 / 确认框」上出现的字。
+   * 地址簿仍只写本机 localStorage（内部边界）：服务端不新增接口、不感知
+   * 地址簿；页面不再对顾客解释储存位置，这里只描述「卡片 / 列表 / 表单 /
+   * 确认框」上出现的字。
    */
   address: {
     label: '收貨資訊',
     loading: '地址載入中…',
-    foot: '僅儲存在此裝置',
     empty: {
       title: '還沒有收貨地址',
       description: '新增一筆收貨地址，才能確認付款。',
@@ -276,7 +274,7 @@ export const CHECKOUT_COPY = {
       edit: '編輯',
       remove: '刪除',
       setDefault: '設為預設',
-      clear: '清除此裝置的地址',
+      clear: '清除所有收貨地址',
     },
     form: {
       required: {
@@ -294,15 +292,13 @@ export const CHECKOUT_COPY = {
     confirm: {
       cancel: '取消',
       deleteTitle: '刪除收貨地址？',
-      deleteBody: '刪除後無法復原，且只會影響這台裝置。',
+      deleteBody: '刪除後無法復原。',
       deleteDefaultNote: (name: string) =>
         `刪除後，將自動把「${name}」設為預設。`,
       deleteAction: '刪除',
-      clearTitle: '清除此裝置的地址？',
+      clearTitle: '清除所有收貨地址？',
       clearBody: (count: number) =>
-        `這台裝置上的 ${count} 筆收貨地址會被刪除，無法復原。`,
-      /** 原型 checkout-v2.html:956：清除確認框的第二句（「只影響這台裝置」）。 */
-      clearNote: '這些地址僅儲存在此裝置，清除後不影響其他裝置。',
+        `${count} 筆收貨地址會被刪除，無法復原。`,
       clearAction: '清除',
     },
     /**
@@ -314,7 +310,7 @@ export const CHECKOUT_COPY = {
     toast: {
       created: '已新增收貨地址',
       updated: '已儲存變更',
-      cleared: '已清除此裝置的地址',
+      cleared: '已清除所有收貨地址',
     },
   },
   lengthError: (max: number) => `最多 ${max} 字`,
@@ -647,7 +643,6 @@ export function buildAddressCardView(
       title: copy.loading,
       description: null,
       actionLabel: null,
-      foot: copy.foot,
       selected: null,
     };
   }
@@ -660,7 +655,6 @@ export function buildAddressCardView(
       title: copy.empty.title,
       description: copy.empty.description,
       actionLabel: copy.empty.action,
-      foot: copy.foot,
       selected: null,
     };
   }
@@ -671,7 +665,6 @@ export function buildAddressCardView(
     title: null,
     description: null,
     actionLabel: copy.selected.switch,
-    foot: copy.foot,
     selected: {
       id: entry.id,
       name: entry.name,
