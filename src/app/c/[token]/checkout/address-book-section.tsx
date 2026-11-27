@@ -611,7 +611,7 @@ function AddressSheet({
               <button
                 type="button"
                 onClick={onClear}
-                className="mt-1.5 flex min-h-11 w-full items-center justify-center rounded-ds text-note font-semibold text-brown-ink underline underline-offset-[3px] transition-colors hover:bg-pill"
+                className="mt-1.5 block min-h-11 w-full rounded-ds text-note font-semibold text-brown-ink underline underline-offset-[3px] transition-colors hover:bg-pill"
               >
                 {copy.sheet.clear}
               </button>
