@@ -1,0 +1,653 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHEPHERD｜頁頭動作區狀態稿</title>
+<style>
+  /* ── 已核定 token（僅此表；全稿不新增色值） ───────────────── */
+  :root{
+    --brand-orange:#FF9E1B; --orange-deep:#F39800;
+    --paper:#F9F8F4; --card:#FFFFFF;
+    --brown-ink:#42362A; --cocoa:#6C5C53; --body:#6F6F6F; --mut:#7A6F62;
+    --line:#EDE8DF; --dot:#D8D1C5; --tile:#F1EEE8; --pill:#F5F3EE;
+    --edge:#D9D3C8; --badge-neutral:#EDEAE2;
+    --r:4px;
+    --font-sans:-apple-system,"PingFang TC","Microsoft JhengHei",Helvetica,Arial,sans-serif;
+    --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+
+  *,*::before,*::after{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--paper); color:var(--body);
+    font-family:var(--font-sans); font-size:15px; line-height:1.6;
+    font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  h1,h2,h3,p,dl,dd,dt,figure{margin:0}
+  a{color:inherit;text-decoration:none}
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+  svg{display:block}
+  :where(a,button,[tabindex]):focus-visible{outline:2px solid var(--brown-ink);outline-offset:2px;border-radius:2px}
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{transition-duration:0.01ms!important;animation-duration:0.01ms!important;scroll-behavior:auto!important}
+  }
+
+  /* ── 狀態稿外框 ───────────────────────────────────────────── */
+  .sheet{max-width:1360px;margin:0 auto;padding:56px 40px 96px}
+  @media (max-width:960px){.sheet{padding:36px 20px 72px}}
+  .kicker{font-family:var(--font-mono);font-size:11px;letter-spacing:0.18em;color:var(--mut)}
+  .sheet-head{border-bottom:1px solid var(--line);padding-bottom:30px}
+  h1{margin-top:12px;font-size:34px;line-height:1.2;font-weight:700;letter-spacing:0.02em;color:var(--brown-ink)}
+  .lead{margin-top:14px;max-width:64ch;font-size:15px;color:var(--body)}
+  .lead strong{color:var(--brown-ink);font-weight:600}
+  .meta-row{margin-top:20px;display:flex;flex-wrap:wrap;gap:6px 20px;font-family:var(--font-mono);font-size:11px;letter-spacing:0.08em;color:var(--mut)}
+  .meta-row .sep{color:var(--dot)}
+
+  .sec{padding:42px 0;border-bottom:1px dotted var(--dot)}
+  .sec:last-of-type{border-bottom:0}
+  .sec-head{display:flex;align-items:baseline;gap:14px}
+  .sec-no{font-family:var(--font-mono);font-size:13px;letter-spacing:0.1em;color:var(--mut);flex:none}
+  h2{font-size:21px;line-height:1.35;font-weight:700;letter-spacing:0.02em;color:var(--brown-ink)}
+  .sec-note{margin-top:10px;max-width:74ch;font-size:13.5px;color:var(--mut)}
+  .mono{font-family:var(--font-mono);font-size:12px;letter-spacing:0.02em;color:var(--brown-ink);background:var(--pill);border-radius:2px;padding:1px 5px}
+
+  /* ── 表格 ─────────────────────────────────────────────────── */
+  .cmp{width:100%;margin-top:22px;border-collapse:collapse;font-size:13.5px;table-layout:fixed}
+  .cmp th{text-align:left;font-family:var(--font-mono);font-weight:600;font-size:10.5px;letter-spacing:0.1em;color:var(--mut);padding:0 14px 10px;border-bottom:1px solid var(--line)}
+  .cmp td{padding:14px;border-bottom:1px dotted var(--dot);vertical-align:top;color:var(--body);word-break:break-word}
+  .cmp td:first-child{color:var(--brown-ink);font-weight:600}
+  .cmp .old{color:var(--mut)}
+
+  /* ── 規格列 ───────────────────────────────────────────────── */
+  .spec-list{margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:0 36px}
+  @media (max-width:820px){.spec-list{grid-template-columns:1fr}}
+  .spec-row{display:flex;gap:16px;padding:12px 0;border-bottom:1px dotted var(--dot);font-size:13.5px}
+  .spec-row .k{flex:none;width:118px;color:var(--brown-ink);font-weight:600}
+  .spec-row .v{color:var(--body)}
+  .spec-row .v b{font-family:var(--font-mono);font-weight:600;color:var(--brown-ink)}
+
+  /* ── 解剖圖 ───────────────────────────────────────────────── */
+  .anatomy{display:flex;flex-wrap:wrap;align-items:center;gap:32px;margin-top:24px;padding:26px 24px;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+  .ana-stage{display:flex;align-items:center;gap:4px}
+  .ana-stage .icon-btn,.ana-stage .search-pill{outline:1px dashed var(--edge);outline-offset:-1px}
+  .ana-legend{font-size:12.5px;color:var(--mut);max-width:44ch;line-height:1.7}
+  .ana-legend b{color:var(--brown-ink);font-weight:600}
+
+  .badge-anatomy{display:flex;flex-wrap:wrap;gap:44px;align-items:center;margin-top:24px;padding:26px 24px;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+  .ba-figure{position:relative;width:44px;height:44px;margin:22px 54px 22px 12px;flex:none}
+  .ba-figure .icon-btn{outline:1px dashed var(--edge);outline-offset:-1px}
+  .ba-lab{position:absolute;font-family:var(--font-mono);font-size:10px;letter-spacing:0.06em;color:var(--mut);white-space:nowrap}
+  .ba-top{top:-19px;left:-2px}
+  .ba-right{right:-52px;top:18px}
+  .ba-notes{font-size:13px;color:var(--mut);max-width:56ch;line-height:1.75}
+  .ba-notes b{color:var(--brown-ink);font-weight:600}
+
+  /* ── header 本體（與既有實作同尺寸，1:1） ─────────────────── */
+  .hdr{background:var(--card);position:relative;z-index:1;width:1280px}
+  .hdr--default{box-shadow:0 1px 10px rgba(0,0,0,.15)}
+  .hdr--document{border-bottom:1px solid var(--line);box-shadow:none}
+  .hdr--phone{width:390px}
+  .hdr--narrow{width:360px}
+  .hdr-inner{
+    max-width:1200px;margin:0 auto;padding:0 16px;height:60px;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+  }
+  @media (min-width:768px){.hdr-inner{height:64px;padding:0 24px}}
+  .hdr--desktop .hdr-inner{height:64px;padding:0 24px}
+  .hdr--phone .hdr-inner{height:60px;padding:0 16px}
+
+  .wordmark{display:inline-flex;align-items:center;gap:8px;flex:none}
+  .wordmark-mark{width:13px;height:13px;border-radius:2px;background:var(--orange-deep);flex:none}
+  .wordmark-text{font-size:17px;font-weight:700;letter-spacing:0.12em;color:var(--brown-ink);line-height:1}
+  .wordmark:hover .wordmark-text{color:var(--cocoa)}
+
+  .hdr-actions{display:flex;align-items:center;gap:4px;flex:none}
+  .search-pill{
+    display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;
+    border-radius:var(--r);background:var(--pill);color:var(--cocoa);
+    font-size:12.5px;letter-spacing:0.02em;
+    transition:background-color .16s ease-out,color .16s ease-out;
+  }
+  .search-pill:hover{background:var(--badge-neutral);color:var(--brown-ink)}
+
+  .icon-btn{
+    position:relative;display:inline-flex;align-items:center;justify-content:center;
+    width:44px;height:44px;border-radius:var(--r);color:var(--brown-ink);
+    transition:background-color .16s ease-out,color .16s ease-out;
+  }
+  .icon-btn:hover{background:var(--pill);color:var(--brown-ink)}
+  .icon-btn[aria-disabled="true"]{color:var(--mut);cursor:default}
+  .icon-btn[aria-disabled="true"]:hover{background:transparent;color:var(--mut)}
+  .icon-btn.is-current::after{content:"";position:absolute;left:12px;right:12px;bottom:6px;height:2px;border-radius:1px;background:var(--brown-ink)}
+
+  .badge{
+    min-width:17px;height:17px;padding:0 4px;border-radius:var(--r);
+    background:var(--brown-ink);color:var(--card);
+    font-size:10px;font-weight:700;line-height:17px;text-align:center;
+    white-space:nowrap;font-variant-numeric:tabular-nums;
+    display:inline-block;vertical-align:top;
+  }
+  .cart-badge{position:absolute;top:6px;right:4px;box-shadow:0 0 0 2px var(--card)}
+
+  @media (max-width:379px){.search-pill span{display:none}.search-pill{padding:0 10px}}
+  .hdr--narrow .search-pill span{display:none}
+  .hdr--narrow .search-pill{padding:0 10px}
+
+  /* 靜態示範：模擬 hover / focus-visible 供並排對照 */
+  .icon-btn.is-hover{background:var(--pill);color:var(--brown-ink)}
+  .icon-btn[aria-disabled="true"].is-hover{background:transparent;color:var(--mut)}
+  .icon-btn.is-focus{outline:2px solid var(--brown-ink);outline-offset:2px;border-radius:2px}
+  .search-pill.is-hover{background:var(--badge-neutral);color:var(--brown-ink)}
+  .search-pill.is-focus{outline:2px solid var(--brown-ink);outline-offset:2px;border-radius:2px}
+
+  /* ── 狀態帶 ───────────────────────────────────────────────── */
+  .state{margin-top:26px}
+  .state:first-of-type{margin-top:20px}
+  .state-cap{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px;margin-bottom:9px}
+  .tag{
+    font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.08em;color:var(--brown-ink);
+    border:1px solid var(--line);background:var(--pill);border-radius:var(--r);padding:2px 8px;white-space:nowrap;
+  }
+  .tag.zero{color:var(--mut)}
+  .state-cap .desc{font-size:13px;color:var(--mut)}
+  .chipline{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+  .chipline .hint{font-size:12px;color:var(--mut)}
+  .band-scroll{overflow-x:auto;padding-bottom:16px}
+
+  .note-line{display:flex;gap:12px;align-items:baseline;margin-top:16px;padding:12px 0;border-top:1px dotted var(--dot);border-bottom:1px dotted var(--dot);font-size:13px;color:var(--mut);line-height:1.7}
+  .mono-tag{font-family:var(--font-mono);font-size:10px;letter-spacing:0.1em;color:var(--brown-ink);border:1px solid var(--line);background:var(--pill);border-radius:var(--r);padding:2px 7px;flex:none}
+
+  /* ── 390 例 ───────────────────────────────────────────────── */
+  .phone-row{margin-top:24px;display:flex;flex-wrap:wrap;gap:56px;align-items:flex-start}
+  .phone-item{flex:none}
+  .phone-cap{margin-bottom:12px}
+  .phone-wrap{outline:1px dashed var(--dot);outline-offset:6px}
+  .caliper{margin-top:16px;width:390px;padding-right:16px;display:flex;justify-content:flex-end;gap:4px}
+  .caliper .cx{height:44px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--edge);border-radius:var(--r);font-family:var(--font-mono);font-size:10px;color:var(--mut);white-space:nowrap}
+  .caliper .c44{width:44px}
+  .caliper .cpill{width:69px;height:34px}
+  .caliper .c4{width:4px;border:0;font-size:0}
+  .cal-note{margin-top:8px;width:390px;font-family:var(--font-mono);font-size:10px;letter-spacing:0.04em;color:var(--mut);text-align:right;padding-right:16px}
+
+  /* ── 互動狀態卡 ───────────────────────────────────────────── */
+  .spec-grid{margin-top:24px;display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:12px}
+  .spec-card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 14px 14px;display:flex;flex-direction:column;align-items:center;gap:12px;min-height:150px}
+  .spec-card .name{font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.06em;color:var(--brown-ink);text-align:center}
+  .spec-card .stage{height:58px;display:flex;align-items:center;justify-content:center}
+  .spec-card .cap{font-size:11.5px;color:var(--mut);text-align:center;line-height:1.5}
+
+  .badge-compare{margin-top:20px;display:flex;align-items:flex-end;gap:32px;padding:22px 24px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);border-bottom-width:1px}
+  .bc-item{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .bc-item .l{font-family:var(--font-mono);font-size:10.5px;color:var(--mut)}
+  .bc-rule{flex:1;border-bottom:1px dashed var(--dot);margin-bottom:8px}
+
+  .inline-spec{margin-top:22px;display:flex;align-items:center;gap:18px;padding:16px 18px;background:var(--card);border:1px solid var(--line);border-radius:var(--r)}
+  .inline-spec .txt{font-size:12.5px;color:var(--mut);line-height:1.65}
+  .inline-spec .txt b{color:var(--brown-ink)}
+
+  /* ── 備註 / 清單 ──────────────────────────────────────────── */
+  .notes-grid{margin-top:24px;display:grid;grid-template-columns:1fr 1fr;gap:0 44px}
+  @media (max-width:860px){.notes-grid{grid-template-columns:1fr}}
+  h3{font-size:14px;font-weight:700;color:var(--brown-ink);letter-spacing:0.02em;margin-top:20px}
+  h3:first-child{margin-top:0}
+  .list{list-style:none;margin:10px 0 0;padding:0}
+  .list li{padding:10px 0;border-bottom:1px dotted var(--dot);font-size:13.5px;color:var(--body);display:flex;gap:12px;align-items:baseline;line-height:1.65}
+  .list .idx{font-family:var(--font-mono);font-size:10.5px;color:var(--mut);flex:none;width:20px}
+  .list b{color:var(--brown-ink);font-weight:600}
+  .chk .box{font-family:var(--font-mono);font-size:11px;color:var(--mut);flex:none;width:22px}
+
+  .sheet-foot{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);font-family:var(--font-mono);font-size:10.5px;letter-spacing:0.1em;color:var(--mut);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <!-- ══ 封面 ══ -->
+  <header class="sheet-head">
+    <p class="kicker">SHEPHERD · HEADER ACTIONS</p>
+    <h1>頁頭動作區狀態稿</h1>
+    <p class="lead">本稿只定義<strong>頁頭右側動作區</strong>：在既有「搜尋」pill 之後，加入<strong>會員</strong>與<strong>購物車（含件數角標）</strong>兩顆圖示按鈕。header 高度、左右內距、最大寬度、字標、公告條、頁尾與主內容一律不動。</p>
+    <div class="meta-row">
+      <span>2026-11-27</span><span class="sep">/</span>
+      <span>REV A</span><span class="sep">/</span>
+      <span>DEFAULT · DOCUMENT</span><span class="sep">/</span>
+      <span>390 · 1280</span>
+    </div>
+  </header>
+
+  <!-- ══ 01 現況 vs 本稿 ══ -->
+  <section class="sec" id="sec-01">
+    <div class="sec-head"><span class="sec-no">01</span><h2>現況 vs 本稿</h2></div>
+    <table class="cmp">
+      <thead>
+        <tr><th style="width:150px">變體</th><th>現況（refs）</th><th>本稿</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>default<br><span class="old" style="font-weight:400;font-family:var(--font-mono);font-size:10.5px">商品列表 / 詳情</span></td>
+          <td class="old">右側只有「搜尋」pill。</td>
+          <td>搜尋 pill → 會員 icon → 購物車 icon（含件數角標）。</td>
+        </tr>
+        <tr>
+          <td>document<br><span class="old" style="font-weight:400;font-family:var(--font-mono);font-size:10.5px">購物車 / 下單 / 收據</span></td>
+          <td class="old">右側完全空白。</td>
+          <td>會員 icon → 購物車 icon（含件數角標），<b style="color:var(--brown-ink)">刻意沒有搜尋</b>。</td>
+        </tr>
+        <tr>
+          <td>共用元件</td>
+          <td class="old">兩套角標（17×17 方 / 16×16 膠囊）、圖示 22 與 18 混用、icon 顏色 cocoa / brown-ink 不一。</td>
+          <td>統一：22 icon、44×44、gap 4、4px 方形角標、hover 底 <span class="mono">--pill</span>、色不變。</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ══ 02 元件規格 ══ -->
+  <section class="sec" id="sec-02">
+    <div class="sec-head"><span class="sec-no">02</span><h2>元件規格</h2></div>
+    <p class="sec-note">兩種變體共用同一組元件，只定義一次。header 高度與內距沿用既有 breakpoint，不重設。</p>
+
+    <div class="anatomy">
+      <div class="ana-stage">
+        <button type="button" class="search-pill" aria-label="搜尋">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <span>搜尋</span>
+        </button>
+        <button type="button" class="icon-btn" aria-label="會員中心">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
+        <button type="button" class="icon-btn" aria-label="購物車，共 3 件商品">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span class="badge cart-badge" aria-hidden="true">3</span>
+        </button>
+      </div>
+      <p class="ana-legend"><b>虛線為量測輔助</b>。搜尋 pill 高 34；兩顆 icon-btn 各 44×44。pill 與第一顆 icon、兩顆 icon 之間皆為 4px。角標以絕對定位貼在購物車圖示右上，不佔用排版空間。</p>
+    </div>
+
+    <div class="badge-anatomy">
+      <div class="ba-figure">
+        <button type="button" class="icon-btn" tabindex="-1" aria-label="購物車，共 3 件商品">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span class="badge cart-badge" aria-hidden="true">3</span>
+        </button>
+        <span class="ba-lab ba-top">top 6</span>
+        <span class="ba-lab ba-right">right 4</span>
+      </div>
+      <div class="ba-notes">
+        <p><b>角標採 4px 方形（storefront-v3 版）</b>，而非 16px 膠囊：頁頭本體、按鈕、pill 全部走 <span class="mono">--r:4px</span>，方形角標與品牌圓角合約一致；17×17 讓 10px 粗體數字不擁擠；<b>2px 白色描邊</b>把角標與提袋線條分開，即使疊在 44 框右上角，提袋輪廓仍可辨識。</p>
+      </div>
+    </div>
+
+    <div class="spec-list">
+      <div class="spec-row"><span class="k">header 高度</span><span class="v"><b>60px</b>（&lt;768）／<b>64px</b>（≥768）</span></div>
+      <div class="spec-row"><span class="k">header 內距</span><span class="v"><b>0 16px</b>／<b>0 24px</b>；內容最大寬 <b>1200px</b></span></div>
+      <div class="spec-row"><span class="k">圖示按鈕</span><span class="v"><b>44×44</b>，圓角 <b>4px</b>，透明底</span></div>
+      <div class="spec-row"><span class="k">圖示</span><span class="v"><b>22×22</b>，viewBox 24，stroke <b>1.6</b>，currentColor</span></div>
+      <div class="spec-row"><span class="k">cluster 間距</span><span class="v"><b>4px</b>（pill↔icon、icon↔icon 同值）</span></div>
+      <div class="spec-row"><span class="k">搜尋 pill</span><span class="v">高 <b>34</b>，圓角 4，字 12.5，內距 0 12；≤379 收成純 icon</span></div>
+      <div class="spec-row"><span class="k">角標</span><span class="v">min <b>17×17</b>，圓角 4，top <b>6</b>／right <b>4</b>，2px --card 描邊</span></div>
+      <div class="spec-row"><span class="k">角標文字</span><span class="v"><b>10px / 700</b>，tabular-nums，白字深棕底</span></div>
+      <div class="spec-row"><span class="k">圖示顏色</span><span class="v"><b>--brown-ink</b>；hover 底 <b>--pill</b>、顏色不變</span></div>
+      <div class="spec-row"><span class="k">鍵盤焦點</span><span class="v">2px <b>--brown-ink</b> outline、offset 2、radius 2</span></div>
+      <div class="spec-row"><span class="k">動效</span><span class="v">背景／顏色 <b>160ms ease-out</b>；reduced-motion 降至 0.01ms</span></div>
+      <div class="spec-row"><span class="k">空車</span><span class="v">無角標、<b>--mut</b>、aria-disabled，仍保留 44×44 與 focus 框</span></div>
+    </div>
+  </section>
+
+  <!-- ══ 03 default × 4 角標狀態 ══ -->
+  <section class="sec" id="sec-03">
+    <div class="sec-head"><span class="sec-no">03</span><h2>default 變體 × 角標狀態</h2></div>
+    <p class="sec-note">商品列表與商品詳情共用同一條 header。每格為完整 <b>1280px</b> 寬（內容 1200px、左右 24px），1:1 呈現，白底＋既有陰影。</p>
+    <div class="chipline"><span class="tag">商品列表</span><span class="tag">商品詳情</span><span class="hint">兩頁共用同一 header，只換內容。</span></div>
+
+    <div class="state">
+      <div class="state-cap"><span class="tag zero">A1 · NO BADGE</span><span class="desc">空車 / 0 件：不顯示角標，購物車 aria-disabled</span></div>
+      <div class="band-scroll">
+        <header class="hdr hdr--default hdr--desktop">
+          <div class="hdr-inner">
+            <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+            <div class="hdr-actions">
+              <button type="button" class="search-pill" aria-label="搜尋"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>搜尋</span></button>
+              <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+              <button type="button" class="icon-btn" aria-disabled="true" aria-label="購物車，尚無商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+            </div>
+          </div>
+        </header>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state-cap"><span class="tag">A2 · 1</span><span class="desc">1 件</span></div>
+      <div class="band-scroll">
+        <header class="hdr hdr--default hdr--desktop">
+          <div class="hdr-inner">
+            <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+            <div class="hdr-actions">
+              <button type="button" class="search-pill" aria-label="搜尋"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>搜尋</span></button>
+              <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="購物車，共 1 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">1</span></button>
+            </div>
+          </div>
+        </header>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state-cap"><span class="tag">A3 · 3</span><span class="desc">3 件（1 位數基準）</span></div>
+      <div class="band-scroll">
+        <header class="hdr hdr--default hdr--desktop">
+          <div class="hdr-inner">
+            <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+            <div class="hdr-actions">
+              <button type="button" class="search-pill" aria-label="搜尋"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>搜尋</span></button>
+              <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="購物車，共 3 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">3</span></button>
+            </div>
+          </div>
+        </header>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state-cap"><span class="tag">A4 · 12</span><span class="desc">兩位數：只加 min-width 與左右 4px padding，height 固定、不換行、不位移</span></div>
+      <div class="band-scroll">
+        <header class="hdr hdr--default hdr--desktop">
+          <div class="hdr-inner">
+            <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+            <div class="hdr-actions">
+              <button type="button" class="search-pill" aria-label="搜尋"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>搜尋</span></button>
+              <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="購物車，共 12 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">12</span></button>
+            </div>
+          </div>
+        </header>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ 04 document × 4 角標狀態 ══ -->
+  <section class="sec" id="sec-04">
+    <div class="sec-head"><span class="sec-no">04</span><h2>document 變體 × 角標狀態</h2></div>
+    <p class="sec-note">購物車、下單、收據三頁共用同一 cluster。完整 <b>1280px</b> 寬，白底、只有 <b>1px 底線</b>、無陰影、64px 高。</p>
+    <div class="chipline"><span class="tag">購物車</span><span class="tag">下單</span><span class="tag">收據</span><span class="hint">三頁同一 cluster；購物車頁為當前頁（見下方可選項）。</span></div>
+
+    <div class="note-line"><span class="mono-tag">NOTE</span><p><b>單據頁不打斷：</b>document 是「完成任務的單張單據」，搜尋是離開單據流程的出口；實作現況也刻意沒有搜尋。此變體只保留會員與購物車，本稿不放回搜尋。</p></div>
+
+    <div class="state">
+      <div class="state-cap"><span class="tag zero">B1 · NO BADGE</span><span class="desc">空車 / 0 件：無角標、aria-disabled</span></div>
+      <div class="band-scroll">
+        <header class="hdr hdr--document hdr--desktop">
+          <div class="hdr-inner">
+            <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+            <div class="hdr-actions">
+              <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+              <button type="button" class="icon-btn" aria-disabled="true" aria-label="購物車，尚無商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+            </div>
+          </div>
+        </header>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state-cap"><span class="tag">B2 · 1</span><span class="desc">1 件</span></div>
+      <div class="band-scroll">
+        <header class="hdr hdr--document hdr--desktop">
+          <div class="hdr-inner">
+            <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+            <div class="hdr-actions">
+              <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="購物車，共 1 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">1</span></button>
+            </div>
+          </div>
+        </header>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state-cap"><span class="tag">B3 · 3</span><span class="desc">3 件</span></div>
+      <div class="band-scroll">
+        <header class="hdr hdr--document hdr--desktop">
+          <div class="hdr-inner">
+            <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+            <div class="hdr-actions">
+              <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="購物車，共 3 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">3</span></button>
+            </div>
+          </div>
+        </header>
+      </div>
+    </div>
+
+    <div class="state">
+      <div class="state-cap"><span class="tag">B4 · 12</span><span class="desc">兩位數：角標自動加寬、維持 17 高</span></div>
+      <div class="band-scroll">
+        <header class="hdr hdr--document hdr--desktop">
+          <div class="hdr-inner">
+            <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+            <div class="hdr-actions">
+              <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+              <button type="button" class="icon-btn" aria-label="購物車，共 12 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">12</span></button>
+            </div>
+          </div>
+        </header>
+      </div>
+    </div>
+
+    <div class="inline-spec">
+      <button type="button" class="icon-btn is-current" tabindex="-1" aria-label="購物車，共 3 件商品">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <span class="badge cart-badge" aria-hidden="true">3</span>
+      </button>
+      <p class="txt"><b>購物車頁 · 當前頁（可選）：</b>加上 <span class="mono">aria-current="page"</span>，以既有 <b>--brown-ink</b> 2px 底線（置於 44 框內距 12px）表示「你正在這裡」。下單與收據頁不加，cluster 三頁維持同一個。</p>
+    </div>
+  </section>
+
+  <!-- ══ 05 移動端 390 ══ -->
+  <section class="sec" id="sec-05">
+    <div class="sec-head"><span class="sec-no">05</span><h2>移動端 390</h2></div>
+    <p class="sec-note">兩變體各一格 <b>390px</b> 寬、<b>60px</b> 高、左右 <b>16px</b>。外側虛線為稿面量測輔助線，不改變 header 本身樣式。</p>
+
+    <div class="phone-row">
+      <div class="phone-item">
+        <div class="phone-cap"><span class="tag">C1 · DEFAULT 390</span> <span class="desc" style="font-size:13px;color:var(--mut)">搜尋 + 會員 + 購物車 · 角標 3</span></div>
+        <div class="phone-wrap">
+          <header class="hdr hdr--default hdr--phone">
+            <div class="hdr-inner">
+              <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+              <div class="hdr-actions">
+                <button type="button" class="search-pill" aria-label="搜尋"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>搜尋</span></button>
+                <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+                <button type="button" class="icon-btn" aria-label="購物車，共 3 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">3</span></button>
+              </div>
+            </div>
+          </header>
+        </div>
+        <div class="caliper" aria-hidden="true">
+          <span class="cx cpill">pill</span><span class="cx c4"></span><span class="cx c44">44</span><span class="cx c4"></span><span class="cx c44">44</span>
+        </div>
+        <p class="cal-note">右 cluster：pill 34h · 44 · 4 · 44 · 4 · 右內距 16</p>
+      </div>
+
+      <div class="phone-item">
+        <div class="phone-cap"><span class="tag">C2 · DOCUMENT 390</span> <span class="desc" style="font-size:13px;color:var(--mut)">會員 + 購物車，無搜尋 · 角標 12</span></div>
+        <div class="phone-wrap">
+          <header class="hdr hdr--document hdr--phone">
+            <div class="hdr-inner">
+              <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+              <div class="hdr-actions">
+                <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+                <button type="button" class="icon-btn" aria-label="購物車，共 12 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">12</span></button>
+              </div>
+            </div>
+          </header>
+        </div>
+        <div class="caliper" aria-hidden="true">
+          <span class="cx c4"></span><span class="cx c44">44</span><span class="cx c4"></span><span class="cx c44">44</span>
+        </div>
+        <p class="cal-note">右 cluster：44 · 4 · 44 · 右內距 16</p>
+      </div>
+
+      <div class="phone-item">
+        <div class="phone-cap"><span class="tag">附錄 · ≤379 收合</span> <span class="desc" style="font-size:13px;color:var(--mut)">360 寬：搜尋 pill 收成純 icon</span></div>
+        <div class="phone-wrap" style="width:360px">
+          <header class="hdr hdr--default hdr--phone hdr--narrow">
+            <div class="hdr-inner">
+              <a class="wordmark" href="./header-actions.html" aria-label="SHEPHERD 首頁"><span class="wordmark-mark" aria-hidden="true"></span><span class="wordmark-text">SHEPHERD</span></a>
+              <div class="hdr-actions">
+                <button type="button" class="search-pill" aria-label="搜尋"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>搜尋</span></button>
+                <button type="button" class="icon-btn" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+                <button type="button" class="icon-btn" aria-label="購物車，共 3 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">3</span></button>
+              </div>
+            </div>
+          </header>
+        </div>
+        <p class="cal-note" style="width:360px">≤379 時 pill 只留放大鏡，padding 0 10</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══ 06 互動狀態 ══ -->
+  <section class="sec" id="sec-06">
+    <div class="sec-head"><span class="sec-no">06</span><h2>互動狀態</h2></div>
+    <p class="sec-note">兩種變體共用一套規則，只做背景／顏色回饋。以下以靜態方式並排呈現；實際 header 亦保留原生 <span class="mono">:hover</span> 與 <span class="mono">:focus-visible</span>。</p>
+
+    <div class="spec-grid">
+      <div class="spec-card">
+        <span class="name">SEARCH · DEFAULT</span>
+        <div class="stage"><button type="button" class="search-pill" tabindex="-1" aria-label="搜尋"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>搜尋</span></button></div>
+        <span class="cap">--pill 底 · 12.5px · 高 34</span>
+      </div>
+      <div class="spec-card">
+        <span class="name">SEARCH · HOVER</span>
+        <div class="stage"><button type="button" class="search-pill is-hover" tabindex="-1" aria-label="搜尋"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>搜尋</span></button></div>
+        <span class="cap">底 --badge-neutral、字 --brown-ink</span>
+      </div>
+      <div class="spec-card">
+        <span class="name">SEARCH · FOCUS-VISIBLE</span>
+        <div class="stage"><button type="button" class="search-pill is-focus" tabindex="-1" aria-label="搜尋"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg><span>搜尋</span></button></div>
+        <span class="cap">2px outline、offset 2</span>
+      </div>
+
+      <div class="spec-card">
+        <span class="name">MEMBER · DEFAULT</span>
+        <div class="stage"><button type="button" class="icon-btn" tabindex="-1" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+        <span class="cap">44×44 · --brown-ink · 無底</span>
+      </div>
+      <div class="spec-card">
+        <span class="name">MEMBER · HOVER</span>
+        <div class="stage"><button type="button" class="icon-btn is-hover" tabindex="-1" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+        <span class="cap">底 --pill、色不變（與購物車同級）</span>
+      </div>
+      <div class="spec-card">
+        <span class="name">MEMBER · FOCUS-VISIBLE</span>
+        <div class="stage"><button type="button" class="icon-btn is-focus" tabindex="-1" aria-label="會員中心"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/><path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+        <span class="cap">佔位但不可做成 disabled 灰</span>
+      </div>
+
+      <div class="spec-card">
+        <span class="name">CART · 3 · DEFAULT</span>
+        <div class="stage"><button type="button" class="icon-btn" tabindex="-1" aria-label="購物車，共 3 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">3</span></button></div>
+        <span class="cap">角標 top 6 / right 4</span>
+      </div>
+      <div class="spec-card">
+        <span class="name">CART · 3 · HOVER</span>
+        <div class="stage"><button type="button" class="icon-btn is-hover" tabindex="-1" aria-label="購物車，共 3 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">3</span></button></div>
+        <span class="cap">底 --pill、色不變</span>
+      </div>
+      <div class="spec-card">
+        <span class="name">CART · 3 · FOCUS-VISIBLE</span>
+        <div class="stage"><button type="button" class="icon-btn is-focus" tabindex="-1" aria-label="購物車，共 3 件商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="badge cart-badge" aria-hidden="true">3</span></button></div>
+        <span class="cap">2px outline、offset 2</span>
+      </div>
+
+      <div class="spec-card">
+        <span class="name">CART · EMPTY · DEFAULT</span>
+        <div class="stage"><button type="button" class="icon-btn" aria-disabled="true" tabindex="-1" aria-label="購物車，尚無商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+        <span class="cap">--mut、無角標、aria-disabled</span>
+      </div>
+      <div class="spec-card">
+        <span class="name">CART · EMPTY · HOVER</span>
+        <div class="stage"><button type="button" class="icon-btn is-hover" aria-disabled="true" tabindex="-1" aria-label="購物車，尚無商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+        <span class="cap">無 hover 底色（回饋為 0）</span>
+      </div>
+      <div class="spec-card">
+        <span class="name">CART · EMPTY · FOCUS</span>
+        <div class="stage"><button type="button" class="icon-btn is-focus" aria-disabled="true" tabindex="-1" aria-label="購物車，尚無商品"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>
+        <span class="cap">仍保留 44×44 與 focus 外框</span>
+      </div>
+    </div>
+
+    <div class="badge-compare">
+      <div class="bc-item"><span class="badge">1</span><span class="l">1</span></div>
+      <div class="bc-item"><span class="badge">3</span><span class="l">3</span></div>
+      <div class="bc-item"><span class="badge">12</span><span class="l">12</span></div>
+      <span class="bc-rule"></span>
+      <div class="bc-item"><span class="l" style="text-align:left;max-width:30ch;line-height:1.6">tabular-nums：1 / 3 / 12 同高 17px、同基線；只有寬度隨數字增加，不換行、不位移。</span></div>
+    </div>
+  </section>
+
+  <!-- ══ 07 實作備註與驗收清單 ══ -->
+  <section class="sec" id="sec-07">
+    <div class="sec-head"><span class="sec-no">07</span><h2>實作備註與驗收清單</h2></div>
+
+    <div class="notes-grid">
+      <div>
+        <h3>實作約束</h3>
+        <ul class="list">
+          <li><span class="idx">1</span><span>只改右側動作區；字標、header 高度／內距／最大寬、公告條、頁尾、主內容不動。</span></li>
+          <li><span class="idx">2</span><span>不新增 <b>primary-nav</b>：實作沒有分類路由。</span></li>
+          <li><span class="idx">3</span><span><b>document 變體不加搜尋</b>。</span></li>
+          <li><span class="idx">4</span><span>會員是<b>佔位按鈕</b>：同尺寸、同色、同 hover／focus，不得做成 disabled 灰，不加「即將推出」類文案。</span></li>
+          <li><span class="idx">5</span><span>空車：無角標、<b>aria-disabled</b>、--mut，保留 44×44 與 focus 框。</span></li>
+          <li><span class="idx">6</span><span>不用空錨點當死連結：會員用 <b>button</b>；購物車用 button 或既有連結，依路由決定。</span></li>
+          <li><span class="idx">7</span><span>件數變更的 live region（sr-only、polite）屬實作，稿不模擬動態。</span></li>
+          <li><span class="idx">8</span><span>角標 <b>aria-hidden</b>；件數寫進按鈕 aria-label。</span></li>
+          <li><span class="idx">9</span><span>不改 icon 語義，不加實心或彩色 icon，不用 emoji。</span></li>
+          <li><span class="idx">10</span><span>色值僅用本頁 <b>:root</b> token。</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>驗收清單</h3>
+        <ul class="list chk">
+          <li><span class="box">□</span><span>default / document 各 4 個角標狀態（0 / 1 / 3 / 12）齊備。</span></li>
+          <li><span class="box">□</span><span>兩位數 12 不撐破、不換行、不位移。</span></li>
+          <li><span class="box">□</span><span>390 兩格存在（default / document），寬 390、高 60。</span></li>
+          <li><span class="box">□</span><span>default 有陰影；document 只有 1px 底線、無陰影。</span></li>
+          <li><span class="box">□</span><span>搜尋 pill 只在 default 出現。</span></li>
+          <li><span class="box">□</span><span>會員無 disabled 視覺與功能暗示文案。</span></li>
+          <li><span class="box">□</span><span>空車無角標、有 aria-disabled 與說明。</span></li>
+          <li><span class="box">□</span><span>角標數字 tabular-nums。</span></li>
+          <li><span class="box">□</span><span>全稿色值在 token 表內，無外部資源。</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>aria-label 與元素</h3>
+    <table class="cmp">
+      <thead><tr><th style="width:160px">控制</th><th style="width:270px">元素</th><th>aria-label</th></tr></thead>
+      <tbody>
+        <tr><td>搜尋</td><td>button（或既有搜尋連結）</td><td>搜尋</td></tr>
+        <tr><td>會員</td><td>button（佔位，點擊不導航）</td><td>會員中心</td></tr>
+        <tr><td>購物車（有件）</td><td>button／既有購物車連結</td><td>購物車，共 N 件商品</td></tr>
+        <tr><td>購物車（空車）</td><td>button，aria-disabled="true"</td><td>購物車，尚無商品</td></tr>
+        <tr><td>角標</td><td>span</td><td>aria-hidden="true"（不重複朗讀件數）</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Tab 順序</h3>
+    <ul class="list">
+      <li><span class="idx">D</span><span><b>default：</b>搜尋 → 會員 → 購物車（DOM 順序即視覺順序）。</span></li>
+      <li><span class="idx">C</span><span><b>document：</b>會員 → 購物車。</span></li>
+    </ul>
+  </section>
+
+  <footer class="sheet-foot">
+    <span>SHEPHERD · HEADER ACTIONS · REV A</span>
+    <span>2026-11-27</span>
+  </footer>
+
+</div>
+</body>
+</html>
