@@ -125,15 +125,15 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 | 路由 | 内容 | 状态 |
 |---|---|---|
-| `/` | 商品列表（搜索 + 排序，2 列 / 4 列网格） | 🔲 |
-| `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论 | 🔲 |
-| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：只核对金额，零个资；收据在 30 分钟窗口内可取消 | ✅ 四态页面 |
-| `/c/[token]/checkout` | 下单页：收货信息 + 金额摘要 + 确认付款；车不可成交时 302 回购物车页 | 🔲 |
-| `/api/**` | REST + MCP | ✅ |
+| `/` | 商品列表（URL 搜索、2 列 / 4 列网格；排序由服务端决定，页面无排序控件） | ✅ |
+| `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论、加入購物車 | ✅ |
+| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：核对金额、零个资；review 态可改数量；收据在 30 分钟窗口内可取消 | ✅ |
+| `/c/[token]/checkout` | 下单页：收货信息 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
+| `/api/**` | REST + MCP（含建车限流、改车 web-only、取消端点） | ✅ |
 
 交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。
 
-页面实现约定：读数据用 Server Component 直接调 `server/`；写操作只有两处——建车由客户端调既有 REST 端点，成交由下单页调既有的唯一成交端点（不开第二个入口，见 spec 0001）；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/dogcatstar/` 的汪喵风（橙色只做公告条与主 CTA），组件底层用 shadcn/ui + Radix。
+页面实现约定：读数据用 Server Component 直接调 `server/`，状态判定与文案收在 `src/app/_view-models/` 的纯函数里；写操作共四处，全部由客户端岛调用既有 REST 端点——建车（详情页）、改车（购物车页，web-only）、成交（下单页，唯一的 confirm 端点，D-13）、取消（收据页，web-only），四处共享同一套 `assertWebEntry` 来源护栏；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/storefront/storefront-v3.html`（橙色只做公告条与主 CTA，token 收在 `src/app/globals.css` 的 `@theme`）；行为原语用浏览器原生语义元素（`<details>`、`<button>`、`<input type="number">`），不引入 shadcn/ui 或 Radix（D-15）。
 
 ## 8. 失败模式
 
@@ -205,7 +205,7 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 
 ## 14. 未决问题（按优先级）
 
-1. 🔲 **UI 落地**：列表 / 详情 / 交接页三态，视觉基线已定（汪喵风橙色）。
+1. ✅ **UI 落地**：四页已实现（列表 / 详情 / 购物车页四态 / 下单页三态 + 收据），视觉基线是 `docs/prototypes/storefront/storefront-v3.html`；页面只渲染视图模型，金额零运算。
 2. 🔲 **更高级的防刷**：建车频率限制已落地（spec 0002：网页入口两窗口 + 429，计数落库）；验证码/设备指纹与 MCP 侧配额仍未做，后者需要真实凭证体系。
 3. 🔲 **部署实测**：Vercel + Turso 真实跑一次，并用外部 agent 连 MCP 走一遍。
 4. ✅ **取消订单**：`cancel_deadline` 为唯一窗口依据，领域用例 `src/domain/order-cancel.ts`（状态迁移 + 按 `order_items` 回池 + 幂等），入口 `POST /api/handoffs/[token]/cancel`，页面在收据态；不产生退款记录（模拟付款）。
