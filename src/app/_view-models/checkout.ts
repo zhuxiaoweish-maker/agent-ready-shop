@@ -322,6 +322,17 @@ export const CHECKOUT_COPY = {
       clearNote: '這些地址僅儲存在此裝置，清除後不影響其他裝置。',
       clearAction: '清除',
     },
+    /**
+     * 操作成功後的輕提示（原型 1187 / 1253）。
+     *
+     * 可见 toast 与 `aria-live` 播报共用同一句：只有一份文案，读屏与视觉不漂移。
+     * 单条删除原型没有提示，这里也不给。
+     */
+    toast: {
+      created: '已新增收貨地址',
+      updated: '已儲存變更',
+      cleared: '已清除此裝置的地址',
+    },
   },
   lengthError: (max: number) => `最多 ${max} 字`,
   /** `rejected` 的原因文案；页面直接 302，不在下单页渲染这些句子。 */
@@ -590,6 +601,18 @@ export function buildRefreshedCheckoutView(
 //
 // 服务端首屏不读 localStorage：`loading` 状态由客户端在 `useEffect` 后切换；
 // 组件首帧（SSR 与 hydration 首帧）都渲染 loading，结构上没有 mismatch。
+
+/** 地址簿操作成功後的回饋種類：可見 toast 與 aria-live 共用同一句。 */
+export type CheckoutAddressToastKind = 'created' | 'updated' | 'cleared';
+
+/**
+ * 地址簿操作成功的輕回饋（原型 checkout-v2.html:1187 / 1253）。
+ *
+ * 新增 / 編輯保存 / 清除全部各一句；單條刪除原型沒有提示，這裡也不給。
+ */
+export function checkoutAddressToast(kind: CheckoutAddressToastKind): string {
+  return CHECKOUT_COPY.address.toast[kind];
+}
 
 /** 10 码手机号按 4-3-3 分段（纯展示，不是格式校验）；其余原样显示。 */
 export function formatAddressPhone(phone: string): string {

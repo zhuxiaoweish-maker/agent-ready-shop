@@ -37,6 +37,7 @@ import {
   buildRefreshedCheckoutView,
   canSubmitCheckout,
   CHECKOUT_COPY,
+  checkoutAddressToast,
   checkoutErrorMessage,
   checkoutFieldLengthError,
   formatAddressPhone,
@@ -906,6 +907,26 @@ describe('地址簿确认框：清除的装置范围说明（原型 :956）', ()
     expect(CHECKOUT_COPY.address.confirm.clearBody(3)).toBe(
       '這台裝置上的 3 筆收貨地址會被刪除，無法復原。',
     );
+  });
+});
+
+describe('地址簿操作回饋：toast 与 aria-live 共用同一句（原型 :1187 / :1253）', () => {
+  it('新增 / 编辑保存 / 清除全部各有一句与原型一致的文案', () => {
+    expect(checkoutAddressToast('created')).toBe('已新增收貨地址');
+    expect(checkoutAddressToast('updated')).toBe('已儲存變更');
+    expect(checkoutAddressToast('cleared')).toBe('已清除此裝置的地址');
+  });
+
+  it('回馈文案全部来自 CHECKOUT_COPY，三句互不重复且非空', () => {
+    const messages = [
+      checkoutAddressToast('created'),
+      checkoutAddressToast('updated'),
+      checkoutAddressToast('cleared'),
+    ];
+
+    for (const message of messages) expect(message.trim()).not.toBe('');
+    expect(new Set(messages).size).toBe(messages.length);
+    expect(messages).toEqual(Object.values(CHECKOUT_COPY.address.toast));
   });
 });
 
