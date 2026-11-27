@@ -10,14 +10,19 @@
  *
  * 金额不在这里算：`convertCartToOrder` 内部调用 `pricing.quote()`，订单行与
  * 五段金额都是成交时的快照。
+ *
+ * 同一个文件里还有取消用例的入口 `cancelHandoff`：token → cart → order，
+ * 窗口与回池都在领域层（`domain/order-cancel.ts`），这里只做 DTO 映射。
  */
 
+import type { CancelOrderResponse } from '../contracts/handoff';
 import type { ConfirmOrderResponse } from '../contracts/order';
 import {
   CartNotConvertibleError,
   convertCartToOrder,
   type Recipient,
 } from '../domain/cart-service';
+import { cancelOrder } from '../domain/order-cancel';
 import { findCartByToken } from './carts';
 import type { ServerDeps } from './deps';
 import { toOrderDto } from './dto';
@@ -102,6 +107,43 @@ export async function confirmHandoff(
   return {
     order: toOrderDto(result.order, result.items),
     created: !result.reused,
+    as_of: now.toISOString(),
+  };
+}
+
+export interface CancelHandoffServiceInput {
+  /** 交接链接里的 token；取消的凭证与下单时是同一张凭证（没有账号体系）。 */
+  token: string;
+}
+
+/**
+ * 取消成交（spec 0002「取消 Order」）。
+ *
+ * 入口是 Handoff Link 而不是订单号：没有账号体系，链接就是凭证（ADR 0003）。
+ * 规则都不在这里：状态迁移、30 分钟窗口判定、按 `order_items` 回池、
+ * 无限库存不回池、重复取消幂等，全部由领域用例 `cancelOrder` 在同一事务里
+ * 完成。这里只做三件事：
+ * 1. token → cart（token 不存在 → 404 `CART_NOT_FOUND`）；
+ * 2. 调领域用例（车未成交 → 409 `CART_NOT_CONVERTIBLE`；超窗 → 409
+ *    `CANCEL_WINDOW_CLOSED`，错误映射在 `server/errors.ts`）；
+ * 3. 把订单行映射成 DTO（掩码个资、五段金额快照原样）。
+ *
+ * 取消不改金额：响应里的 `pricing` 与成交时逐项相同，`cancel_deadline` 保留原值。
+ */
+export async function cancelHandoff(
+  deps: ServerDeps,
+  input: CancelHandoffServiceInput,
+): Promise<CancelOrderResponse> {
+  const now = deps.now();
+  const cart = await findCartByToken(deps.db, input.token);
+  if (cart === undefined) {
+    // 不回显 token（URL 即凭证）。
+    throw new ApiError('CART_NOT_FOUND', '交接链接不存在或已作废');
+  }
+
+  const result = await cancelOrder({ cartId: cart.id, now }, deps.db);
+  return {
+    order: toOrderDto(result.order, result.items),
     as_of: now.toISOString(),
   };
 }

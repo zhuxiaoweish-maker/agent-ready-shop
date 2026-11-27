@@ -22,8 +22,19 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: 定价单一实现守卫
+      - name: 定價單一實作守衛（只允許 src/domain/pricing.ts）
         run: ./scripts/check-pricing-guard.sh
+
+      - name: 跨入口同價（REST / MCP 共用 quote）
+        run: |
+          pnpm vitest run src/mcp/tools.test.ts src/domain/pricing.test.ts
+          {
+            echo '### 跨入口同價（REST / MCP 共用 quote）'
+            echo ''
+            echo '- 金額唯一實作：`src/domain/pricing.ts` 的 `quote()`。'
+            echo '- REST 網頁與 MCP agent 入口都只呼叫 `quote()`，不各自重算金額。'
+            echo '- 覆蓋測試：`src/mcp/tools.test.ts`、`src/domain/pricing.test.ts`。'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 类型检查
         run: pnpm typecheck

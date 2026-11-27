@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "pnpm db:setup",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -13,7 +14,8 @@
     "db:migrate": "jiti src/db/cli/migrate.ts",
     "db:seed": "jiti src/db/cli/seed.ts",
     "db:setup": "pnpm db:migrate && pnpm db:seed",
-    "db:reset": "rm -f ./data/dev.db ./data/dev.db-shm ./data/dev.db-wal && pnpm db:migrate && pnpm db:seed"
+    "db:reset": "rm -f ./data/dev.db ./data/dev.db-shm ./data/dev.db-wal && pnpm db:migrate && pnpm db:seed",
+    "start:local": "bash scripts/start-local.sh"
   },
   "dependencies": {
     "@libsql/client": "0.18.0",

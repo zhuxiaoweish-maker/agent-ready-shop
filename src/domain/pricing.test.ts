@@ -23,6 +23,9 @@ const SCENARIOS: readonly Scenario[] = [
   // AI：950 含运费 0，95 折 = floor(902.5) = 902，折扣额 48。
   { channel: 'agent', subtotal: 1_050, thresholdDiscount: 100, shipping: 0, agentDiscount: 48, total: 902 },
 
+  // AI：单件 1,750 → A 后 1,650，95 折 floor(1567.5)=1567，折扣额 83（spec 0001 锚点）。
+  { channel: 'agent', subtotal: 1_750, thresholdDiscount: 100, shipping: 0, agentDiscount: 83, total: 1_567 },
+
   // 网页：刚好满千，A 后 900，B 用折前 1000 判定免运。
   { channel: 'web', subtotal: 1_000, thresholdDiscount: 100, shipping: 0, agentDiscount: 0, total: 900 },
   // AI：floor(900 × 0.95) = 855，折扣额 45。

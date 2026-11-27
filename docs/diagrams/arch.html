@@ -46,7 +46,7 @@
     <!-- server layer -->
     <text x="0" y="170" font-size="13" fill="#A08B7E" letter-spacing=".08em">用例層 / server</text>
     <rect x="0" y="182" width="940" height="86" rx="6" fill="#fff" stroke="#DED7CC"/>
-    <text x="20" y="212" font-size="16" fill="#212121">catalog · carts · quotes · handoff · availability · cart-update</text>
+    <text x="20" y="212" font-size="16" fill="#212121">catalog · carts · quotes · handoff · availability · cart-update · rate-limit</text>
     <text x="20" y="236" font-size="12.5" fill="#777">編排用例、DTO 映射、錯誤碼映射；不含任何商業常量（沒有 0.95、沒有 990）</text>
     <text x="20" y="256" font-size="12.5" fill="#777">重複建車 → 同一個車；重複確認 → 同一張訂單</text>
 
@@ -71,7 +71,7 @@
       <text x="660" y="356" font-size="16" fill="#212121">cart-service</text>
       <text x="660" y="380" font-size="12.5" fill="#777">事務邊界：建車 + 24h 預留</text>
       <text x="660" y="398" font-size="12.5" fill="#777">轉單：扣庫存 → 建訂單 → 置 converted</text>
-      <text x="660" y="416" font-size="12.5" fill="#777">BEGIN IMMEDIATE，檢查與寫入不分離</text>
+      <text x="660" y="416" font-size="12.5" fill="#777">取消：order-cancel 回池（同單事務）</text>
     </g>
 
     <line x1="470" y1="440" x2="470" y2="488" stroke="#6C5C53" stroke-width="1.4" marker-end="url(#arrow)"/>
@@ -80,7 +80,7 @@
     <text x="0" y="482" font-size="13" fill="#A08B7E" letter-spacing=".08em">資料層 / db</text>
     <rect x="0" y="494" width="940" height="80" rx="6" fill="#fff" stroke="#DED7CC"/>
     <text x="20" y="524" font-size="16" fill="#212121">Drizzle schema + libSQL（本地檔案 / 遠端 Turso）</text>
-    <text x="20" y="548" font-size="12.5" fill="#777">8 張表：products · reviews · carts · cart_items · reservations · quotes · orders · order_items</text>
+    <text x="20" y="548" font-size="12.5" fill="#777">9 張表：products · reviews · carts · cart_items · reservations · quotes · orders · order_items · rate_limit_counters</text>
 
     <!-- contracts column -->
     <rect x="980" y="36" width="200" height="538" rx="6" fill="#F3F1EA" stroke="#DED7CC"/>

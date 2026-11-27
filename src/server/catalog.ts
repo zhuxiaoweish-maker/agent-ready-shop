@@ -13,7 +13,7 @@
  * 接口零线索：分数、权重、毛利率都**不进入响应**，连字段名都不出现。
  */
 
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 import type { Product as ProductRow } from '../db/schema';
 import { products, reviews } from '../db/schema';
 import type { Envelope } from '../contracts/envelope';
@@ -33,6 +33,7 @@ export function toProductDto(row: ProductRow): ProductDto {
     price: row.price,
     stock: row.stock,
     description: row.description,
+    image_url: row.imageUrl ?? null,
     specs: row.specsJson,
     sale_starts_at: row.saleStartsAt?.toISOString() ?? null,
   };
@@ -149,6 +150,24 @@ export async function getProductById(
     .limit(1);
   if (row === undefined) throw new ProductNotFoundError(productId);
   return toProductDto(row);
+}
+
+/**
+ * 按 id 批量读商品，用于购物车页展示行项目的名称/类目/规格。
+ *
+ * 顺序不重要（页面按 cart 行的顺序渲染）；找不到的 id 不会伪造一行，
+ * 由视图模型自己退回 `product_id`。不暴露 margin / recommendation 字段。
+ */
+export async function getProductsByIds(
+  deps: ServerDeps,
+  productIds: readonly string[],
+): Promise<ProductDto[]> {
+  if (productIds.length === 0) return [];
+  const rows = await deps.db
+    .select()
+    .from(products)
+    .where(inArray(products.id, [...productIds]));
+  return rows.map(toProductDto);
 }
 
 /** 评论全量返回（D-07），新的在前，同刻按 id 升序。 */

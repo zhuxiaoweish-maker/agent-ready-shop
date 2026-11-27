@@ -22,6 +22,7 @@ import {
   ProductNotReservableError,
   ReservationExpiredError,
 } from '../domain/cart-service';
+import { OrderCancelWindowClosedError } from '../domain/order-cancel';
 
 const DEFAULT_STATUS: Record<ApiErrorCode, number> = {
   INVALID_INPUT: 400,
@@ -35,6 +36,8 @@ const DEFAULT_STATUS: Record<ApiErrorCode, number> = {
   CART_NOT_CONVERTIBLE: 409,
   PRODUCT_NOT_RESERVABLE: 409,
   IDEMPOTENCY_CONFLICT: 409,
+  CANCEL_WINDOW_CLOSED: 409,
+  RATE_LIMITED: 429,
   INTERNAL: 500,
 };
 
@@ -42,12 +45,23 @@ const DEFAULT_STATUS: Record<ApiErrorCode, number> = {
 export class ApiError extends Error {
   readonly code: ApiErrorCode;
   readonly status: number;
+  /**
+   * 额外的响应头（例如 429 的 `Retry-After`）。
+   * 业务错误只增不改：默认空对象，已有调用方不需要改动。
+   */
+  readonly headers: Record<string, string>;
 
-  constructor(code: ApiErrorCode, message: string, status?: number) {
+  constructor(
+    code: ApiErrorCode,
+    message: string,
+    status?: number,
+    headers: Record<string, string> = {},
+  ) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
     this.status = status ?? DEFAULT_STATUS[code];
+    this.headers = headers;
   }
 }
 
@@ -92,6 +106,11 @@ export function normalizeError(error: unknown): ApiError {
     // 报价失效（D-02 / D-03）。这里不合并，避免调用方误以为还能原价成交。
     return new ApiError('RESERVATION_EXPIRED', error.message);
   }
+  if (error instanceof OrderCancelWindowClosedError) {
+    // 与 CART_NOT_CONVERTIBLE 分开：这张订单曾经可以取消，只是窗口关了，
+    // 调用方不该据此判断「车不能成交」（story 39）。
+    return new ApiError('CANCEL_WINDOW_CLOSED', error.message);
+  }
 
   return new ApiError('INTERNAL', '服务器内部错误');
 }
@@ -118,7 +137,11 @@ export function errorResponse(error: unknown): Response {
   if (apiError.code === 'INTERNAL') {
     console.error('[api] unhandled error', error);
   }
-  return jsonResponse(makeApiErrorBody(apiError.code, apiError.message), apiError.status);
+  return jsonResponse(
+    makeApiErrorBody(apiError.code, apiError.message),
+    apiError.status,
+    apiError.headers,
+  );
 }
 
 /** 读 JSON 请求体：要求 `application/json`，并给出可定位的 INVALID_INPUT。 */

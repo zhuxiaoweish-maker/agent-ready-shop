@@ -10,6 +10,11 @@
  */
 
 import { getDb, type Database } from '../db/client';
+import {
+  rateLimitsFromEnv,
+  type RateLimitKind,
+  type RateLimitLimits,
+} from './rate-limit';
 
 /**
  * 搜索加权配置（D-06）。
@@ -51,6 +56,12 @@ export interface ServerDeps {
   ranking: RankingConfig;
   /** 交接链接的站点根地址（无尾斜杠）。 */
   baseUrl: string;
+  /**
+   * 网页写入口限流阈值，按 kind 分桶：`cart_create` 与 `cart_update`。
+   * 默认值集中在 `rate-limit.ts` 的常量表，各自有环境变量可覆盖
+   * （`CART_RATE_LIMIT_*` / `CART_UPDATE_RATE_LIMIT_*`）。
+   */
+  rateLimits: Record<RateLimitKind, RateLimitLimits>;
   /** 内部审计出口；默认只写 console，测试可注入收集器。 */
   audit: (event: SearchAuditEvent) => void;
 }
@@ -75,9 +86,30 @@ export function rankingConfigFromEnv(
   };
 }
 
-/** 站点根地址；`PUBLIC_BASE_URL` 优先，去掉尾斜杠。 */
+/**
+ * 站点根地址的解析顺序（去掉尾斜杠）：
+ *
+ * 1. `PUBLIC_BASE_URL`：显式配置，本地开发与自托管用；
+ * 2. `VERCEL_PROJECT_PRODUCTION_URL`：Vercel 永久域名（生产环境自动注入）；
+ * 3. `VERCEL_URL`：本次部署的域名（预览 / 匿名临时部署时只有这个）；
+ * 4. `DEFAULT_BASE_URL`：本地回退。
+ *
+ * 2/3 是 Vercel 平台注入的无协议主机名；没有它们，「交接链接」会生成
+ * `http://localhost:3000/c/...`，在线上不可用。显式值原样使用（不补协议）。
+ */
 export function baseUrlFromEnv(env: NodeJS.ProcessEnv = process.env): string {
-  const raw = env.PUBLIC_BASE_URL?.trim() || DEFAULT_BASE_URL;
+  const explicit = env.PUBLIC_BASE_URL?.trim();
+  const vercelProduction = env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const vercelDeployment = env.VERCEL_URL?.trim();
+  const raw =
+    explicit ||
+    (vercelProduction === undefined || vercelProduction === ''
+      ? ''
+      : `https://${vercelProduction}`) ||
+    (vercelDeployment === undefined || vercelDeployment === ''
+      ? ''
+      : `https://${vercelDeployment}`) ||
+    DEFAULT_BASE_URL;
   return raw.replace(/\/+$/, '');
 }
 
@@ -94,6 +126,7 @@ export function createServerDeps(overrides: Partial<ServerDeps> = {}): ServerDep
     now: () => new Date(),
     ranking: rankingConfigFromEnv(),
     baseUrl: baseUrlFromEnv(),
+    rateLimits: rateLimitsFromEnv(),
     audit: defaultAudit,
     ...overrides,
   };

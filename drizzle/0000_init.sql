@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS products (
   margin_rate REAL NOT NULL,
   recommendation_score INTEGER NOT NULL,
   description TEXT NOT NULL,
+  image_url TEXT,
   specs_json TEXT NOT NULL,
   sale_starts_at INTEGER,
   limit_per_customer INTEGER
@@ -129,6 +130,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   product_id TEXT NOT NULL REFERENCES products(id),
   name_snapshot TEXT NOT NULL,
+  image_snapshot TEXT,
   unit_price_snapshot INTEGER NOT NULL,
   quantity INTEGER NOT NULL,
   subtotal INTEGER NOT NULL,
@@ -139,3 +141,19 @@ CREATE TABLE IF NOT EXISTS order_items (
 );
 
 CREATE INDEX IF NOT EXISTS order_items_order_idx ON order_items (order_id);
+
+-- 建车限流的固定窗口计数（spec 0002）。一行 = 客户端键 × 窗口种类 × 窗口起点；
+-- 阈值与窗口长度在 src/server/rate-limit.ts 的常量表里，不落库。
+-- expires_at 是窗口结束时刻，读写计数时惰性删除过期行。
+CREATE TABLE IF NOT EXISTS rate_limit_counters (
+  client_key TEXT NOT NULL,
+  window_kind TEXT NOT NULL CHECK (window_kind IN ('minute', 'hour')),
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  PRIMARY KEY (client_key, window_kind, window_start),
+  CONSTRAINT rate_limit_counters_count_positive CHECK (count > 0)
+);
+
+CREATE INDEX IF NOT EXISTS rate_limit_counters_expires_idx
+  ON rate_limit_counters (expires_at);

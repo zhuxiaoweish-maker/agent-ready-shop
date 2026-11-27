@@ -44,7 +44,7 @@ import {
 } from './inventory';
 import { quote, type Channel, type QuoteItem } from './pricing';
 
-/** D-09：成交后 30 分钟内可无损取消；本层只写截止时刻，取消流程不在本次范围。 */
+/** D-09：成交后 30 分钟内可无损取消；本层只写截止时刻，取消用例在 `order-cancel.ts`。 */
 const ORDER_CANCEL_WINDOW_MS = 30 * 60 * 1_000;
 
 const MAX_NAME_LENGTH = 100;
@@ -775,6 +775,8 @@ export async function convertCartToOrder(
           orderId: order.id,
           productId: item.productId,
           nameSnapshot: product.name,
+          // D-21：收据上的图是成交那一刻的快照，之后目录改图不影响订单。
+          imageSnapshot: product.imageUrl ?? null,
           unitPriceSnapshot: item.unitPrice,
           quantity: item.quantity,
           subtotal: item.unitPrice * item.quantity,

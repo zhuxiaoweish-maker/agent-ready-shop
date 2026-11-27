@@ -27,6 +27,9 @@ _Avoid_: user、buyer、account、member
 **Handoff Link**: 指向某个 Cart 的、免登录且永久可达的 URL。永久指可达性，不指成交效力；成交后同一条 URL 呈现该 Order 的收据。
 _Avoid_: checkout link、magic link、confirm link、deep link
 
+**Receipt**: 成交后由同一条 Handoff Link 呈现的订单收据；金额与商品取成交快照，个资只以掩码出现，30 分钟窗口内可取消。
+_Avoid_: invoice、confirmation page
+
 **Quote**: 某一时刻针对某个 Cart 算出的价格与可售量快照，带查询时间与有效期。成交必须基于未过期的 Quote。
 _Avoid_: price、total、estimate
 
@@ -40,3 +43,16 @@ _Avoid_: delivery cost、freight、postage
 
 **Channel**: 一次 Cart 或 Order 是在哪类入口产生的，取值 web 或 agent，由服务端判定并随记录保存。
 _Avoid_: source、platform、client（source 指流量来源，与本词的归因含义不同）
+
+## 入口与限制
+
+**Rate Limit**: 对网页写入口按来源（客户端 IP）在时间窗口内允许的请求次数上限；超限返回 429 `RATE_LIMITED` 并带 `Retry-After`，且不产生任何写入。
+_Avoid_: throttle、quota
+
+## 收货与个资
+
+**Recipient**: 一次 Order 的收货信息（姓名、手机、地址、可选 email），只在下单页采集；成交后写进 Order 快照，回显时只给掩码。
+_Avoid_: receiver、shipping info、contact
+
+**Address Book**: 顾客在本机保存的收货地址集合，用于结账时切换与复用；不属于服务端数据，只有被选中的那条 Recipient 会随成交进入 Order。v1 仍只存在浏览器本机（`localStorage`，上限 10 条）；但结账页自 D-24 起不再在 UI 揭露存储位置，远端化/跨装置同步（需要账号体系）暂缓。
+_Avoid_: address list、contacts、profile、saved addresses

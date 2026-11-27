@@ -16,6 +16,10 @@ import {
   type RankingConfig,
   type ServerDeps,
 } from './deps';
+import {
+  DEFAULT_CART_CREATE_RATE_LIMITS,
+  DEFAULT_CART_UPDATE_RATE_LIMITS,
+} from './rate-limit';
 
 export const TEST_BASE_URL = 'https://shop.test';
 export const TEST_NOW = new Date('2026-11-27T03:00:00.000Z');
@@ -59,6 +63,17 @@ export async function createTestHarness(options: {
     now: () => new Date(current),
     ranking: options.ranking ?? { ...DEFAULT_RANKING_CONFIG },
     baseUrl: TEST_BASE_URL,
+    // 测试用默认阈值；需要验证配置覆盖时在用例里换 deps.rateLimits.<kind>。
+    rateLimits: {
+      cart_create: {
+        minute: { ...DEFAULT_CART_CREATE_RATE_LIMITS.minute },
+        hour: { ...DEFAULT_CART_CREATE_RATE_LIMITS.hour },
+      },
+      cart_update: {
+        minute: { ...DEFAULT_CART_UPDATE_RATE_LIMITS.minute },
+        hour: { ...DEFAULT_CART_UPDATE_RATE_LIMITS.hour },
+      },
+    },
     audit: () => {
       // 测试里不打印审计日志；需要断言时可替换。
     },

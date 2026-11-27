@@ -23,15 +23,6 @@ export const handoffPreviewSchema = z.object({
 
 export type HandoffPreview = z.infer<typeof handoffPreviewSchema>;
 
-/** `/c/<token>` 的说明性响应（本期没有前端页面，直接返回 JSON）。 */
-export const handoffLandingSchema = handoffPreviewSchema.extend({
-  note: z.string(),
-  /** 确认端点，方便没有页面时用 curl 走完最后一步（仍需网页来源头）。 */
-  confirm_endpoint: z.string(),
-});
-
-export type HandoffLanding = z.infer<typeof handoffLandingSchema>;
-
 export const confirmHandoffRequestSchema = z.strictObject({
   /** 必填；只在网页确认页采集。 */
   recipient: recipientSchema,
@@ -43,3 +34,16 @@ export const confirmHandoffRequestSchema = z.strictObject({
 });
 
 export type ConfirmHandoffRequest = z.infer<typeof confirmHandoffRequestSchema>;
+
+/**
+ * 取消成交后的返回：**订单本体 + `as_of`**，不新增第三种信封。
+ *
+ * 取消没有「新建 / 命中幂等」的语义差异（同一张订单就是同一张订单），
+ * 所以不带 `created` 字段；重复取消返回的仍是同一个 `order.id`。
+ */
+export const cancelOrderResponseSchema = z.object({
+  order: orderSchema,
+  as_of: z.iso.datetime(),
+});
+
+export type CancelOrderResponse = z.infer<typeof cancelOrderResponseSchema>;

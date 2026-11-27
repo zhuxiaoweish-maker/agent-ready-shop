@@ -1,0 +1,148 @@
+@import "tailwindcss" source(none);
+
+/**
+ * 只让应用代码产生工具类。
+ * 自动扫描会把 `docs/` 下的原型 HTML 当成源码，把评审稿里的类名（例如
+ * `text-[var(--accent)]`）编译进生产 CSS —— 原型是只读参考，不是应用代码。
+ */
+@source "../**/*.{ts,tsx}";
+
+/**
+ * SHEPHERD 设计 token —— 唯一来源：docs/prototypes/storefront/storefront-v3.html
+ * 的 `:root`（颜色/字体/圆角）与各组件规则里已经用过的数值（字号/间距）。
+ *
+ * 为什么用 `@theme static`：这些变量既是 Tailwind 工具类（bg-paper、px-page-x…），
+ * 也要作为普通 CSS 变量留给后续页面与 globals.css 的 base 层引用；`static`
+ * 保证未在当前页面用到的 token 也会输出到 `:root`，不会因为工具类没被扫到而消失。
+ *
+ * 规则（设计合约 §4 / §7）：品牌橙只给公告条与主 CTA；红只给折扣金额；
+ * 绿只给免运状态。不要在这里加 v3 没有的颜色、字号、圆角、间距。
+ */
+@theme static {
+  /* ── 颜色（v3 :root 1–20 行） ─────────────────────────── */
+  --color-brand-orange: #ff9e1b; /* 公告条、主 CTA、收据角标 */
+  --color-brand-orange-hover: #f08f00; /* v3 .btn-primary:hover */
+  --color-orange-deep: #f39800; /* 仅 logo 小图标 */
+  --color-paper: #f9f8f4; /* 米白纸底 */
+  --color-card: #ffffff; /* 白卡 */
+  --color-brown-ink: #42362a; /* 墨：标题、强调数字 */
+  --color-cocoa: #6c5c53; /* 次要文字 / 商品名 */
+  --color-body: #6f6f6f; /* 正文（合约文字安全变体） */
+  --color-mut: #7a6f62; /* 表头、备注、快照时间 */
+  --color-line: #ede8df; /* 卡片描边 */
+  --color-dot: #d8d1c5; /* dotted 分隔线 */
+  --color-tile: #f1eee8; /* 直角色块底（商品缩略位） */
+  --color-pill: #f5f3ee; /* 胶囊底（header 搜寻） */
+  --color-edge: #d9d3c8; /* 输入框/描边按钮 */
+  --color-edge-strong: #c9c1b4; /* v3 内联：角标描边、面包屑分隔、空车虚线 */
+  --color-card-hover: #cfc7bb; /* v3 内联：商品卡 hover 描边、收据单号描边 */
+  --color-badge-neutral: #edeae2; /* v3 内联：已售完角标底、搜寻胶囊 hover */
+  --color-save: #d62f2f; /* 折扣金额 */
+  --color-green: #6f9147; /* 免运圆点 */
+  --color-green-ink: #527036; /* 免运文字 */
+  --color-green-soft: #eef3e6;
+  --color-pink-white: #fffaf9; /* 作废提示底 */
+  --color-amber-soft: #fff9ee; /* 报价已刷新提示底 */
+  --color-amber-line: #f0e3c6;
+  --color-selection: #feecd2; /* v3 ::selection 底 */
+
+  /* ── 字体（v3 :root；不引 webfont，零网络请求） ────────── */
+  --font-sans: -apple-system, "PingFang TC", "Microsoft JhengHei", Helvetica,
+    Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* ── 圆角（v3 --r；设计合约「圆角只有 4px」） ─────────── */
+  --radius-ds: 4px;
+  --radius-focus: 2px; /* focus ring 内圆角（v3 :focus-visible） */
+
+  /* ── 字号（v3 组件规则里已经出现的字号） ──────────────── */
+  --text-micro: 10px; /* .p-brand 品牌眉标 */
+  --text-label: 11px; /* .p-badge 角标 */
+  --text-meta: 12px; /* .announce / .snapshot / footer-bottom */
+  --text-note: 13px; /* .page-meta / .footer-col a / .stock-line */
+  --text-note-lg: 13.5px; /* .link-btn / .sum-row / .item-unit */
+  --text-copy: 14px; /* 正文、输入框（避免与 --color-body 撞成 text-body） */
+  --text-copy-lg: 14.5px; /* .p-name / .p-price / .detail-desc p */
+  --text-base: 15px; /* body 基准（v3 body font-size） */
+  --text-title-sm: 16px; /* .panel-title / .empty-title */
+  --text-brand: 17px; /* .logo-word */
+  --text-title: 20px; /* 收据标题 / 详情名（小屏） */
+  --text-title-lg: 22px; /* .page-title 列表页标题 */
+  --text-display: 24px; /* .grand 总额 / .detail-price */
+
+  /* ── 间距与尺寸（v3 页壳、header、公告、卡片栅格） ───── */
+  --spacing-announce: 32px; /* .announce height */
+  --spacing-header: 60px; /* .header-inner height */
+  --spacing-header-lg: 64px; /* ≥768px */
+  --spacing-page-x: 16px; /* .page padding 左右（手机） */
+  --spacing-page-x-lg: 24px; /* ≥768px */
+  --spacing-page-top: 20px; /* .page padding-top */
+  --spacing-page-top-lg: 28px;
+  --spacing-page-bottom: 36px;
+  --spacing-page-bottom-lg: 48px;
+  --spacing-panel: 16px; /* 面板 padding（手机） */
+  --spacing-panel-lg: 24px; /* ≥768px */
+  --spacing-grid: 12px; /* .product-grid gap（手机） */
+  --spacing-grid-md: 16px; /* ≥640px */
+  --spacing-grid-lg: 20px; /* ≥1024px */
+  --spacing-tap: 44px; /* 最小触控目标 */
+  --spacing-cta: 48px; /* 主 CTA 高度 */
+
+  /* ── 版面宽度（v3 .page / .header-inner max-width） ───── */
+  --container-page: 1200px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-paper);
+    color: var(--color-body);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* 商品卡是链接：焦点环必须可见（v3 :focus-visible）。 */
+  :where(a, button, input, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-brown-ink);
+    outline-offset: 2px;
+    border-radius: var(--radius-focus);
+  }
+
+  ::selection {
+    background: var(--color-selection);
+    color: var(--color-brown-ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /**
+   * 品牌橙上的白字是已声明的对比度例外（设计合约 §4）。
+   * `prefers-contrast: more` 下切深棕，与 v3 的声明一致。
+   */
+  @media (prefers-contrast: more) {
+    [data-on-brand-orange] {
+      color: var(--color-brown-ink);
+    }
+  }
+}

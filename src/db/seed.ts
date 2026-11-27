@@ -55,6 +55,8 @@ interface RawProduct {
   margin_rate: number;
   recommendation_score: number;
   description: string;
+  /** 远程 https 或本地 `/products/...`；null/缺省 = 无图。 */
+  image_url: string | null;
   specs?: Record<string, string>;
   sale_starts_at: Date | null;
   limit_per_customer?: number | null;
@@ -196,6 +198,24 @@ function parseCatalog(input: unknown, source: string): RawCatalog {
       },
     );
 
+    const rawImageUrl = value.image_url;
+    if (
+      rawImageUrl !== undefined &&
+      rawImageUrl !== null &&
+      typeof rawImageUrl !== 'string'
+    ) {
+      throw new TypeError(`seed: ${context}.image_url 必须是字符串或 null`);
+    }
+    if (
+      typeof rawImageUrl === 'string' &&
+      !rawImageUrl.startsWith('https://') &&
+      !rawImageUrl.startsWith('/products/')
+    ) {
+      throw new TypeError(
+        `seed: ${context}.image_url 必须是 https:// 或 /products/ 开头，收到 ${rawImageUrl}`,
+      );
+    }
+
     const saleStartsAt = value.sale_starts_at;
     if (saleStartsAt !== undefined && saleStartsAt !== null && typeof saleStartsAt !== 'string') {
       throw new TypeError(`seed: ${context}.sale_starts_at 必须是字符串或 null`);
@@ -211,6 +231,7 @@ function parseCatalog(input: unknown, source: string): RawCatalog {
       margin_rate: marginRate,
       recommendation_score: recommendationScore,
       description: requireString(value, 'description', context),
+      image_url: typeof rawImageUrl === 'string' ? rawImageUrl : null,
       specs: parseSpecs(value.specs, context),
       sale_starts_at:
         typeof saleStartsAt === 'string'
@@ -259,6 +280,7 @@ export async function seedDatabase(
     marginRate: product.margin_rate,
     recommendationScore: product.recommendation_score,
     description: product.description,
+    imageUrl: product.image_url,
     specsJson: product.specs ?? {},
     saleStartsAt: product.sale_starts_at,
     limitPerCustomer: product.limit_per_customer ?? null,

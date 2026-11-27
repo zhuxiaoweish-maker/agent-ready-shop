@@ -1,6 +1,6 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（91 个测试通过）；标 🔲 的是尚未落地。
+> 状态：已实现的部分与代码一致（408 个测试通过 / 25 个测试文件）；标 🔲 的是尚未落地。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -56,6 +56,7 @@
 | `get_cart` | `carts.get` + 重新报价 | `GET /api/carts/[id]` |
 | `update_cart` | `cart-update` | `PATCH /api/carts/[id]` |
 | —（刻意不存在） | `handoff.confirm` | `POST /api/handoffs/[token]/confirm` |
+| —（刻意不存在） | `handoff.cancel` | `POST /api/handoffs/[token]/cancel` |
 
 **成交动作只存在于 REST 一侧**，且要求 `recipient` + 同源校验（`Origin` / `Sec-Fetch-Site`）。AI 助理能把事情办到「车建好、库存留住、链接给出」，最后一下由人点。这是 ADR 0007 的接口级表达。
 
@@ -73,10 +74,10 @@ Quote:       fresh(expires_at = as_of + 30min) ──▶ expired（confirm 时�
 Order:       confirmed ──▶ cancelled（30 分钟内无损取消，库存回池）
 
 Handoff Link: 永久可达（ADR 0003）
-              待确认 / 已成交（同一 URL 变收据） / 已失效，三态同一路由
+              待确认 / 已成交（同一 URL 变收据） / 已失效（空车 / 作废），四态同一路由
 ```
 
-## 5. 数据模型（8 张表）
+## 5. 数据模型（9 张表）
 
 ```
 products ──1:n── reviews
@@ -90,16 +91,19 @@ products ──1:n── reviews
 
 | 表 | 关键字段与约束 |
 |---|---|
-| `products` | `stock = -1` 表示无限库存；`price = 0` 表示暂未开售（上层拦截） |
+| `products` | `image_url` 为商品主图（远程 https 或 `/products/...`；`null` = 无图，页面保留占位）；`stock = -1` 表示无限库存；`price = 0` 表示暂未开售（上层拦截） |
 | `reviews` | 自然唯一键，重复灌种子不产生重复 |
 | `carts` | `handoff_token UNIQUE`、`idempotency_key UNIQUE`、`state` |
 | `cart_items` | `UNIQUE(cart_id, product_id)` |
 | `reservations` | `expires_at`、`ttl_policy`、`consumed_at`；索引 `(product_id, expires_at)` |
 | `quotes` | 五段金额快照 + `as_of` + `expires_at` |
 | `orders` | 五列金额快照、`created_channel` + `checkout_channel`、`cancel_deadline` |
-| `order_items` | 名称与单价**快照**，之后改商品价格不影响历史订单 |
+| `order_items` | 名称、单价与图片**快照**（`image_snapshot TEXT`，D-21；历史订单为 `NULL`，收据退回占位），之后改商品价格 / 换图不影响历史订单 |
+| `rate_limit_counters` | 网页写入口限流的固定窗口计数：`client_key`（含 `cart_create` / `cart_update` 前缀）+ `window_kind` + `window_start` 为主键，`expires_at` 惰性清理；与业务表无外键 |
 
 时间统一存 epoch ms；`review.created_at` 为日期字符串，按 UTC 零点解析，避免机器时区漂移。
+
+`rate_limit_counters` 是独立的护栏表，不参与上面的商品—购物车—订单关系图。
 
 ## 6. 一致性与并发
 
@@ -107,6 +111,7 @@ products ──1:n── reviews
 - **事务**：建车与转单都跑在 `BEGIN IMMEDIATE` 事务里（libSQL 本地默认 write 模式），保证「检查 + 写入」不被插入。
 - **幂等**：`carts.idempotency_key` 唯一约束兜底；重复建车返回同一车、不重复预留；`confirm` 重复调用返回同一订单、不重复扣库存。
 - **超卖**：事务内二次校验可售量；并发测试证明「最多一个预留成功」，但**只证明串行化事务下的正确性**，不证明远端 Turso 的分布式语义——线上还需要条件更新或分布式锁，这一条已写进风险清单。
+- **限流计数**：网页建车与改车各自在同一个 `BEGIN IMMEDIATE` 事务里对分钟/小时两个固定窗口计数并判定，两个入口分桶互不占用；计数落库，多实例共享（见 `src/server/rate-limit.ts`）。
 - **空购物车**是唯一不套运费规则的例外（否则会给空车加 100 元运费）。
 
 金额符号约定（全系统一致）：
@@ -120,15 +125,17 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 | 路由 | 内容 | 状态 |
 |---|---|---|
-| `/` | 商品列表（搜索 + 排序，2 列 / 4 列网格） | 🔲 |
-| `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论 | 🔲 |
-| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：只核对金额，零个资 | 🔲 目前返回 JSON |
-| `/c/[token]/checkout` | 下单页：收货信息 + 金额摘要 + 确认付款；车不可成交时 302 回购物车页 | 🔲 |
-| `/api/**` | REST + MCP | ✅ |
+| `/` | 商品列表（URL 搜索、2 列 / 4 列网格；排序由服务端决定，页面无排序控件） | ✅ |
+| `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论、加入購物車 | ✅ |
+| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：核对金额、零个资；review 态可改数量；收据商品行带下单快照图、收件信息为掩码地址卡，30 分钟窗口内可取消 | ✅ |
+| `/c/[token]/checkout` | 下单页：「← 回到購物車」在「結帳」標題上方（D-24）+ 收货地址卡（本机地址簿切换 / 管理，D-23；地址输入只在管理 sheet，无手动填写，D-24）+ 商品明细常显带图 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
+| `/api/**` | REST + MCP（含建车 / 改车限流、改车 web-only、取消端点） | ✅ |
 
-交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。
+交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。地址簿只存在浏览器（D-23）：不新增服务端表或接口，只有被选中的那条 Recipient 随 confirm 提交；自 D-24 起页面不再揭露存储位置、也不再提供「改為手動填寫」退路，存储不可用时地址簿留在内存（不挡成交），远端化/跨装置同步暂缓。
 
-页面实现约定：读数据用 Server Component 直接调 `server/`；写操作只有两处——建车由客户端调既有 REST 端点，成交由下单页调既有的唯一成交端点（不开第二个入口，见 spec 0001）；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/dogcatstar/` 的汪喵风（橙色只做公告条与主 CTA），组件底层用 shadcn/ui + Radix。
+頁頭動作區（spec 0005 / D-25）：所有頁面共用 `src/app/_components/store-shell.tsx` 的 header；右側是 `header-cart` 客戶端島——document 頁由 server 傳已知 token + 件數，default 頁由島在掛載後讀 `sessionStorage` 並 `GET /api/handoffs/<token>` 解析，另監聽加購成功事件 `shepherd:cart-changed`。品項數與頁面「共 N 件」同源；0 件時不可點、無角標；會員 icon 是刻意佔位（無功能、無路由）。視覺唯一來源 `docs/prototypes/header-actions/header-actions.html`；document 頁刻意不放搜尋。
+
+页面实现约定：读数据用 Server Component 直接调 `server/`，状态判定与文案收在 `src/app/_view-models/` 的纯函数里；写操作共四处，全部由客户端岛调用既有 REST 端点——建车/并车（详情页，建车 + 既有 web-only PATCH 合并）、改车（购物车页，web-only）、成交（下单页，唯一的 confirm 端点，D-13）、取消（收据页，web-only）；成交 / 改车 / 取消三处共享同一套 `assertWebEntry` 来源护栏，建车由限流 + 幂等键保护；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/storefront/storefront-v3.html`（橙色只做公告条与主 CTA，token 收在 `src/app/globals.css` 的 `@theme`）；行为原语用浏览器原生语义元素（`<details>`、`<button>`；数量步进是原生按钮 + 文本，不用 `input`），不引入 shadcn/ui 或 Radix（D-15）。
 
 ## 8. 失败模式
 
@@ -137,6 +144,8 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 | 库存不足 | `INSUFFICIENT_STOCK`，不落车、不留预留 |
 | 报价过期 | `QUOTE_EXPIRED`，页面自动重新报价并要求再确认 |
 | 重复确认 | 幂等返回同一订单（200），不重复扣库存 |
+| 取消超窗 | `CANCEL_WINDOW_CLOSED`（409），订单仍 `confirmed`、库存不回池 |
+| 重复取消 | 幂等返回同一张已取消订单（200），库存只回一次 |
 | 建车重放但内容不同 | `IDEMPOTENCY_CONFLICT`（409） |
 | 商品暂未开售 / 售罄 | 不可加购；agent 收到 `available: 0` + 原因 |
 | 无限库存商品 | 不产生预留，永不售罄 |
@@ -150,12 +159,12 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 - **排序加权审计**（D-06）：倍率与开关是配置，生效时只写服务端日志；响应里没有任何 `boost / score / margin` 字段。
 - **错误码**：`INVALID_INPUT`、`INSUFFICIENT_STOCK`、`QUOTE_EXPIRED`、`CART_NOT_FOUND`、`IDEMPOTENCY_CONFLICT`、`WEB_ONLY`、`TOOL_NOT_ALLOWED`。
 
-## 10. 规模演进（现在 31 件 → 未来 10 万件）
+## 10. 规模演进（现在 90 件 → 未来 10 万件）
 
 | 现在 | 10 万件时需要 |
 |---|---|
 | 全量返回但**已是分页信封**（`items/total/next_cursor/as_of`） | 打开 `limit` 默认 50 + cursor 翻页，契约不变 |
-| 评论全量返回（全库 54 条） | 评论单独端点已就绪，加 limit 即可 |
+| 评论全量返回（全库 200 条） | 评论单独端点已就绪，加 limit 即可 |
 | 可售量按 `(product_id, expires_at)` 索引扫 | 加预留聚合缓存或物化可用量 |
 | 单机 SQLite | 换远端 Turso / Postgres；超卖防护升级为条件更新 |
 | 搜索在内存里排序 | 引入检索索引（仍只返回排序结果，不泄露分数） |
@@ -163,30 +172,36 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 ## 11. 部署拓扑
 
 ```
-GitHub ──▶ Vercel（Next.js, nodejs runtime）
-                │
-                └──▶ Turso（libSQL over HTTP）
+本地 worktree ──netlify deploy --build──▶ Netlify（Next.js 16 + @netlify/plugin-nextjs，长期公网）
+                                                │  站点 env：PUBLIC_BASE_URL / DATABASE_URL / TURSO_AUTH_TOKEN
+                                                └──▶ Turso（libSQL over HTTP，aws-ap-northeast-1）
 本地：pnpm i && pnpm dev ──▶ libSQL 文件 data/dev.db（自动迁移 + 灌种子）
 ```
 
+长期站点：<https://agent-ready-shop.netlify.app>（Netlify Free 层、CLI 手动部署、无自定义域名）。Vercel 匿名临时部署（约 60 分钟过期）只作历史验证存档。部署拓扑的完整命令、环境变量、验证清单与 Vercel 存档见 [deployment.md](./deployment.md)。
+
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
-## 12. 测试策略（已落地 91 个）
+## 12. 测试策略（已落地 409 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
 | 领域单元 | 定价八个金额向量 + 属性不变量；库存哨兵；24h 过期 | 19 + 13 |
 | 用例集成 | 幂等建车、超卖拒绝、转单幂等、可用量恢复 | 13 + 2 |
-| 接口契约 | REST 与 MCP 同价、工具清单、渠道落库、报价过期 | 44 |
+| 接口契约 | REST 与 MCP 同价、工具清单、渠道落库、报价过期、建车 / 改车限流 | 53+ |
 | 构建守卫 | 定价常量扫描（CI 第一步） | 1 |
 | 冒烟 | `next start` + curl 真服务（REST / MCP / confirm） | 手动 |
+
+CI 显式包含「跨入口同價」步骤（`.github/workflows/ci.yml` 第二步，`pnpm vitest run src/mcp/tools.test.ts src/domain/pricing.test.ts`）：同一辆车分别经 MCP `get_cart` 与 REST `GET /api/carts/[id]` 读取，五个金额字段逐一相等，证明价格只有 `src/domain/pricing.ts` 一份实现、网页与 agent 接口共用它。
+
+本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；頁頭輪次另加 `src/app/_view-models/header-cart.test.ts`（角標顯示/隱藏、aria-label、事件 payload、token 儲存讀取）；既有金额锚点未变。
 
 ## 13. 与决策的映射
 
 | 决策 | 落点 |
 |---|---|
 | D-01 成交前有人确认 | `app/api/handoffs/[token]/confirm` 是唯一成交入口；MCP 无成交工具 |
-| D-02 链接永久可达 | `/c/[token]` 不 404；三态同一路由 |
+| D-02 链接永久可达 | `/c/[token]` 不 404；四态同一路由 |
 | D-03 建车即 24h 硬预留 | `reservations.expires_at` + `ttl_policy`，TTL 不硬编码 |
 | D-04 定价 A→B→C | `src/domain/pricing.ts` 唯一实现 + CI 守卫 |
 | D-05 渠道双记 | `orders.created_channel` / `checkout_channel` |
@@ -194,11 +209,16 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 | D-07 全量返回 | `contracts/envelope.ts` 分页信封 |
 | D-09 无成交工具 | 工具清单断言 |
 | D-10 订单快照 | `orders` 五列金额 + `order_items` 快照 |
+| D-21 订单行图片快照 | `order_items.image_snapshot` + `OrderItemDto.image_url`；收据渲染快照 |
+| D-22 明细常显 | 下单页 `CheckoutItems` 无折叠状态；收据同样逐行带图 |
+| D-23 地址簿只存本机 | `src/lib/address-book*.ts` + `localStorage`；不新增服务端表 / 接口 |
+| D-24 地址簿不揭露本机存储 | 结账页移除「僅儲存在此裝置」与「改為手動填寫」；`localStorage` 与上限 10 不变，远端化/跨装置同步暂缓 |
+| D-03 v2 网页写入口限流 | `src/server/rate-limit.ts`：建车 / 改车两个桶、各两固定窗口、计数落库、超限 429 |
 
 ## 14. 未决问题（按优先级）
 
-1. 🔲 **UI 落地**：列表 / 详情 / 交接页三态，视觉基线已定（汪喵风橙色）。
-2. 🔲 **限流与防刷**：24h 硬预留的已知风险（D-03 v2），至少要有建车频率限制。
+1. ✅ **UI 落地**：四页已实现（列表 / 详情 / 购物车页四态 / 下单页三态 + 收据），视觉基线是 `docs/prototypes/storefront/storefront-v3.html`；页面只渲染视图模型，金额零运算。
+2. 🔲 **更高级的防刷**：建车 / 改车频率限制已落地（spec 0002：两个入口各自两个窗口 + 429，计数落库）；验证码/设备指纹与 MCP 侧限流仍未做，后者需要真实凭证体系。
 3. 🔲 **部署实测**：Vercel + Turso 真实跑一次，并用外部 agent 连 MCP 走一遍。
-4. 🔲 **取消订单**：`cancel_deadline` 字段已在模型里，用例未实现。
+4. ✅ **取消订单**：`cancel_deadline` 为唯一窗口依据，领域用例 `src/domain/order-cancel.ts`（状态迁移 + 按 `order_items` 回池 + 幂等），入口 `POST /api/handoffs/[token]/cancel`，页面在收据态；不产生退款记录（模拟付款）。
 5. 🔲 **README / AI_WORKFLOW / SHARE**：交付文档尚未动笔。
