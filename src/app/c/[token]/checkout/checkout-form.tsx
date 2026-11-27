@@ -1,28 +1,28 @@
 'use client';
 
 /**
- * 下单页的客户端岛：收货地址卡/地址簿、手动填写、商品明细与确认付款。
+ * 下单页的客户端岛：收货地址卡/地址簿、商品明细与确认付款。
  *
- * 边界（spec 0001「成交走唯一的门」/ D-13 / D-23）：
+ * 边界（spec 0001「成交走唯一的门」/ D-13 / D-23 / D-24）：
  * - 提交到既有的 `POST /api/handoffs/<token>/confirm`，不新开端点、不做 Server
  *   Action、不自造幂等键；同车重复确认由服务端保证返回同一张订单；
  * - 请求体只有 `{ recipient, quote_id }`。`recipient` 只可能是「地址簿里选中的
- *   那一条」或「手动填写的四个字段」，两者都经 `buildCheckoutSubmission()`
- *   转成契约形状；服务端不感知地址簿；
+ *   那一条」，经 `buildCheckoutSubmission()` 转成契约形状；所有收件人输入只
+ *   发生在地址管理 sheet 的「新增收貨地址／編輯收貨地址」表单里；
  * - 成功后 `window.location.assign('/c/<token>')` 回同一条链接看收据；
- * - 失败后已填内容留在本地 state；`QUOTE_EXPIRED` 先提示、再 `router.refresh()`
+ * - 失败后地址选择留在本地 state；`QUOTE_EXPIRED` 先提示、再 `router.refresh()`
  *   拿新报价与新 `quote_id`，行为与改版前一致。
  *
- * 地址簿只存在本装置（D-23）：服务端首屏不读 localStorage，客户端首帧显示
- * 「地址載入中…」；`useCheckoutAddressBook()` 在 `useEffect` 里载入后才显示卡。
- * 存储不可用时自动退回手动填写，成交路径不受影响。
+ * 服务端首屏不读 localStorage，客户端首帧显示「地址載入中…」；
+ * `useCheckoutAddressBook()` 在 `useEffect` 里载入后才显示卡。存储不可用时
+ * 地址簿留在内存里，成交路径不受影响（D-24）。
  *
  * 金额只读视图模型产出的五段行；客户端不加减乘除。文案与错误码映射都来自
  * `_view-models/checkout.ts`，JSX 里不写死中文字符串。
  */
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition, type FormEvent } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import type { ConfirmHandoffRequest } from '../../../../contracts/handoff';
 import { AmountRows } from '../../../_components/amount-rows';
 import { errorCodeOf } from '../../../_components/api-error';
@@ -31,32 +31,20 @@ import {
   buildRefreshedCheckoutView,
   CHECKOUT_COPY,
   checkoutErrorMessage,
-  checkoutFieldLengthError,
-  type CheckoutFieldId,
   type CheckoutFormState,
-  type CheckoutRecipientValues,
   type CheckoutRefreshedState,
 } from '../../../_view-models/checkout';
 import { useCheckoutAddressBook } from './address-book-state';
 import { CheckoutAddressBookSection } from './address-book-section';
 import { CheckoutItems } from './checkout-items';
-import { RecipientFields } from './recipient-fields';
 
 export interface CheckoutFormProps {
   view: CheckoutFormState | CheckoutRefreshedState;
 }
 
-const EMPTY_VALUES: CheckoutRecipientValues = {
-  name: '',
-  phone: '',
-  address: '',
-  email: '',
-};
-
 export function CheckoutForm({ view }: CheckoutFormProps) {
   const router = useRouter();
   const address = useCheckoutAddressBook();
-  const [values, setValues] = useState<CheckoutRecipientValues>(EMPTY_VALUES);
   const [pending, setPending] = useState(false);
   const [isRefreshing, startTransition] = useTransition();
   // `refreshed` 由纯函数构造，提示文案不在 JSX 里复制第二份。
@@ -69,10 +57,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
   const busy = pending || isRefreshing;
   const submission = buildCheckoutSubmission({
     hydrated: address.hydrated,
-    storageAvailable: address.storageAvailable,
-    mode: address.mode,
     book: address.book,
-    manualValues: values,
     pending: busy,
   });
 
@@ -81,26 +66,13 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
     ? submission.hint
     : CHECKOUT_COPY.address.loading;
 
-  // 手动填写仍只做「长度」的就近提示；必填由 CTA 禁用表达（与改版前一致）。
-  const manualErrors: Partial<Record<CheckoutFieldId, string | null>> = {};
-  for (const field of view.fields) {
-    manualErrors[field.id] = checkoutFieldLengthError(field, values[field.id]);
-  }
-
-  function updateField(id: CheckoutFieldId, value: string) {
-    setValues((current) => ({ ...current, [id]: value }));
-  }
-
   async function submit() {
     if (inFlight.current) return;
 
     // 提交时重新取一次模型：防止在 pending 之外的状态里按到旧 recipient。
     const current = buildCheckoutSubmission({
       hydrated: address.hydrated,
-      storageAvailable: address.storageAvailable,
-      mode: address.mode,
       book: address.book,
-      manualValues: values,
     });
     if (current.recipient === null) return;
 
@@ -133,7 +105,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
       const code = errorCodeOf(payload);
       if (code === 'QUOTE_EXPIRED') {
         // 就地刷新报价：server 用最新快照重渲染，拿到新 quote_id 与金额；
-        // 已填内容与地址选择留在本地 state，refresh 不会把它丢掉。
+        // 地址选择留在本地 state，refresh 不会把它丢掉。
         setRefreshed(buildRefreshedCheckoutView(view));
         startTransition(() => {
           router.refresh();
@@ -143,17 +115,12 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
 
       setErrorMessage(checkoutErrorMessage(code));
     } catch {
-      // 网络层失败也保留已填内容：再按一次是重试，不需要从头填。
+      // 网络层失败也保留地址选择：再按一次是重试，不需要重新选地址。
       setErrorMessage(checkoutErrorMessage(undefined));
     } finally {
       inFlight.current = false;
       setPending(false);
     }
-  }
-
-  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void submit();
   }
 
   const ctaLabel = busy
@@ -166,23 +133,10 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
     <>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
         <div className="flex min-w-0 flex-col gap-4">
-          {address.mode === 'manual' ? (
-            <ManualRecipientSection
-              view={view}
-              values={values}
-              errors={manualErrors}
-              onChange={updateField}
-              onSubmit={handleFormSubmit}
-              storageAvailable={address.storageAvailable}
-              hasSavedAddresses={address.book.entries.length > 0}
-              onUseAddressBook={() => address.setMode('address_book')}
-            />
-          ) : (
-            <CheckoutAddressBookSection
-              controller={address}
-              fields={view.fields}
-            />
-          )}
+          <CheckoutAddressBookSection
+            controller={address}
+            fields={view.fields}
+          />
 
           <CheckoutItems items={view.items} />
         </div>
@@ -268,77 +222,5 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
         </button>
       </div>
     </>
-  );
-}
-
-// ── 手动填写（地址簿不可用 / 顾客自己选择） ─────────────────────────
-
-interface ManualRecipientSectionProps {
-  view: CheckoutFormState | CheckoutRefreshedState;
-  values: CheckoutRecipientValues;
-  errors: Partial<Record<CheckoutFieldId, string | null>>;
-  onChange: (id: CheckoutFieldId, value: string) => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  storageAvailable: boolean;
-  hasSavedAddresses: boolean;
-  onUseAddressBook: () => void;
-}
-
-function ManualRecipientSection({
-  view,
-  values,
-  errors,
-  onChange,
-  onSubmit,
-  storageAvailable,
-  hasSavedAddresses,
-  onUseAddressBook,
-}: ManualRecipientSectionProps) {
-  const copy = CHECKOUT_COPY.address.manual;
-
-  return (
-    <section
-      aria-label={view.fieldsTitle}
-      className="rounded-ds border border-line bg-card p-panel md:p-panel-lg"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-meta font-semibold tracking-[0.04em] text-cocoa">
-            {view.fieldsTitle}
-          </p>
-          <h2 className="mt-1 text-title-sm font-bold tracking-[0.02em] text-brown-ink">
-            {copy.title}
-          </h2>
-        </div>
-        {storageAvailable ? (
-          <button
-            type="button"
-            onClick={onUseAddressBook}
-            className="inline-flex min-h-9 shrink-0 items-center text-note font-semibold text-cocoa underline decoration-1 underline-offset-4 transition-colors hover:text-brown-ink"
-          >
-            {hasSavedAddresses ? copy.useSaved : copy.useAddressBook}
-          </button>
-        ) : null}
-      </div>
-
-      <p className="mt-2 text-meta leading-[1.6] text-mut">
-        {storageAvailable ? copy.note : copy.storageUnavailableNote}
-      </p>
-
-      <form
-        id="checkout-form"
-        noValidate
-        onSubmit={onSubmit}
-        className="mt-3 flex flex-col gap-3"
-      >
-        <RecipientFields
-          fields={view.fields}
-          values={values}
-          errors={errors}
-          onChange={onChange}
-          idPrefix="manual"
-        />
-      </form>
-    </section>
   );
 }

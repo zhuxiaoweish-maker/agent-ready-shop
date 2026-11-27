@@ -41,11 +41,9 @@ import {
   checkoutErrorMessage,
   checkoutFieldLengthError,
   formatAddressPhone,
-  initialCheckoutAddressMode,
   selectedAddressEntry,
   toConfirmRecipient,
   validateCheckoutAddressForm,
-  type CheckoutAddressMode,
   type CheckoutFieldId,
   type CheckoutFormState,
   type CheckoutPageState,
@@ -251,20 +249,11 @@ function addressBookOf(): AddressBook {
 
 function submissionOf(
   book: AddressBook,
-  options: {
-    hydrated?: boolean;
-    storageAvailable?: boolean;
-    mode?: CheckoutAddressMode;
-    manualValues?: CheckoutRecipientValues;
-    pending?: boolean;
-  } = {},
+  options: { hydrated?: boolean; pending?: boolean } = {},
 ) {
   return buildCheckoutSubmission({
     hydrated: options.hydrated ?? true,
-    storageAvailable: options.storageAvailable ?? true,
-    mode: options.mode ?? 'address_book',
     book,
-    manualValues: options.manualValues ?? values(),
     pending: options.pending,
   });
 }
@@ -760,10 +749,10 @@ describe('收货地址卡：载入 / 空态 / 选中态（D-23）', () => {
     expect(card.title).toBe(CHECKOUT_COPY.address.loading);
     expect(card.selected).toBeNull();
     expect(card.actionLabel).toBeNull();
-    expect(card.foot).toBe('僅儲存在此裝置');
+    expect('foot' in card).toBe(false);
   });
 
-  it('空簿显示「還沒有收貨地址」+ 新增入口 + 仅本装置说明', () => {
+  it('空簿显示「還沒有收貨地址」+ 新增入口，不再显示储存位置说明', () => {
     const card = buildAddressCardView(emptyAddressBook());
 
     expect(card).toMatchObject({
@@ -772,9 +761,9 @@ describe('收货地址卡：载入 / 空态 / 选中态（D-23）', () => {
       title: '還沒有收貨地址',
       description: '新增一筆收貨地址，才能確認付款。',
       actionLabel: '新增收貨地址',
-      foot: '僅儲存在此裝置',
       selected: null,
     });
+    expect('foot' in card).toBe(false);
   });
 
   it('选中条目 → 姓名 / 手机 / 地址 / Email / 默认 pill / 切換（没有第二颗按钮的数据）', () => {
@@ -785,6 +774,7 @@ describe('收货地址卡：载入 / 空态 / 选中态（D-23）', () => {
     expect(card.title).toBeNull();
     expect(card.description).toBeNull();
     expect(card.actionLabel).toBe('切換');
+    expect('foot' in card).toBe(false);
     expect(card.selected).toEqual({
       id: 'addr_1',
       name: '王小明',
@@ -893,20 +883,18 @@ describe('新增 / 编辑地址表单：只校验必填 + 长度（story 47）',
   });
 });
 
-describe('地址簿确认框：清除的装置范围说明（原型 :956）', () => {
-  it('清除确认框补上「僅儲存在此裝置，清除後不影響其他裝置」', () => {
-    expect(CHECKOUT_COPY.address.confirm.clearNote).toBe(
-      '這些地址僅儲存在此裝置，清除後不影響其他裝置。',
+describe('地址簿确认框：清除与删除都不再提装置范围（D-24）', () => {
+  it('清除按钮 / 标题 / 正文 / toast 统一为「所有收貨地址」', () => {
+    expect(CHECKOUT_COPY.address.sheet.clear).toBe('清除所有收貨地址');
+    expect(CHECKOUT_COPY.address.confirm.clearTitle).toBe('清除所有收貨地址？');
+    expect(CHECKOUT_COPY.address.confirm.clearBody(3)).toBe(
+      '3 筆收貨地址會被刪除，無法復原。',
     );
   });
 
-  it('删除单条仍然只说「只會影響這台裝置」；两种确认共用同一段装置范围语义', () => {
-    expect(CHECKOUT_COPY.address.confirm.deleteBody).toBe(
-      '刪除後無法復原，且只會影響這台裝置。',
-    );
-    expect(CHECKOUT_COPY.address.confirm.clearBody(3)).toBe(
-      '這台裝置上的 3 筆收貨地址會被刪除，無法復原。',
-    );
+  it('单条删除只说无法复原；clearNote 字段已不存在', () => {
+    expect(CHECKOUT_COPY.address.confirm.deleteBody).toBe('刪除後無法復原。');
+    expect('clearNote' in CHECKOUT_COPY.address.confirm).toBe(false);
   });
 });
 
@@ -914,7 +902,7 @@ describe('地址簿操作回饋：toast 与 aria-live 共用同一句（原型 :
   it('新增 / 编辑保存 / 清除全部各有一句与原型一致的文案', () => {
     expect(checkoutAddressToast('created')).toBe('已新增收貨地址');
     expect(checkoutAddressToast('updated')).toBe('已儲存變更');
-    expect(checkoutAddressToast('cleared')).toBe('已清除此裝置的地址');
+    expect(checkoutAddressToast('cleared')).toBe('已清除所有收貨地址');
   });
 
   it('回馈文案全部来自 CHECKOUT_COPY，三句互不重复且非空', () => {
@@ -930,13 +918,14 @@ describe('地址簿操作回饋：toast 与 aria-live 共用同一句（原型 :
   });
 });
 
-describe('成交按钮与请求体：地址簿选中 / 无地址 / 手动 fallback', () => {
+describe('成交按钮与请求体：地址簿选中 / 无地址', () => {
   it('首帧尚未载入地址簿时一律不可提交', () => {
     const submission = submissionOf(addressBookOf(), { hydrated: false });
 
     expect(submission.recipient).toBeNull();
     expect(submission.canSubmit).toBe(false);
-    expect(submission.hint).toBeNull();
+    // 组件在未 hydrated 时把 hint 换成「地址載入中…」；模型本身给地址簿提示。
+    expect(submission.hint).toBe(CHECKOUT_COPY.address.ctaHint);
   });
 
   it('空地址簿 → 禁用 + 「請先新增收貨地址」', () => {
@@ -997,49 +986,6 @@ describe('成交按钮与请求体：地址簿选中 / 无地址 / 手动 fallba
     expect(submissionOf(next).canSubmit).toBe(true);
   });
 
-  it('存储不可用 → 强制手动填写；三必填 + 长度守好后仍可成交', () => {
-    expect(initialCheckoutAddressMode(false)).toBe('manual');
-    expect(initialCheckoutAddressMode(true)).toBe('address_book');
-
-    const submission = submissionOf(addressBookOf(), {
-      storageAvailable: false,
-      mode: 'address_book',
-      manualValues: values(),
-    });
-
-    expect(submission.canSubmit).toBe(true);
-    expect(submission.recipient).toEqual(toConfirmRecipient(values()));
-  });
-
-  it('存储不可用且手动字段不全时不可提交，但不因地址簿为空而误导提示', () => {
-    const submission = submissionOf(emptyAddressBook(), {
-      storageAvailable: false,
-      mode: 'address_book',
-      manualValues: values({ address: '' }),
-    });
-
-    expect(submission.canSubmit).toBe(false);
-    expect(submission.recipient).toBeNull();
-    expect(submission.hint).toBeNull();
-  });
-
-  it('手动模式同样只做必填 + 长度；超长不可提交', () => {
-    const ok = submissionOf(emptyAddressBook(), {
-      mode: 'manual',
-      manualValues: values(),
-    });
-    expect(ok.canSubmit).toBe(true);
-
-    const tooLong = submissionOf(emptyAddressBook(), {
-      mode: 'manual',
-      manualValues: values({
-        name: '字'.repeat(RECIPIENT_MAX_LENGTHS.name + 1),
-      }),
-    });
-    expect(tooLong.canSubmit).toBe(false);
-    expect(tooLong.recipient).toBeNull();
-  });
-
   it('请求进行中禁用按钮，但模型仍保留可提交的 recipient', () => {
     const submission = submissionOf(selectAddress(addressBookOf(), 'addr_1'), {
       pending: true,
@@ -1047,6 +993,17 @@ describe('成交按钮与请求体：地址簿选中 / 无地址 / 手动 fallba
 
     expect(submission.canSubmit).toBe(false);
     expect(submission.recipient).not.toBeNull();
+  });
+});
+
+describe('D-24 文案守卫：不揭露本機儲存與裝置範圍', () => {
+  it('CHECKOUT_COPY 全量文案不含「此裝置」「這台裝置」「僅儲存」', () => {
+    const strings = collectStrings(CHECKOUT_COPY);
+
+    expect(strings.length).toBeGreaterThan(30);
+    for (const phrase of ['此裝置', '這台裝置', '僅儲存']) {
+      expect(strings.filter((text) => text.includes(phrase))).toEqual([]);
+    }
   });
 });
 

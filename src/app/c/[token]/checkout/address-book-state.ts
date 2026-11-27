@@ -7,9 +7,11 @@
  * - 所有 localStorage 读写都经 `address-book-storage.ts`，所有不变量（默认项、
  *   选中项、上限、去重）都经 `address-book.ts` 的纯函数；这个 hook 只负责
  *   「载入 / 提交后写回 / React 状态」。
- * - 服务端首屏不读存储：初始 `hydrated = false`，`useEffect` 里才探测存储并
- *   载入。SSR 与 hydration 首帧都渲染同一份 loading 模型，不会 mismatch。
- * - 存储不可用时自动退回 `manual` 模式（story 20）：表单仍可成交，只是不记地址。
+ * - 服务端首屏不读存储：初始 `hydrated = false`，`useEffect` 里才载入。
+ *   SSR 安全由 `address-book-storage.ts` 的 `typeof window` 判断兜住；SSR 与
+ *   hydration 首帧都渲染同一份 loading 模型，不会 mismatch。
+ * - 存储不可用时不退回其他表单（D-24）：地址簿留在内存里增删改选，写入失败
+ *   被 `saveAddressBook` 吞掉，成交路径不受影响。
  * - 操作返回「数据是否真的变了」，表单据此决定关闭还是提示保存失败；写入
  *   失败（配额/隐私模式）不会抛，内存里仍然生效，不挡成交。
  */
@@ -27,21 +29,14 @@ import {
   updateAddress,
 } from '../../../../lib/address-book';
 import {
-  isStorageAvailable,
   loadAddressBook,
   saveAddressBook,
 } from '../../../../lib/address-book-storage';
-import type { CheckoutAddressMode } from '../../../_view-models/checkout';
-import { initialCheckoutAddressMode } from '../../../_view-models/checkout';
 
 export interface CheckoutAddressBookController {
   /** false = 首帧尚未读 localStorage；页面显示「地址載入中…」。 */
   hydrated: boolean;
-  /** 浏览器是否允许 localStorage 写入；false 时模式退回 manual。 */
-  storageAvailable: boolean;
   book: AddressBook;
-  mode: CheckoutAddressMode;
-  setMode: (mode: CheckoutAddressMode) => void;
   /** 以下操作返回「数据是否真的变了」；重复/满额/找不到 id 时为 false。 */
   select: (id: string) => boolean;
   create: (input: AddressInput, isDefault?: boolean) => boolean;
@@ -53,16 +48,11 @@ export interface CheckoutAddressBookController {
 
 export function useCheckoutAddressBook(): CheckoutAddressBookController {
   const [hydrated, setHydrated] = useState(false);
-  const [storageAvailable, setStorageAvailable] = useState(false);
   const [book, setBook] = useState<AddressBook>(() => emptyAddressBook());
-  const [mode, setModeState] = useState<CheckoutAddressMode>('address_book');
 
   useEffect(() => {
     // 只在挂载后读一次：服务端首屏与 hydration 首帧都不碰 localStorage。
-    const available = isStorageAvailable();
-    setStorageAvailable(available);
-    setBook(available ? loadAddressBook() : emptyAddressBook());
-    setModeState(initialCheckoutAddressMode(available));
+    setBook(loadAddressBook());
     setHydrated(true);
   }, []);
 
@@ -71,11 +61,6 @@ export function useCheckoutAddressBook(): CheckoutAddressBookController {
     saveAddressBook(next);
     setBook(next);
     return true;
-  }
-
-  function setMode(next: CheckoutAddressMode) {
-    // 存储不可用时不允许切回地址簿：那张卡永远读不到东西。
-    setModeState(next === 'address_book' && !storageAvailable ? 'manual' : next);
   }
 
   function select(id: string): boolean {
@@ -117,10 +102,7 @@ export function useCheckoutAddressBook(): CheckoutAddressBookController {
 
   return {
     hydrated,
-    storageAvailable,
     book,
-    mode,
-    setMode,
     select,
     create,
     update,

@@ -1,5 +1,5 @@
 /**
- * 收货四字段的共用输入区（手动填写与地址表单同一套）。
+ * 收货四字段的共用输入区（新增／編輯收貨地址表单）。
  *
  * 字段定义、必填/选填、长度上限全部来自 `CheckoutFieldViewModel`（最终来自
  * `RECIPIENT_MAX_LENGTHS`）；这里只负责渲染与把错误就近放在输入框下方。
@@ -20,7 +20,7 @@ export interface RecipientFieldsProps {
   /** 逐字段错误；null / 缺省 = 这个字段不显示错误。 */
   errors?: Partial<Record<CheckoutFieldId, string | null>>;
   onChange: (id: CheckoutFieldId, value: string) => void;
-  /** 同一页可能有手动表单与地址表单，前缀保证 id 不撞。 */
+  /** 表单前缀，保证同一页的输入 id 不撞。 */
   idPrefix: string;
 }
 
