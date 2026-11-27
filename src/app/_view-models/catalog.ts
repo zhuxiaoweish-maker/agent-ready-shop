@@ -23,6 +23,7 @@
 
 import type { AvailabilityItemDto } from '../../contracts/availability';
 import type { ProductDto } from '../../contracts/product';
+import { PRICING_THRESHOLDS } from '../../domain/pricing';
 import { formatTWD } from '../../lib/money';
 
 /** 三种可售状态；`kind` 用于样式分支，`label` 是给人看的文字（不靠颜色表意）。 */
@@ -102,11 +103,21 @@ const STATUS_LABEL: Record<CatalogAvailabilityKind, string> = {
   upcoming: '尚未開賣',
 };
 
+/**
+ * 列表页公告条：优惠信息（D-12 里明确允许的两种公告之一）。
+ *
+ * 门槛与折扣额从定价域常量派生，不在文案里复制定价规则。原因不是洁癖：
+ * 定价单一实现守卫会拦下 domain 之外的 1,000 / 990，而这两个数字本来就是
+ * 定价事实，复制一份等于给「文案」和「报价」两处各留一个会漂移的真相。
+ */
+const PROMO_ANNOUNCEMENT = `全館滿 ${formatTWD(PRICING_THRESHOLDS.thresholdTwd)} 折 ${formatTWD(
+  PRICING_THRESHOLDS.thresholdDiscountTwd,
+)}・滿 ${formatTWD(PRICING_THRESHOLDS.freeShippingThresholdTwd)} 免運`;
+
 /** 页面可见文案集中在这里产出，D-12 的守卫测试才能扫到全部字符串。 */
 export const CATALOG_COPY = {
   title: '商品',
-  /** 列表页公告条：优惠信息（D-12 里明确允许的两种公告之一）。 */
-  announce: '全館滿 NT$1,000 折 NT$100・滿 NT$990 免運',
+  announce: PROMO_ANNOUNCEMENT,
   searchLabel: '搜尋商品',
   searchPlaceholder: '搜尋商品名稱，按 Enter 送出',
   clearSearch: '清除搜尋',
