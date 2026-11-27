@@ -9,7 +9,10 @@
 import { count, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { apiErrorSchema } from '../../../contracts';
+import type { CartDto } from '../../../contracts/cart';
 import { quote } from '../../../domain/pricing';
+import { AGENT_TOOLS } from '../../../mcp/tools';
+import { getAvailability } from '../../../server/availability';
 import {
   handleCreateCart,
   handleGetCart,
@@ -26,6 +29,7 @@ import {
   cartCreateRateLimitsFromEnv,
 } from '../../../server/rate-limit';
 import {
+  TEST_BASE_URL,
   createTestHarness,
   readJson,
   testRequest,
@@ -65,6 +69,60 @@ function createCart(
     }),
     h.deps,
   );
+}
+
+/**
+ * 合法改车：显式带同源 `Origin`，不依赖 `testRequest` 的默认头。
+ *
+ * PATCH 与成交端点共用 `assertWebEntry`，所以浏览器来源头是改车的必要输入。
+ */
+function patchCart(
+  cartId: string,
+  items: unknown,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  return handleUpdateCart(
+    testRequest(`/api/carts/${cartId}`, {
+      method: 'PATCH',
+      headers: { origin: TEST_BASE_URL, ...headers },
+      body: { items },
+    }),
+    { params: Promise.resolve({ id: cartId }) },
+    h.deps,
+  );
+}
+
+/** 不带任何默认来源头的直接请求，用来模拟 curl / 跨站以外的非浏览器调用。 */
+function rawPatch(
+  cartId: string,
+  items: unknown,
+  headers: Record<string, string>,
+): Promise<Response> {
+  return handleUpdateCart(
+    new Request(`${TEST_BASE_URL}/api/carts/${cartId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json', ...headers },
+      body: JSON.stringify({ items }),
+    }),
+    { params: Promise.resolve({ id: cartId }) },
+    h.deps,
+  );
+}
+
+async function cartItemQuantities(cartId: string): Promise<number[]> {
+  const rows = await h.db
+    .select()
+    .from(cartItems)
+    .where(eq(cartItems.cartId, cartId));
+  return rows.map((row) => row.quantity).sort((a, b) => a - b);
+}
+
+async function reservationQuantities(cartId: string): Promise<number[]> {
+  const rows = await h.db
+    .select()
+    .from(reservations)
+    .where(eq(reservations.cartId, cartId));
+  return rows.map((row) => row.quantity).sort((a, b) => a - b);
 }
 
 describe('POST /api/carts：建车 + 24h 硬预留', () => {
@@ -232,6 +290,7 @@ describe('PATCH /api/carts/[id]：改车同步调整预留', () => {
     const response = await handleUpdateCart(
       testRequest(`/api/carts/${created.id}`, {
         method: 'PATCH',
+        headers: { origin: TEST_BASE_URL },
         body: { items: [{ product_id: 'P001', quantity: 4 }] },
       }),
       { params: Promise.resolve({ id: created.id }) },
@@ -271,6 +330,7 @@ describe('PATCH /api/carts/[id]：改车同步调整预留', () => {
     const response = await handleUpdateCart(
       testRequest(`/api/carts/${created.id}`, {
         method: 'PATCH',
+        headers: { origin: TEST_BASE_URL },
         body: { items: [{ product_id: 'P003', quantity: 1 }] },
       }),
       { params: Promise.resolve({ id: created.id }) },
@@ -296,6 +356,7 @@ describe('PATCH /api/carts/[id]：改车同步调整预留', () => {
     const response = await handleUpdateCart(
       testRequest(`/api/carts/${created.id}`, {
         method: 'PATCH',
+        headers: { origin: TEST_BASE_URL },
         body: { items: [{ product_id: 'P001', quantity: 99 }] },
       }),
       { params: Promise.resolve({ id: created.id }) },
@@ -323,6 +384,7 @@ describe('PATCH /api/carts/[id]：改车同步调整预留', () => {
     const response = await handleUpdateCart(
       testRequest(`/api/carts/${created.id}`, {
         method: 'PATCH',
+        headers: { origin: TEST_BASE_URL },
         body: { items: [] },
       }),
       { params: Promise.resolve({ id: created.id }) },
@@ -344,6 +406,7 @@ describe('PATCH /api/carts/[id]：改车同步调整预留', () => {
     const response = await handleUpdateCart(
       testRequest(`/api/carts/${created.id}`, {
         method: 'PATCH',
+        headers: { origin: TEST_BASE_URL },
         body: { items: [{ product_id: 'P404', quantity: 1 }] },
       }),
       { params: Promise.resolve({ id: created.id }) },
@@ -351,6 +414,159 @@ describe('PATCH /api/carts/[id]：改车同步调整预留', () => {
     );
     expect(response.status).toBe(404);
     expect((await readJson(response)).error.code).toBe('PRODUCT_NOT_FOUND');
+  });
+});
+
+/**
+ * 改车端点的来源护栏（spec 0002「改车：只接受网页来源」）。
+ *
+ * 与成交端点共用 `assertWebEntry`：跨站 / 缺失浏览器来源头一律 403 WEB_ONLY；
+ * 判定发生在读取请求体与写库之前，所以被拒绝时车内容与 Reservation 都不动。
+ * Agent 的改车不走这个端点，它由 MCP 的 `update_cart` 在进程内调用同一用例。
+ */
+describe('PATCH /api/carts/[id]：web-only 来源护栏', () => {
+  it('跨站 Origin → 403 WEB_ONLY，且车内容与预留均未变化', async () => {
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 2 }]),
+    );
+
+    const response = await patchCart(
+      created.id,
+      [{ product_id: 'P001', quantity: 5 }],
+      { origin: 'https://evil.example' },
+    );
+
+    expect(response.status).toBe(403);
+    const body = await readJson(response);
+    expect(body.error).toMatchObject({ code: 'WEB_ONLY', message: expect.any(String) });
+    expect(apiErrorSchema.safeParse(body).success).toBe(true);
+
+    // 被拒绝的写请求没有改动任何东西：数量、预留、报价都还是建车时的状态。
+    expect(await cartItemQuantities(created.id)).toEqual([2]);
+    expect(await reservationQuantities(created.id)).toEqual([2]);
+    expect(await countOf(cartItems)).toBe(1);
+    expect(await countOf(reservations)).toBe(1);
+  });
+
+  it('没有 Origin / Referer / Sec-Fetch-Site（类似 curl）→ 403，且不落库', async () => {
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 1 }]),
+    );
+
+    const response = await rawPatch(created.id, [{ product_id: 'P001', quantity: 4 }], {});
+    expect(response.status).toBe(403);
+    expect((await readJson(response)).error.code).toBe('WEB_ONLY');
+
+    expect(await cartItemQuantities(created.id)).toEqual([1]);
+    expect(await reservationQuantities(created.id)).toEqual([1]);
+  });
+
+  it('Sec-Fetch-Site: cross-site 明确拒绝，即使 Origin 同源', async () => {
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 1 }]),
+    );
+
+    const response = await patchCart(
+      created.id,
+      [{ product_id: 'P001', quantity: 2 }],
+      { 'sec-fetch-site': 'cross-site' },
+    );
+    expect(response.status).toBe(403);
+    expect((await readJson(response)).error.code).toBe('WEB_ONLY');
+    expect(await cartItemQuantities(created.id)).toEqual([1]);
+  });
+
+  it('只有浏览器写入的 Sec-Fetch-Site: same-origin 也放行（与成交端点同一规则）', async () => {
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 1 }]),
+    );
+
+    const response = await rawPatch(
+      created.id,
+      [{ product_id: 'P001', quantity: 2 }],
+      { 'sec-fetch-site': 'same-origin' },
+    );
+    expect(response.status).toBe(200);
+    expect(await cartItemQuantities(created.id)).toEqual([2]);
+  });
+
+  it('同源 PATCH 正常：返回重新报价后的 Cart（新报价快照，金额仍只来自 quote()）', async () => {
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 1 }]),
+    );
+
+    h.setNow(new Date(h.now().getTime() + 60_000));
+    const response = await patchCart(created.id, [
+      { product_id: 'P001', quantity: 2 },
+    ]);
+    expect(response.status).toBe(200);
+
+    const cart = await readJson(response);
+    expect(cart.items).toEqual([
+      { product_id: 'P001', unit_price: 500, quantity: 2 },
+    ]);
+    expect(cart.as_of).toBe(h.now().toISOString());
+    expect(cart.quote.id).not.toBe(created.quote.id);
+
+    const expected = quote({
+      items: [{ productId: 'P001', unitPrice: 500, quantity: 2 }],
+      channel: 'web',
+      now: h.now(),
+    });
+    expect(cart.quote.total).toBe(expected.total);
+    expect(cart.quote.subtotal).toBe(expected.subtotal);
+  });
+
+  it('移除最后一件（数量归零语义）→ 预留释放，可售量回到建车前', async () => {
+    const before = await getAvailability(h.deps, ['P001']);
+    expect(before.items[0]?.available).toBe(5);
+
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 2 }]),
+    );
+    const during = await getAvailability(h.deps, ['P001']);
+    expect(during.items[0]?.available).toBe(3);
+
+    // 数量下限是 1；减到 0 在 UI 上等于「从绝对清单里移除这一行」。
+    const response = await patchCart(created.id, []);
+    expect(response.status).toBe(200);
+
+    const cart = await readJson(response);
+    expect(cart.items).toEqual([]);
+    expect(await reservationQuantities(created.id)).toEqual([]);
+
+    const after = await getAvailability(h.deps, ['P001']);
+    expect(after.items[0]?.available).toBe(5);
+  });
+
+  it('同一辆车：跨站 REST 改车被拒后，MCP update_cart 仍然成功（两条入口边界不同）', async () => {
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 1 }]),
+    );
+
+    const blocked = await patchCart(
+      created.id,
+      [{ product_id: 'P001', quantity: 3 }],
+      { origin: 'https://evil.example' },
+    );
+    expect(blocked.status).toBe(403);
+    expect(await cartItemQuantities(created.id)).toEqual([1]);
+
+    const tool = AGENT_TOOLS.find((candidate) => candidate.name === 'update_cart');
+    if (tool === undefined) throw new Error('update_cart 工具不存在');
+
+    // MCP 工具在进程内直接调用应用服务，不经过 REST handler，因此没有来源头。
+    const updated = (await tool.run(h.deps, {
+      cartId: created.id,
+      items: [{ productId: 'P001', quantity: 3 }],
+      idempotencyKey: 'mcp-update-cart-1',
+    })) as CartDto;
+
+    expect(updated.items).toEqual([
+      { product_id: 'P001', unit_price: 500, quantity: 3 },
+    ]);
+    expect(await cartItemQuantities(created.id)).toEqual([3]);
+    expect(await reservationQuantities(created.id)).toEqual([3]);
   });
 });
 

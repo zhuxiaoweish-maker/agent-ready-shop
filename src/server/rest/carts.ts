@@ -2,11 +2,15 @@
  * Cart 的 REST 端点：
  *   POST  /api/carts          建车 + 立即 24h 硬预留（必须带 Idempotency-Key）
  *   GET   /api/carts/[id]     取车（含重新报价）
- *   PATCH /api/carts/[id]     改车（绝对清单，预留同步调整）
+ *   PATCH /api/carts/[id]     改车（绝对清单，预留同步调整；web-only）
  *
  * 渠道：这三个端点都在公开 REST 入口下，因此一律 `channel = 'web'`。
  * 请求体里出现 `channel` / `created_channel` 之类字段会被 strict schema 拒绝
  * （INVALID_INPUT），请求头里的任何渠道声明也不读取。
+ *
+ * 改车是网页写入口：与成交端点共用 `assertWebEntry`，跨站 / 缺浏览器来源头
+ * 一律 403 WEB_ONLY。Agent 的改车走 MCP 的 `update_cart` 工具（进程内调用
+ * `replaceCartItems`），不经过这个端点——收紧 REST 不会误伤 Agent。
  */
 
 import {
@@ -26,7 +30,7 @@ import {
   readJsonBody,
 } from '../errors';
 import { clientKeyFromRequest, consumeCartCreationQuota } from '../rate-limit';
-import type { RouteContext } from './http';
+import { assertWebEntry, type RouteContext } from './http';
 
 /** REST 公开入口的渠道，写死在 handler 里，不接受任何外部输入。 */
 const REST_CHANNEL = 'web' as const;
@@ -113,6 +117,9 @@ export async function handleGetCart(
 /**
  * 改车：请求体是目标状态的绝对清单，省略商品即移除。
  *
+ * 只接受网页来源（spec 0002）：与成交端点共用 `assertWebEntry`，判定在读取
+ * 请求体与写库之前；跨站或缺失浏览器来源头返回 403 WEB_ONLY，车不变。
+ *
  * `Idempotency-Key` 可选：PATCH 采用绝对清单语义，重复提交同一份内容的结果
  * 一致，不依赖服务端额外的幂等账本。若带了该头，只做格式校验。
  */
@@ -122,6 +129,7 @@ export async function handleUpdateCart(
   deps: ServerDeps = createServerDeps(),
 ): Promise<Response> {
   try {
+    assertWebEntry(request, '该端点只接受来自网页购物车页的调用');
     idempotencyKeyFromRequest(request, { required: false });
     const { id } = await context.params;
     const body = parseWith(updateCartRequestSchema, await readJsonBody(request));

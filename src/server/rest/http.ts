@@ -13,7 +13,7 @@ export interface RouteContext<Params extends Record<string, string>> {
 }
 
 /**
- * 判断请求是否来自网页确认页。
+ * 判断请求是否来自网页写入口（成交确认、改车）。
  *
  * 这是 CSRF 方向的最小护栏，不是身份认证（交接链接本身就是凭证，ADR 0003）：
  * - `Sec-Fetch-Site: cross-site` / `none` 直接拒绝；
@@ -21,15 +21,21 @@ export interface RouteContext<Params extends Record<string, string>> {
  * - 只带 `Sec-Fetch-Site: same-origin` 的浏览器请求也放行（该头由浏览器写入，
  *   页面脚本无法伪造）。
  *
+ * 判定覆盖到「写入口」这一层而不是某条路径：以后再有网页写端点（例如取消），
+ * 直接套同一个函数，不要复制第二份来源判定。
+ *
  * 注意：非浏览器客户端也能伪造这些头。所以这个检查的目标是「网页之外的
- * 页面无法替顾客点确认」，而不是防住一个能直接访问服务端的攻击者——
- * 后者的前提已经是拿到了高熵 token。
+ * 页面无法替顾客点确认或改车」，而不是防住一个能直接访问服务端的攻击者
+ * （后者的前提已经是拿到了高熵 token；改车则只需要 cart id）。
  */
-export function assertWebEntry(request: Request): void {
+export function assertWebEntry(
+  request: Request,
+  message = '该端点只接受来自网页确认页的调用',
+): void {
   const headers = request.headers;
   const site = headers.get('sec-fetch-site');
   if (site === 'cross-site' || site === 'none') {
-    throw new ApiError('WEB_ONLY', '该端点只接受来自网页确认页的调用');
+    throw new ApiError('WEB_ONLY', message);
   }
 
   const origin = headers.get('origin');
@@ -40,7 +46,7 @@ export function assertWebEntry(request: Request): void {
 
   if (site === 'same-origin') return;
 
-  throw new ApiError('WEB_ONLY', '该端点只接受来自网页确认页的调用');
+  throw new ApiError('WEB_ONLY', message);
 }
 
 /** 候选 host：请求 URL 自身 + 反向代理常见的 X-Forwarded-Host / Host。 */
