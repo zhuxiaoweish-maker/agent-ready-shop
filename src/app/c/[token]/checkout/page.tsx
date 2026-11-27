@@ -82,19 +82,19 @@ function CheckoutPageView({
 }) {
   return (
     <StoreShell variant="document" announce={view.announce}>
-      <div className="mb-4.5 flex items-center justify-between gap-3">
-        <h1 className="text-title font-semibold tracking-[0.02em] text-brown-ink">
-          {view.title}
-        </h1>
+      <div className="mb-4.5">
         <a
           href={view.back.href}
           className="inline-flex min-h-tap items-center text-copy font-semibold text-cocoa underline decoration-1 underline-offset-4 transition-colors hover:text-brown-ink"
         >
           {view.back.label}
         </a>
+        <h1 className="text-title font-semibold tracking-[0.02em] text-brown-ink">
+          {view.title}
+        </h1>
       </div>
 
-      {/* 收货地址卡/地址簿、手动填写、明细常显、金额摘要与 CTA 都在这个客户端岛里。 */}
+      {/* 收货地址卡/地址簿、明细常显、金额摘要与 CTA 都在这个客户端岛里。 */}
       <CheckoutForm view={view} />
     </StoreShell>
   );
