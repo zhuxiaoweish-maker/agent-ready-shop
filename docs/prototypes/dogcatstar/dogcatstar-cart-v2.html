@@ -1,0 +1,1029 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#FF9E1B">
+  <title>購物車｜汪喵星球</title>
+  <style>
+    /* ── 品牌 token：暖中性外殼，橙只給公告條與主 CTA ───────────── */
+    :root {
+      --brand-orange: #FF9E1B;       /* 僅公告條 + 主 CTA */
+      --brand-orange-deep: #F39800;  /* CTA hover */
+      --brown-ink: #42362A;          /* 標題 / 字標 */
+      --cocoa: #6C5C53;              /* 主要文字 */
+      --heading: #2E241B;            /* 強調文字 / 金額 */
+      --price: #241C15;              /* 訂購總額 */
+      --body: #8A7F73;               /* 次要文字 */
+      --paper: #F9F8F4;              /* 米白底 */
+      --card: #FFFFFF;
+      --save: #C0553F;               /* 折扣金額（收斂暖紅） */
+      --green: #6F9147;              /* 免運進度 */
+      --green-soft: #EEF3E6;
+      --green-ink: #557A38;
+      --amber-soft: #FBF3E4;         /* 未達門檻狀態（邊界態） */
+      --amber-ink: #8A6526;
+      --amber-dot: #D7A33F;
+      --ai-bg: #FEECD2;              /* AI 標記淡底（非強調橙） */
+      --tile: #F3EFE7;
+      --pill: #F5F3EE;
+      --line: #EDE8DF;
+      --dot: #D8D1C5;
+      --capsule-border: #D9D3C8;
+      --thumb-bg: #F1EEE8;
+      --font-sans: -apple-system, "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", "Helvetica Neue", Arial, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--cocoa);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      padding-bottom: calc(116px + env(safe-area-inset-bottom));
+    }
+    @media (min-width: 1080px) { body { padding-bottom: 0; } }
+
+    h1, h2, h3, p, dl, dd, dt, figure { margin: 0; }
+    dd { margin-inline-start: 0; }
+    p { text-wrap: pretty; }
+    a { color: inherit; text-decoration: none; }
+    button {
+      font: inherit; color: inherit; background: none; border: 0; padding: 0;
+      cursor: pointer; touch-action: manipulation;
+    }
+    input { font: inherit; }
+    svg { display: block; }
+    [hidden] { display: none !important; }
+    :where(a, button, input):focus-visible {
+      outline: 2px solid var(--brown-ink);
+      outline-offset: 2px;
+      border-radius: 2px;
+    }
+    ::selection { background: var(--ai-bg); color: var(--brown-ink); }
+
+    /* ── 公告條 ─────────────────────────────────────────────── */
+    .announce {
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+      height: 36px; padding: 0 16px;
+      background: var(--brand-orange); color: #FFFFFF;
+      font-size: 12.5px; line-height: 1; letter-spacing: 0.02em;
+      white-space: nowrap; overflow: hidden;
+    }
+    .announce > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .announce .chev { flex: none; font-size: 15px; line-height: 1; opacity: 0.92; transform: translateY(-1px); }
+
+    /* ── Header ─────────────────────────────────────────────── */
+    .site-header {
+      position: relative; z-index: 20;
+      background: #FFFFFF;
+      border-bottom: 1px solid var(--line);  /* 無卡片陰影，改細線 */
+    }
+    .header-inner {
+      max-width: 1200px; margin: 0 auto; padding: 0 16px;
+      height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .logo { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+    .logo-word {
+      font-size: 17px; font-weight: 700; letter-spacing: 0.06em;
+      color: var(--brown-ink); line-height: 1;
+    }
+    .logo:hover .logo-word { color: var(--cocoa); }
+
+    .primary-nav { display: none; align-items: center; gap: 28px; }
+    .primary-nav a {
+      font-size: 14px; color: var(--cocoa); letter-spacing: 0.02em;
+      display: inline-flex; align-items: center; min-height: 44px;
+      transition: color 0.15s ease;
+    }
+    .primary-nav a:hover { color: var(--brown-ink); }
+
+    .header-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+    .ai-search {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 36px; margin-right: 4px; padding: 0 13px;
+      border-radius: 4px; background: var(--pill); color: var(--cocoa);
+      font-size: 13px; letter-spacing: 0.02em;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .ai-search:hover { background: #EDEAE2; color: var(--brown-ink); }
+    .icon-btn {
+      position: relative;
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 44px; height: 44px; border-radius: 4px;
+      color: var(--brown-ink); transition: color 0.15s ease;
+    }
+    .icon-btn:hover { color: var(--cocoa); }
+    .cart-badge {
+      position: absolute; top: 6px; right: 4px;
+      min-width: 17px; height: 17px; padding: 0 4px;
+      border-radius: 999px; background: var(--brand-orange); color: #FFFFFF;
+      font-size: 10px; font-weight: 700; line-height: 17px; text-align: center;
+      font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #FFFFFF;
+    }
+    @media (min-width: 768px) {
+      .header-inner { height: 64px; padding: 0 24px; }
+    }
+    @media (min-width: 1024px) { .primary-nav { display: flex; } }
+    @media (max-width: 379px) {
+      .ai-search span { display: none; }
+      .ai-search { padding: 0 10px; }
+    }
+
+    /* ── Page ───────────────────────────────────────────────── */
+    .page { max-width: 1200px; margin: 0 auto; padding: 20px 16px 28px; }
+    @media (min-width: 768px) { .page { padding: 28px 24px 40px; } }
+
+    .page-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 18px;
+    }
+    @media (min-width: 768px) { .page-head { margin-bottom: 26px; } }
+    .page-title {
+      font-size: 21px; font-weight: 700; color: var(--heading);
+      letter-spacing: 0.03em; line-height: 1.3; white-space: nowrap;
+    }
+    .page-meta { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+    .ai-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 24px; padding: 0 10px; border-radius: 999px;
+      background: var(--ai-bg); color: var(--brown-ink);
+      font-size: 12px; font-weight: 600; letter-spacing: 0.02em; line-height: 1; white-space: nowrap;
+    }
+    .ai-badge::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--cocoa); }
+    .line-count { font-size: 14px; color: var(--body); white-space: nowrap; }
+
+    /* ── Layout ─────────────────────────────────────────────── */
+    .cart-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      align-items: stretch;
+    }
+    .cart-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+    .panel { background: var(--card); border: 1px solid var(--line); border-radius: 4px; }
+    .cart-layout.is-empty .items-head,
+    .cart-layout.is-empty .offers,
+    .cart-layout.is-empty .cart-aside { display: none; }
+
+    @media (min-width: 768px) { .cart-main { gap: 20px; } }
+    @media (min-width: 1080px) {
+      .cart-layout {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .cart-main { grid-column: span 8; }
+      .cart-aside { grid-column: span 4; }
+      .cart-layout.is-empty .cart-main { grid-column: 1 / -1; }
+    }
+
+    /* ── 商品明細 ───────────────────────────────────────────── */
+    .items-panel { padding: 0 16px; }
+    @media (min-width: 768px) { .items-panel { padding: 0 24px; } }
+
+    .items-head { display: none; }
+    @media (min-width: 768px) {
+      .items-head {
+        display: grid;
+        grid-template-columns: 72px minmax(0, 1fr) 88px 120px 100px 52px;
+        column-gap: 16px; align-items: center;
+        padding: 13px 0 11px; border-bottom: 1px dotted var(--dot);
+        font-size: 12px; letter-spacing: 0.04em; color: #9A9086;
+      }
+      .items-head .h-product { grid-column: 1 / 3; }
+      .items-head .h-center { text-align: center; }
+      .items-head .h-right { text-align: right; }
+    }
+
+    .cart-item {
+      display: grid;
+      grid-template-columns: 72px minmax(0, 1fr) auto;
+      grid-template-areas:
+        "thumb info sub"
+        "thumb qty  remove";
+      column-gap: 14px; row-gap: 10px;
+      align-items: start;
+      padding: 18px 0;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .cart-item + .cart-item { border-top: 1px dotted var(--dot); }
+    .cart-item.is-removing { opacity: 0; transform: translateY(-4px); pointer-events: none; }
+
+    .item-thumb {
+      grid-area: thumb; align-self: start;
+      width: 72px; height: 72px; border-radius: 0;  /* 直角商品圖 */
+      background: var(--thumb-bg);
+      box-shadow: inset 0 0 0 1px rgba(66, 54, 42, 0.06);
+      overflow: hidden;
+    }
+    .swatch { display: block; width: 100%; height: 100%; }
+    .swatch-a { background: linear-gradient(150deg, #E9D9C4 0%, #D8C3A6 100%); }
+    .swatch-b { background: linear-gradient(150deg, #CBD8D6 0%, #AFC2C1 100%); }
+    .swatch-c { background: linear-gradient(150deg, #E2D6BF 0%, #CDBB9C 100%); }
+
+    .item-info { grid-area: info; min-width: 0; }
+    .item-name {
+      font-size: 15.5px; font-weight: 500; line-height: 1.4;
+      color: var(--brown-ink); letter-spacing: 0.01em;
+    }
+    .item-name a:hover { color: var(--cocoa); text-decoration: underline; text-underline-offset: 3px; }
+    .item-spec { margin-top: 2px; font-size: 13.5px; line-height: 1.5; color: var(--body); }
+
+    .item-unit {
+      grid-area: unit; display: none;
+      align-self: center; text-align: right;
+      font-size: 14px; color: var(--body);
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .item-subtotal {
+      grid-area: sub; justify-self: end; align-self: start;
+      font-size: 16px; font-weight: 600; color: var(--heading);
+      letter-spacing: 0.01em; font-variant-numeric: tabular-nums;
+      text-align: right; white-space: nowrap;
+    }
+
+    .qty {
+      grid-area: qty; justify-self: start; align-self: center;
+      display: inline-flex; align-items: center;
+      height: 44px; border: 1px solid var(--capsule-border);
+      border-radius: 4px; background: #FFFFFF; overflow: hidden;
+    }
+    .qty-btn {
+      width: 40px; height: 100%;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 16px; line-height: 1; color: var(--cocoa);
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .qty-btn:hover:not(:disabled) { background: #F7F4EE; color: var(--heading); }
+    .qty-btn:disabled { color: #C9C2B8; cursor: not-allowed; }
+    .qty-value {
+      min-width: 34px; padding: 0 2px; text-align: center;
+      font-size: 14px; color: var(--heading); font-variant-numeric: tabular-nums;
+    }
+
+    .item-remove {
+      grid-area: remove; justify-self: end; align-self: center;
+      display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px;
+      font-size: 13px; color: #9A9086; white-space: nowrap;
+      transition: color 0.15s ease;
+    }
+    .item-remove:hover { color: var(--save); text-decoration: underline; text-underline-offset: 3px; }
+
+    @media (min-width: 768px) {
+      .cart-item {
+        grid-template-columns: 72px minmax(0, 1fr) 88px 120px 100px 52px;
+        grid-template-areas: "thumb info unit qty sub remove";
+        column-gap: 16px; row-gap: 0; align-items: center;
+        padding: 20px 0;
+      }
+      .item-thumb { align-self: center; }
+      .item-unit { display: block; }
+      .item-name { font-size: 16px; }
+      .item-spec { font-size: 14px; color: var(--body); }
+      .qty { justify-self: center; height: 40px; }
+      .qty-btn { width: 34px; }
+      .item-subtotal { align-self: center; }
+      .item-remove { min-height: 0; }
+    }
+
+    /* ── 空購物車 ───────────────────────────────────────────── */
+    .cart-empty { padding: 56px 8px 64px; text-align: center; }
+    .cart-empty svg { margin: 0 auto 14px; }
+    .empty-title { font-size: 16px; font-weight: 600; color: var(--brown-ink); }
+    .empty-sub { margin-top: 4px; font-size: 14px; color: var(--body); }
+    .empty-link {
+      display: inline-flex; align-items: center; height: 44px; margin-top: 18px; padding: 0 18px;
+      border: 1px solid var(--capsule-border); border-radius: 4px;
+      font-size: 14px; color: var(--cocoa);
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .empty-link:hover { border-color: var(--cocoa); color: var(--heading); }
+
+    /* ── 優惠與折抵（單一可掃讀區塊）────────────────────────── */
+    .offers { padding: 4px 16px 16px; }
+    @media (min-width: 768px) { .offers { padding: 4px 24px 18px; } }
+
+    .offers-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      gap: 12px; padding: 16px 0 6px;
+    }
+    .offers-title { font-size: 15px; font-weight: 700; color: var(--brown-ink); letter-spacing: 0.02em; }
+    .offers-saved { font-size: 12px; color: var(--body); white-space: nowrap; }
+    .offers-saved strong { color: var(--green-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .offer {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center; gap: 12px;
+      padding: 13px 0;
+      border-top: 1px dotted var(--dot);
+    }
+    .offer-ico {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 32px; height: 32px; border-radius: 50%;
+      background: var(--tile); color: var(--cocoa); flex: none;
+    }
+    .offer.is-ai .offer-ico { background: var(--ai-bg); }
+    .offer-main { min-width: 0; }
+    .offer-title { font-size: 14px; font-weight: 600; color: var(--heading); line-height: 1.45; }
+    .offer-desc { margin-top: 2px; font-size: 12px; color: var(--body); line-height: 1.5; }
+    .offer-act {
+      flex: none; display: inline-flex; align-items: center; gap: 2px;
+      min-height: 44px; padding: 0 2px;
+      font-size: 13px; color: var(--cocoa); white-space: nowrap;
+      transition: color 0.15s ease;
+    }
+    .offer-act:hover { color: var(--brown-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+    .offer-state {
+      flex: none; display: inline-flex; align-items: center; gap: 4px;
+      font-size: 12px; font-weight: 600; color: var(--green-ink); white-space: nowrap;
+    }
+
+    .badge-free {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 24px; padding: 0 9px; border-radius: 999px;
+      background: var(--green-soft); color: var(--green-ink);
+      font-size: 11px; font-weight: 700; letter-spacing: 0.02em; line-height: 1; white-space: nowrap;
+    }
+    .badge-free i { display: block; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+    .badge-free.is-short { background: var(--amber-soft); color: var(--amber-ink); }
+    .badge-free.is-short i { background: var(--amber-dot); }
+
+    .ship-progress {
+      margin-top: 8px; height: 4px; border-radius: 999px;
+      background: #EFEAE1; overflow: hidden;
+    }
+    .ship-progress > span {
+      display: block; width: 100%; height: 100%; border-radius: inherit;
+      background: var(--green);
+      transition: width 0.25s ease;
+    }
+
+    /* 優惠碼（鍵盤處理用的真實輸入） */
+    .coupon-box {
+      display: flex; align-items: center; gap: 8px;
+      margin-top: 14px; padding-top: 14px; border-top: 1px dotted var(--dot);
+    }
+    .coupon-label { font-size: 13px; color: var(--body); flex: none; }
+    .coupon-input {
+      flex: 1 1 auto; min-width: 0; height: 44px;
+      border: 1px solid var(--capsule-border); border-radius: 4px;
+      padding: 0 12px; font-size: 14px; color: var(--heading); background: #FFFFFF;
+    }
+    .coupon-input::placeholder { color: #B3A99E; }
+    .coupon-input:focus-visible {
+      outline: none; border-color: var(--cocoa);
+      box-shadow: 0 0 0 3px rgba(108, 92, 83, 0.12);
+    }
+    .coupon-apply {
+      flex: none; height: 44px; min-width: 56px; padding: 0 14px;
+      border: 1px solid var(--capsule-border); border-radius: 4px;
+      background: #FFFFFF; font-size: 13px; font-weight: 600; color: var(--cocoa);
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .coupon-apply:hover { border-color: var(--cocoa); color: var(--heading); background: #FBF9F4; }
+
+    /* ── 訂購金額 ───────────────────────────────────────────── */
+    .cart-aside { min-width: 0; display: flex; }
+    .summary-card {
+      width: 100%; display: flex; flex-direction: column;
+      background: var(--card); border: 1px solid var(--line); border-radius: 4px;
+      padding: 20px 16px;
+    }
+    @media (min-width: 768px) { .summary-card { padding: 22px 20px; } }
+
+    .summary-title { font-size: 15px; font-weight: 700; color: var(--brown-ink); letter-spacing: 0.02em; }
+
+    .summary-list { margin-top: 12px; }
+    .summary-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline; gap: 14px;
+      padding: 9px 0; font-size: 14px; line-height: 1.5;
+    }
+    .summary-row dt { color: var(--cocoa); min-width: 0; }
+    .summary-row dd {
+      color: var(--heading); text-align: right;
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .summary-row dd.neg { color: var(--save); font-weight: 600; }
+    .summary-row dd.is-zero { color: var(--body); font-weight: 400; }
+
+    .summary-bottom { margin-top: auto; }
+
+    .summary-total {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 12px; margin-top: 12px; padding-top: 16px;
+      border-top: 1px dotted var(--dot);
+    }
+    .total-left { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .total-label { font-size: 15px; font-weight: 700; color: var(--heading); letter-spacing: 0.02em; }
+    .total-note { font-size: 12px; color: var(--green-ink); font-variant-numeric: tabular-nums; }
+    .grand-total {
+      font-size: 30px; font-weight: 700; color: var(--price);
+      letter-spacing: -0.01em; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    @media (min-width: 768px) { .grand-total { font-size: 32px; } }
+
+    /* CTA：一條 meta，不堆三段小字 */
+    .cta-group { margin-top: 16px; }
+    @media (max-width: 1079px) { .cta-group { display: none; } }
+
+    .cta-meta {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px;
+      margin-bottom: 12px; font-size: 12px; color: var(--body); line-height: 1.6;
+    }
+    .cta-meta .sep { color: #CFC7BB; }
+    .meta-ai {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 22px; padding: 0 9px; border-radius: 999px;
+      background: var(--ai-bg); color: var(--brown-ink);
+      font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
+    }
+    .meta-ai::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--cocoa); }
+    .meta-clock { display: inline-flex; align-items: center; gap: 4px; }
+
+    .btn-primary {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 100%; min-height: 48px; padding: 0 20px;
+      border-radius: 4px; background: var(--brand-orange); color: #FFFFFF;
+      font-size: 15px; font-weight: 700; letter-spacing: 0.03em; line-height: 1;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--brand-orange-deep); }
+    .btn-primary:active:not(:disabled) { transform: translateY(1px); }
+    .btn-primary:disabled { background: #E8E2D8; color: #A79E92; cursor: not-allowed; }
+
+    /* ── 手機底部固定條 ─────────────────────────────────────── */
+    .mobile-bar {
+      position: fixed; z-index: 40; left: 0; right: 0; bottom: 0;
+      background: #FFFFFF; border-top: 1px solid var(--line);
+      padding: 8px 16px calc(10px + env(safe-area-inset-bottom));
+      transition: transform 0.2s ease;
+    }
+    .mbar-meta {
+      margin: 0 0 6px; text-align: center;
+      font-size: 11px; color: var(--body); line-height: 1.4;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .mbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    .mbar-total { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; }
+    .mbar-label { font-size: 11px; color: var(--body); letter-spacing: 0.02em; }
+    .mbar-total strong {
+      margin-top: 1px; font-size: 21px; font-weight: 700; color: var(--price);
+      letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .mobile-cta { width: 148px; flex: none; }
+    /* 鍵盤彈起時收起固定條，避免遮住輸入框 */
+    body.kbd-open .mobile-bar { transform: translateY(120%); }
+    @media (min-width: 1080px) { .mobile-bar { display: none; } }
+
+    /* ── Toast ──────────────────────────────────────────────── */
+    .toast {
+      position: fixed; z-index: 60; left: 50%;
+      bottom: calc(116px + env(safe-area-inset-bottom) + 12px);
+      transform: translate(-50%, 8px);
+      max-width: min(92vw, 380px); padding: 10px 16px; border-radius: 4px;
+      background: var(--brown-ink); color: #FFFFFF;
+      font-size: 13px; line-height: 1.5; text-align: center;
+      opacity: 0; pointer-events: none;
+      box-shadow: 0 6px 20px rgba(33, 26, 20, 0.18);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+    @media (min-width: 1080px) { .toast { bottom: 24px; } }
+
+    /* ── Footer ─────────────────────────────────────────────── */
+    .site-footer { background: var(--paper); border-top: 1px solid #E9E4DA; }
+    .footer-inner { max-width: 1200px; margin: 0 auto; padding: 36px 16px 0; }
+    .footer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; }
+    .footer-col h3 { margin-bottom: 10px; font-size: 13px; font-weight: 700; color: var(--brown-ink); letter-spacing: 0.04em; }
+    .footer-col a {
+      display: block; font-size: 13px; line-height: 2.15; color: var(--body);
+      transition: color 0.15s ease;
+    }
+    .footer-col a:hover { color: var(--cocoa); text-decoration: underline; text-underline-offset: 3px; }
+    .footer-bottom {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px;
+      margin-top: 26px; padding: 16px 0 20px;
+      border-top: 1px dotted var(--dot);
+      font-size: 12px; line-height: 1.6; color: #9A9086;
+    }
+    @media (min-width: 768px) {
+      .footer-inner { padding: 48px 24px 0; }
+      .footer-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 40px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="announce" role="note">
+    <span>全館滿 NT$990 免運・滿 NT$1,000 折 NT$100</span>
+    <span class="chev" aria-hidden="true">›</span>
+  </div>
+
+  <header class="site-header">
+    <div class="header-inner">
+      <a href="#" class="logo" aria-label="汪喵星球 首頁">
+        <span class="logo-word">汪喵星球</span>
+      </a>
+
+      <nav class="primary-nav" aria-label="主要導覽">
+        <a href="#">貓咪主食</a>
+        <a href="#">狗狗主食</a>
+        <a href="#">零食點心</a>
+        <a href="#">保健用品</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="ai-search" aria-label="AI 搜尋">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <span>AI 搜尋</span>
+        </button>
+        <button type="button" class="icon-btn" aria-label="會員中心">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <a href="#" class="icon-btn" id="cartLink" aria-label="購物車，共 3 件商品">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span class="cart-badge" id="cartCount">3</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="page-head">
+      <h1 class="page-title">購物車</h1>
+      <div class="page-meta">
+        <span class="ai-badge">由 AI 助理建立</span>
+        <span class="line-count" id="lineCount">共 3 件</span>
+      </div>
+    </div>
+
+    <div class="cart-layout" id="cartLayout">
+      <div class="cart-main">
+        <section class="panel items-panel" aria-label="商品明細">
+          <div class="items-head" aria-hidden="true">
+            <span class="h-product">商品</span>
+            <span class="h-right">單價</span>
+            <span class="h-center">數量</span>
+            <span class="h-right">小計</span>
+          </div>
+
+          <div id="cartItems">
+            <article class="cart-item" data-price="1280">
+              <div class="item-thumb" aria-hidden="true"><span class="swatch swatch-a"></span></div>
+              <div class="item-info">
+                <h2 class="item-name"><a href="#">無穀鮮雞主食（2kg）</a></h2>
+                <p class="item-spec">適用全齡貓・雞肉配方</p>
+              </div>
+              <div class="item-unit">單價 NT$1,280</div>
+              <div class="qty" data-qty="1" role="group" aria-label="無穀鮮雞主食數量">
+                <button type="button" class="qty-btn" data-act="dec" aria-label="減少數量" disabled>−</button>
+                <span class="qty-value" aria-live="polite">1</span>
+                <button type="button" class="qty-btn" data-act="inc" aria-label="增加數量">+</button>
+              </div>
+              <div class="item-subtotal">NT$1,280</div>
+              <button type="button" class="item-remove" aria-label="移除無穀鮮雞主食">移除</button>
+            </article>
+
+            <article class="cart-item" data-price="420">
+              <div class="item-thumb" aria-hidden="true"><span class="swatch swatch-b"></span></div>
+              <div class="item-info">
+                <h2 class="item-name"><a href="#">凍乾鮭魚點心（80g）</a></h2>
+                <p class="item-spec">犬貓適用・高蛋白</p>
+              </div>
+              <div class="item-unit">單價 NT$420</div>
+              <div class="qty" data-qty="2" role="group" aria-label="凍乾鮭魚點心數量">
+                <button type="button" class="qty-btn" data-act="dec" aria-label="減少數量">−</button>
+                <span class="qty-value" aria-live="polite">2</span>
+                <button type="button" class="qty-btn" data-act="inc" aria-label="增加數量">+</button>
+              </div>
+              <div class="item-subtotal">NT$840</div>
+              <button type="button" class="item-remove" aria-label="移除凍乾鮭魚點心">移除</button>
+            </article>
+
+            <article class="cart-item" data-price="690">
+              <div class="item-thumb" aria-hidden="true"><span class="swatch swatch-c"></span></div>
+              <div class="item-info">
+                <h2 class="item-name"><a href="#">原味豆腐砂（6L）</a></h2>
+                <p class="item-spec">強效除臭・可沖馬桶</p>
+              </div>
+              <div class="item-unit">單價 NT$690</div>
+              <div class="qty" data-qty="1" role="group" aria-label="原味豆腐砂數量">
+                <button type="button" class="qty-btn" data-act="dec" aria-label="減少數量" disabled>−</button>
+                <span class="qty-value" aria-live="polite">1</span>
+                <button type="button" class="qty-btn" data-act="inc" aria-label="增加數量">+</button>
+              </div>
+              <div class="item-subtotal">NT$690</div>
+              <button type="button" class="item-remove" aria-label="移除原味豆腐砂">移除</button>
+            </article>
+          </div>
+
+          <div class="cart-empty" id="cartEmpty" hidden>
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="#BEB6AA" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="#BEB6AA" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <p class="empty-title">購物車目前是空的</p>
+            <p class="empty-sub">把喜歡的商品加入購物車，再回來結帳。</p>
+            <a class="empty-link" href="#">回到商品列表</a>
+          </div>
+        </section>
+
+        <section class="panel offers" aria-label="優惠與折抵">
+          <div class="offers-head">
+            <h2 class="offers-title">優惠與折抵</h2>
+            <span class="offers-saved">折抵共省 <strong id="offersSavedValue">NT$236</strong></span>
+          </div>
+
+          <div class="offer">
+            <span class="offer-ico" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5v2a2.5 2.5 0 0 0 0 5v2A1.5 1.5 0 0 1 18.5 18h-13A1.5 1.5 0 0 1 4 16.5v-2a2.5 2.5 0 0 0 0-5v-2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                <path d="M14 8.5v7" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2" stroke-linecap="round"/>
+              </svg>
+            </span>
+            <div class="offer-main">
+              <p class="offer-title">滿千折百</p>
+              <p class="offer-desc">全館滿 NT$1,000 折 NT$100・已自動套用</p>
+            </div>
+            <button type="button" class="offer-act" id="couponBtn">變更</button>
+          </div>
+
+          <div class="offer">
+            <span class="offer-ico" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h9A1.5 1.5 0 0 1 15 6.5V17H3V6.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                <path d="M15 10h3.2a1.5 1.5 0 0 1 1.2.6l1.5 2a1.5 1.5 0 0 1 .3.9V17h-6.2" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                <circle cx="7" cy="17.6" r="1.6" stroke="currentColor" stroke-width="1.5"/>
+                <circle cx="17.6" cy="17.6" r="1.6" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </span>
+            <div class="offer-main">
+              <p class="offer-title" id="shipText">已達免運門檻 NT$990</p>
+              <div class="ship-progress" aria-hidden="true"><span id="shipBar"></span></div>
+            </div>
+            <span class="badge-free" id="shipBadge"><i></i><span id="shipBadgeText">已達免運</span></span>
+          </div>
+
+          <div class="offer is-ai">
+            <span class="offer-ico" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                <path d="M12 3.5l1.8 4.9 4.9 1.8-4.9 1.8L12 16.9l-1.8-4.9L5.3 10.2l4.9-1.8L12 3.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                <path d="M18.4 14.6l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9.9-2.4Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <div class="offer-main">
+              <p class="offer-title">AI 助理 95 折</p>
+              <p class="offer-desc">由 AI 助理建立報價時套用</p>
+            </div>
+            <span class="offer-state">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              已套用
+            </span>
+          </div>
+
+          <div class="coupon-box">
+            <label class="coupon-label" for="couponInput">優惠碼</label>
+            <input class="coupon-input" id="couponInput" type="text" inputmode="text" autocomplete="off" placeholder="輸入優惠碼">
+            <button type="button" class="coupon-apply" id="applyCoupon">套用</button>
+          </div>
+        </section>
+      </div>
+
+      <aside class="cart-aside" aria-label="訂購金額">
+        <div class="summary-card">
+          <div class="summary-top">
+            <h2 class="summary-title">訂購金額</h2>
+            <dl class="summary-list">
+              <div class="summary-row">
+                <dt>商品總計</dt>
+                <dd id="sumSubtotal">NT$2,810</dd>
+              </div>
+              <div class="summary-row">
+                <dt>優惠折扣</dt>
+                <dd class="neg" id="sumDiscount">−NT$100</dd>
+              </div>
+              <div class="summary-row">
+                <dt>運費</dt>
+                <dd id="sumShipping">NT$0</dd>
+              </div>
+              <div class="summary-row">
+                <dt>AI 助理 95 折</dt>
+                <dd class="neg" id="sumAi">−NT$136</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="summary-bottom">
+            <div class="summary-total">
+              <div class="total-left">
+                <span class="total-label">訂購總額</span>
+                <span class="total-note" id="totalSaved">已折抵 NT$236</span>
+              </div>
+              <strong class="grand-total" id="grandTotal">NT$2,574</strong>
+            </div>
+
+            <div class="cta-group">
+              <div class="cta-meta">
+                <span class="meta-ai">由 AI 助理建立</span>
+                <span class="sep" aria-hidden="true">·</span>
+                <span class="meta-clock">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.6"/><path d="M12 7.5V12l3 1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  報價有效至 12:39（剩 28 分）
+                </span>
+                <span class="sep" aria-hidden="true">·</span>
+                <span>模擬付款</span>
+              </div>
+              <button type="button" class="btn-primary" id="checkoutBtn">確認付款 NT$2,574</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-grid">
+        <div class="footer-col">
+          <h3>關於汪喵星球</h3>
+          <a href="#">品牌故事</a>
+          <a href="#">門市資訊</a>
+          <a href="#">人才招募</a>
+          <a href="#">永續承諾</a>
+        </div>
+        <div class="footer-col">
+          <h3>顧客服務</h3>
+          <a href="#">常見問題</a>
+          <a href="#">配送與退換貨</a>
+          <a href="#">聯絡客服</a>
+          <a href="#">服務條款</a>
+        </div>
+        <div class="footer-col">
+          <h3>會員中心</h3>
+          <a href="#">會員登入</a>
+          <a href="#">訂單查詢</a>
+          <a href="#">優惠券</a>
+          <a href="#">會員制度</a>
+        </div>
+        <div class="footer-col">
+          <h3>追蹤我們</h3>
+          <a href="#">Instagram</a>
+          <a href="#">Facebook</a>
+          <a href="#">LINE 官方帳號</a>
+          <a href="#">YouTube</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 汪喵星球 DogCatStar. All rights reserved.</span>
+        <span>本頁為設計演示，不提供真實交易。</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="mobile-bar" aria-label="訂購摘要">
+    <p class="mbar-meta">AI 助理建立 · 報價至 12:39 失效 · 模擬付款</p>
+    <div class="mbar">
+      <div class="mbar-total">
+        <span class="mbar-label">訂購總額</span>
+        <strong id="mobileTotal">NT$2,574</strong>
+      </div>
+      <button type="button" class="btn-primary mobile-cta" id="mobileCheckout">確認付款</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var FREE_SHIPPING = 990;
+      var SHIPPING_FEE = 80;
+      var COUPON_MIN = 1000;
+      var COUPON_OFF = 100;
+
+      function $(id) { return document.getElementById(id); }
+
+      var itemsRoot = $('cartItems');
+      var layout = $('cartLayout');
+      var emptyState = $('cartEmpty');
+      var cartCount = $('cartCount');
+      var cartLink = $('cartLink');
+      var lineCount = $('lineCount');
+      var sumSubtotal = $('sumSubtotal');
+      var sumDiscount = $('sumDiscount');
+      var sumShipping = $('sumShipping');
+      var sumAi = $('sumAi');
+      var grandTotal = $('grandTotal');
+      var mobileTotal = $('mobileTotal');
+      var offersSavedValue = $('offersSavedValue');
+      var totalSaved = $('totalSaved');
+      var shipText = $('shipText');
+      var shipBadge = $('shipBadge');
+      var shipBadgeText = $('shipBadgeText');
+      var shipBar = $('shipBar');
+      var checkoutBtn = $('checkoutBtn');
+      var mobileCheckout = $('mobileCheckout');
+      var couponBtn = $('couponBtn');
+      var couponInput = $('couponInput');
+      var applyCouponBtn = $('applyCoupon');
+      var toastEl = $('toast');
+      var toastTimer = null;
+
+      function money(n) { return 'NT$' + Math.round(n).toLocaleString('en-US'); }
+      function offMoney(n) { return '−' + money(n); }
+      function offText(n) { return n > 0 ? offMoney(n) : 'NT$0'; }
+
+      function toast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add('is-on');
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(function () {
+          toastEl.classList.remove('is-on');
+        }, 2400);
+      }
+
+      function items() {
+        return Array.prototype.slice.call(itemsRoot.querySelectorAll('.cart-item'));
+      }
+      function qtyOf(item) {
+        var qty = Number(item.querySelector('.qty').getAttribute('data-qty'));
+        return qty > 0 ? qty : 1;
+      }
+
+      function render() {
+        var list = items();
+        var lines = list.length;
+        var subtotal = 0;
+
+        list.forEach(function (item) {
+          var qty = qtyOf(item);
+          var line = Number(item.dataset.price) * qty;
+          subtotal += line;
+          item.querySelector('.item-subtotal').textContent = money(line);
+        });
+
+        var isEmpty = lines === 0;
+        layout.classList.toggle('is-empty', isEmpty);
+        emptyState.hidden = !isEmpty;
+
+        var coupon = subtotal >= COUPON_MIN ? COUPON_OFF : 0;
+        var afterCoupon = subtotal - coupon;
+        var afterAi = Math.floor(afterCoupon * 0.95);
+        var aiOff = afterCoupon - afterAi;
+        var freeShipping = subtotal >= FREE_SHIPPING;
+        var shipping = isEmpty ? 0 : (freeShipping ? 0 : SHIPPING_FEE);
+        var total = isEmpty ? 0 : afterCoupon - aiOff + shipping;
+        var saved = coupon + aiOff;
+
+        cartCount.textContent = String(lines);
+        cartCount.hidden = isEmpty;
+        cartLink.setAttribute('aria-label', '購物車，共 ' + lines + ' 件商品');
+        lineCount.textContent = '共 ' + lines + ' 件';
+
+        sumSubtotal.textContent = money(subtotal);
+        sumDiscount.textContent = offText(coupon);
+        sumDiscount.classList.toggle('neg', coupon > 0);
+        sumDiscount.classList.toggle('is-zero', coupon === 0);
+        sumShipping.textContent = money(shipping);
+        sumAi.textContent = offText(aiOff);
+        sumAi.classList.toggle('neg', aiOff > 0);
+        sumAi.classList.toggle('is-zero', aiOff === 0);
+
+        grandTotal.textContent = money(total);
+        mobileTotal.textContent = money(total);
+        offersSavedValue.textContent = money(saved);
+        totalSaved.textContent = '已折抵 ' + money(saved);
+        checkoutBtn.textContent = '確認付款 ' + money(total);
+
+        if (isEmpty) {
+          shipText.textContent = '尚未選購商品';
+          shipBadgeText.textContent = '—';
+          shipBadge.className = 'badge-free is-short';
+          shipBar.style.width = '0%';
+        } else if (freeShipping) {
+          shipText.textContent = '已達免運門檻 ' + money(FREE_SHIPPING);
+          shipBadgeText.textContent = '已達免運';
+          shipBadge.className = 'badge-free';
+          shipBar.style.width = '100%';
+        } else {
+          shipText.textContent = '差 ' + money(FREE_SHIPPING - subtotal) + ' 免運';
+          shipBadgeText.textContent = '未達免運';
+          shipBadge.className = 'badge-free is-short';
+          shipBar.style.width = Math.min(100, Math.round(subtotal / FREE_SHIPPING * 100)) + '%';
+        }
+
+        checkoutBtn.disabled = isEmpty;
+        mobileCheckout.disabled = isEmpty;
+      }
+
+      itemsRoot.addEventListener('click', function (event) {
+        var btn = event.target.closest('button[data-act]');
+        if (!btn) return;
+        var qtyWrap = btn.closest('.qty');
+        var item = btn.closest('.cart-item');
+        if (!qtyWrap || !item) return;
+
+        var qty = qtyOf(item);
+        if (btn.getAttribute('data-act') === 'inc') {
+          qty = Math.min(99, qty + 1);
+        } else {
+          qty = Math.max(1, qty - 1);
+        }
+        qtyWrap.setAttribute('data-qty', String(qty));
+        qtyWrap.querySelector('.qty-value').textContent = String(qty);
+        qtyWrap.querySelector('[data-act="dec"]').disabled = qty <= 1;
+        qtyWrap.querySelector('[data-act="inc"]').disabled = qty >= 99;
+        render();
+      });
+
+      itemsRoot.addEventListener('click', function (event) {
+        var removeBtn = event.target.closest('.item-remove');
+        if (!removeBtn) return;
+        var item = removeBtn.closest('.cart-item');
+        if (!item || item.classList.contains('is-removing')) return;
+        removeBtn.disabled = true;
+        item.classList.add('is-removing');
+        window.setTimeout(function () {
+          item.remove();
+          render();
+        }, 160);
+      });
+
+      couponBtn.addEventListener('click', function () {
+        toast('已自動套用最優惠券：滿千折百（−NT$100）');
+      });
+
+      function applyCouponCode() {
+        var code = couponInput.value.trim();
+        if (!code) {
+          toast('請先輸入優惠碼');
+          couponInput.focus();
+          return;
+        }
+        toast('此優惠碼無法與「滿千折百」併用，已為你保留最優惠方案');
+        couponInput.value = '';
+      }
+      applyCouponBtn.addEventListener('click', applyCouponCode);
+      couponInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          applyCouponCode();
+        }
+      });
+
+      function checkout() {
+        toast('模擬付款：' + grandTotal.textContent + '（不會真實扣款）');
+      }
+      checkoutBtn.addEventListener('click', checkout);
+      mobileCheckout.addEventListener('click', checkout);
+
+      /* 鍵盤彈起時收起底部固定條，避免遮住輸入框 */
+      document.addEventListener('focusin', function (event) {
+        if (event.target.closest('input, textarea, select')) {
+          document.body.classList.add('kbd-open');
+        }
+      });
+      document.addEventListener('focusout', function (event) {
+        if (event.target.closest('input, textarea, select')) {
+          document.body.classList.remove('kbd-open');
+        }
+      });
+
+      document.addEventListener('click', function (event) {
+        var link = event.target.closest('a[href="#"]');
+        if (link) event.preventDefault();
+      });
+
+      items().forEach(function (item) {
+        var qty = qtyOf(item);
+        item.querySelector('[data-act="dec"]').disabled = qty <= 1;
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

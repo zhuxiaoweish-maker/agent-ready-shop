@@ -1,0 +1,1425 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FF9E1B">
+  <title>購物車｜SHEPHERD</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style>
+    :root {
+      --brand-orange: #FF9E1B;
+      --brand-orange-deep: #F39800;
+      --brown-ink: #42362A;
+      --cocoa: #6C5C53;
+      --heading: #212121;
+      --price: #111111;
+      /* Text-safe roles: brand hues kept for fills; same-hue, darker values carry
+         small text so every informational label clears WCAG 2.2 AA. */
+      --body: #6F6F6F;          /* 5.02:1 on white, 4.73:1 on paper */
+      --meta: #7A6F62;          /* 4.91:1 on white; headers, notes, footer */
+      --promo-red: #FF5353;     /* brand fill: badges, marks */
+      --promo-red-text: #D62F2F;/* 4.88:1 on white; discount amounts */
+      --green: #7A9C59;         /* brand fill: dots, progress */
+      --green-text: #527036;    /* 5.31:1 on white, 4.99:1 on #EEF3E6 */
+      --paper: #F9F8F4;
+      --blush: #FFFAF9;
+      --card: #FFFFFF;
+      --capsule-border: #BEBEBE;
+      --ai-badge-bg: #FEECD2;
+      --on-orange: #FFFFFF;     /* declared brand exception; see prefers-contrast */
+      --pill: #F5F5F5;
+      --line: #EDE8DF;
+      --dot: #D8D1C5;
+      --thumb-bg: #F1EEE8;
+      --font-sans: -apple-system, "PingFang TC", "Microsoft JhengHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--body);
+      font-family: var(--font-sans);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    }
+    @media (min-width: 1024px) { body { padding-bottom: 0; } }
+
+    h1, h2, h3, p, dl, dd, dt, figure { margin: 0; }
+    p { text-wrap: pretty; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+    svg { display: block; }
+    [hidden] { display: none !important; }
+    :where(a, button):focus-visible { outline: 2px solid var(--brown-ink); outline-offset: 2px; border-radius: 2px; }
+    ::selection { background: var(--ai-badge-bg); color: var(--brown-ink); }
+    @media (prefers-reduced-motion: no-preference) {
+      html { scroll-behavior: smooth; }
+    }
+    .visually-hidden {
+      position: absolute !important;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .skip-link {
+      position: fixed;
+      top: 8px;
+      left: 8px;
+      z-index: 100;
+      transform: translateY(-160%);
+      padding: 10px 14px;
+      border-radius: 4px;
+      background: var(--brown-ink);
+      color: #FFFFFF;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      transition: transform 0.15s ease;
+    }
+    .skip-link:focus { transform: none; }
+    .skip-link:focus-visible { outline: 2px solid var(--brand-orange); outline-offset: 2px; }
+
+    /* Announcement — a real link to the quote block in the summary */
+    .announce {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      height: 32px;
+      padding: 0 16px;
+      background: var(--brand-orange);
+      color: var(--on-orange);
+      font-size: 12px;
+      line-height: 1;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .announce:hover { background: var(--brand-orange-deep); }
+    .announce:focus-visible { outline-offset: -3px; border-radius: 0; }
+    .announce > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .announce .chev {
+      flex: none;
+      font-size: 14px;
+      line-height: 1;
+      opacity: 0.9;
+      transform: translateY(-1px);
+    }
+
+    /* Header */
+    .site-header {
+      position: relative;
+      z-index: 20;
+      background: #FFFFFF;
+      box-shadow: 0 1px 10px rgba(0, 0, 0, 0.15);
+    }
+    .header-inner {
+      position: relative;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 16px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .logo { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; }
+    .logo-mark { width: 20px; height: 24px; }
+    .logo-word {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      color: var(--brown-ink);
+      line-height: 1;
+    }
+    .logo:hover .logo-word { color: var(--cocoa); }
+
+    .primary-nav { display: none; align-items: center; gap: 32px; }
+    .primary-nav a,
+    .primary-nav button {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      font-size: 14px;
+      color: var(--cocoa);
+      letter-spacing: 0.02em;
+      transition: color 0.15s ease;
+    }
+    .primary-nav a:hover { color: var(--brand-orange-deep); }
+
+    .header-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+    .ai-search {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 36px;
+      margin-right: 4px;
+      padding: 0 13px;
+      border-radius: 999px;
+      background: var(--pill);
+      color: var(--cocoa);
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .ai-search:hover { background: #EDEDED; color: var(--brown-ink); }
+    .icon-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 4px;
+      color: var(--brown-ink);
+      transition: color 0.15s ease;
+    }
+    .icon-btn:hover { color: var(--brand-orange-deep); }
+    .cart-btn { margin-left: 2px; }
+    .cart-badge {
+      position: absolute;
+      top: 1px;
+      right: 0;
+      min-width: 17px;
+      height: 17px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--brand-orange);
+      color: var(--on-orange);
+      font-size: 10px;
+      font-weight: 600;
+      line-height: 17px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 0 0 2px #FFFFFF;
+    }
+    @media (min-width: 768px) {
+      .header-inner { height: 68px; padding: 0 24px; }
+    }
+    @media (min-width: 1024px) {
+      .primary-nav {
+        display: flex;
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+      }
+    }
+    @media (max-width: 379px) {
+      .ai-search span { display: none; }
+      .ai-search { padding: 0 10px; }
+    }
+
+    /* Page */
+    .page {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px 16px 40px;
+    }
+    @media (min-width: 768px) {
+      .page { padding: 28px 24px 56px; }
+    }
+    .page-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    @media (min-width: 768px) {
+      .page-head { margin-bottom: 28px; }
+    }
+    .page-title {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--heading);
+      letter-spacing: 0.03em;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    .page-meta {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .ai-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: var(--ai-badge-bg);
+      color: var(--brown-ink);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .ai-badge::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--brand-orange-deep);
+    }
+    .line-count {
+      font-size: 14px;
+      color: var(--body);
+      white-space: nowrap;
+    }
+
+    /* Layout */
+    .cart-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    .cart-main {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+    }
+    .cart-layout.is-empty .items-head,
+    .cart-layout.is-empty .discount-panel,
+    .cart-layout.is-empty .cart-aside { display: none; }
+    @media (min-width: 768px) {
+      .cart-main { gap: 24px; }
+    }
+    @media (min-width: 1024px) {
+      .cart-layout {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .cart-main { grid-column: span 8; }
+      .cart-aside { grid-column: span 4; }
+      .cart-layout.is-empty .cart-main { grid-column: 1 / -1; }
+    }
+
+    /* Items */
+    .items-panel { padding: 0 16px; }
+    @media (min-width: 768px) {
+      .items-panel { padding: 0 24px; }
+    }
+    .items-head { display: none; }
+    @media (min-width: 768px) {
+      .items-head {
+        display: grid;
+        grid-template-columns: 80px minmax(0, 1fr) 80px 100px 88px 40px;
+        column-gap: 16px;
+        align-items: center;
+        padding: 13px 0 11px;
+        border-bottom: 1px dotted var(--dot);
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        color: var(--meta);
+      }
+      .items-head .h-product { grid-column: 1 / 3; }
+      .items-head .h-center { text-align: center; }
+      .items-head .h-right { text-align: right; }
+    }
+
+    .cart-item {
+      display: grid;
+      grid-template-columns: 80px minmax(0, 1fr) auto;
+      grid-template-areas:
+        "thumb info info"
+        "thumb unit sub"
+        "thumb qty remove";
+      column-gap: 12px;
+      row-gap: 6px;
+      align-items: start;
+      padding: 16px 0;
+      transition: opacity 0.16s ease, transform 0.16s ease;
+    }
+    .cart-item + .cart-item { border-top: 1px dotted var(--dot); }
+    .cart-item.is-removing {
+      opacity: 0;
+      transform: translateY(-4px);
+      pointer-events: none;
+    }
+    .item-thumb {
+      grid-area: thumb;
+      justify-self: start;
+      align-self: start;
+      width: 80px;
+      height: 80px;
+      background: var(--thumb-bg);
+      box-shadow: inset 0 0 0 1px rgba(66, 54, 42, 0.06);
+    }
+    .swatch { display: block; width: 100%; height: 100%; }
+    .swatch-linen { background: #EAE1CF; }
+    .swatch-mug { background: #C7D2D4; }
+    .swatch-tote { background: #DED2BC; }
+
+    .item-info { grid-area: info; min-width: 0; padding-top: 1px; }
+    .item-name {
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1.4;
+      color: var(--cocoa);
+      letter-spacing: 0.01em;
+    }
+    .item-name a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 24px;
+    }
+    .item-name a:hover {
+      color: var(--brand-orange-deep);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .item-spec {
+      margin-top: 2px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--body);
+    }
+    .item-unit {
+      grid-area: unit;
+      align-self: center;
+      font-size: 13px;
+      color: var(--body);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .unit-prefix { display: inline; }
+    .item-subtotal {
+      grid-area: sub;
+      justify-self: end;
+      align-self: center;
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--price);
+      letter-spacing: 0.01em;
+      font-variant-numeric: tabular-nums;
+      text-align: right;
+      white-space: nowrap;
+    }
+    .qty {
+      grid-area: qty;
+      justify-self: start;
+      align-self: center;
+      display: inline-flex;
+      align-items: center;
+      height: 40px;
+      margin-top: 4px;
+      border: 1px solid var(--capsule-border);
+      border-radius: 4px;
+      background: #FFFFFF;
+      overflow: hidden;
+    }
+    .qty-btn {
+      width: 36px;
+      height: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      line-height: 1;
+      color: var(--cocoa);
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .qty-btn:hover:not(:disabled) { background: #F7F4EE; color: var(--heading); }
+    .qty-btn:disabled { color: #C9C2B8; cursor: not-allowed; }
+    .qty-value {
+      min-width: 30px;
+      padding: 0 2px;
+      text-align: center;
+      font-size: 14px;
+      color: var(--heading);
+      font-variant-numeric: tabular-nums;
+    }
+    .item-remove {
+      grid-area: remove;
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      justify-self: end;
+      align-self: center;
+      min-width: 40px;
+      min-height: 44px;
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--meta);
+      white-space: nowrap;
+      transition: color 0.15s ease;
+    }
+    .item-remove:hover {
+      color: var(--promo-red-text);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    @media (min-width: 768px) {
+      .cart-item {
+        grid-template-columns: 80px minmax(0, 1fr) 80px 100px 88px 40px;
+        grid-template-areas: "thumb info unit qty sub remove";
+        column-gap: 16px;
+        row-gap: 0;
+        align-items: center;
+        padding: 20px 0;
+      }
+      .item-thumb { align-self: center; }
+      .item-info { padding-top: 0; }
+      .item-unit {
+        font-size: 14px;
+        color: var(--body);
+        text-align: right;
+      }
+      .unit-prefix { display: none; }
+      .qty { justify-self: center; margin-top: 0; }
+      .item-remove { margin-top: 0; }
+    }
+
+    /* Empty state */
+    .cart-empty { padding: 56px 8px 64px; text-align: center; }
+    .cart-empty svg { margin: 0 auto 14px; }
+    .empty-title { font-size: 16px; font-weight: 500; color: var(--cocoa); }
+    .empty-sub { margin-top: 4px; font-size: 14px; color: var(--body); }
+    .empty-link {
+      display: inline-flex;
+      align-items: center;
+      height: 40px;
+      margin-top: 18px;
+      padding: 0 18px;
+      border: 1px solid var(--capsule-border);
+      border-radius: 4px;
+      font-size: 14px;
+      color: var(--cocoa);
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+    .empty-link:hover { border-color: var(--cocoa); color: var(--heading); }
+    .empty-title:focus-visible { outline: 2px solid var(--brown-ink); outline-offset: 6px; border-radius: 2px; }
+    body.is-empty { padding-bottom: 0; }
+    body.is-empty .mobile-bar { display: none; }
+    body.is-empty .announce { display: none; }
+
+    /* Discounts */
+    .discount-panel { padding: 2px 16px 10px; }
+    @media (min-width: 768px) {
+      .discount-panel { padding: 4px 24px 12px; }
+    }
+    .discount-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      column-gap: 16px;
+      row-gap: 4px;
+      padding: 14px 0;
+    }
+    .discount-row + .discount-row { border-top: 1px dotted var(--dot); }
+    .discount-type {
+      flex: 1 1 auto;
+      font-size: 13px;
+      color: var(--body);
+      line-height: 1.5;
+    }
+    .discount-copy {
+      order: 3;
+      flex: 1 1 100%;
+      min-width: 0;
+    }
+    .discount-action {
+      order: 2;
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+    }
+    .discount-main { font-size: 14px; color: var(--heading); line-height: 1.5; }
+    .discount-note { margin-top: 2px; font-size: 12px; color: var(--body); line-height: 1.5; }
+    .discount-value {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--promo-red-text);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .discount-value.is-zero { color: var(--body); font-weight: 400; }
+    .link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      min-height: 36px;
+      padding: 0 2px;
+      font-size: 13px;
+      line-height: 1.4;
+      color: var(--cocoa);
+      transition: color 0.15s ease;
+    }
+    .link-btn:hover {
+      color: var(--brand-orange-deep);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .link-btn svg { margin-top: 1px; }
+    .badge-free {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: #EEF3E6;
+      color: var(--green-text);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .badge-free i {
+      display: block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+    }
+    .badge-free.is-short { background: #FBF3E4; color: #8A6526; }
+    .badge-free.is-short i { background: #D7A33F; }
+    .ship-progress {
+      margin-top: 8px;
+      height: 3px;
+      border-radius: 999px;
+      background: #EFEAE1;
+      overflow: hidden;
+    }
+    .ship-progress > span {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--green);
+      transition: width 0.25s ease, background 0.25s ease;
+    }
+    @media (min-width: 768px) {
+      .discount-row { flex-wrap: nowrap; padding: 15px 0; }
+      .discount-type { flex: 0 0 72px; }
+      .discount-copy { order: 2; flex: 1 1 auto; }
+      .discount-action { order: 3; }
+    }
+
+    /* Summary */
+    .cart-aside { min-width: 0; }
+    .summary-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 20px 16px;
+    }
+    @media (min-width: 768px) {
+      .summary-card { padding: 24px; }
+    }
+    @media (min-width: 1024px) {
+      .summary-card { position: sticky; top: 24px; }
+    }
+    .summary-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--heading);
+      letter-spacing: 0.02em;
+      line-height: 1.4;
+    }
+    .summary-list { margin-top: 14px; }
+    .summary-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 9px 0;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    .summary-row dt { color: var(--body); min-width: 0; }
+    .summary-row dd {
+      color: var(--heading);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      text-align: right;
+    }
+    .summary-row dd.neg { color: var(--promo-red-text); font-weight: 500; }
+    .summary-row dd.neg.is-zero { color: var(--body); font-weight: 400; }
+    .ship-dd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .ship-state {
+      font-size: 11px;
+      color: var(--green-text);
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+    .ship-state.is-short { color: #A9781F; }
+    .sum-note {
+      display: block;
+      margin-top: 2px;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--meta);
+      line-height: 1.5;
+    }
+    .summary-total {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 8px;
+      padding-top: 16px;
+      border-top: 1px dotted var(--dot);
+    }
+    .total-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--heading);
+      letter-spacing: 0.02em;
+    }
+    .grand-total {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--price);
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .quote {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px dotted var(--dot);
+      scroll-margin-top: 16px;
+    }
+    .quote-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .quote-label { font-size: 12px; color: var(--meta); letter-spacing: 0.02em; }
+    .quote-time {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--brown-ink);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .quote-bar {
+      margin-top: 7px;
+      height: 2px;
+      border-radius: 999px;
+      background: #F0E7DA;
+      overflow: hidden;
+    }
+    .quote-bar > span {
+      display: block;
+      width: 93%;
+      height: 100%;
+      border-radius: inherit;
+      background: var(--brand-orange-deep);
+      transition: width 0.25s ease, background 0.25s ease;
+    }
+    .quote-note { margin-top: 7px; font-size: 11px; line-height: 1.5; color: var(--meta); }
+    .summary-total .repriced {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 8px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--ai-badge-bg);
+      color: var(--brown-ink);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      line-height: 1.4;
+      vertical-align: 1px;
+      white-space: nowrap;
+    }
+    @keyframes repriced {
+      from { opacity: 0.35; transform: translateY(1px); }
+      to { opacity: 1; transform: none; }
+    }
+    .grand-total.is-repriced,
+    .mobile-total strong.is-repriced { animation: repriced 0.28s ease-out; }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 46px;
+      border-radius: 4px;
+      background: var(--brand-orange);
+      color: var(--on-orange);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      line-height: 1;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--brand-orange-deep); }
+    .btn-primary:active:not(:disabled) { transform: translateY(1px); }
+    .btn-primary:disabled { background: #E8E2D8; color: #A79E92; cursor: not-allowed; }
+    .checkout-btn { margin-top: 16px; }
+    .pay-note {
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--meta);
+      text-align: center;
+      line-height: 1.5;
+    }
+    @media (max-width: 1023px) {
+      .checkout-btn, .pay-note { display: none; }
+    }
+
+    /* Mobile summary bar */
+    .mobile-bar {
+      position: fixed;
+      z-index: 40;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+      background: #FFFFFF;
+      border-top: 1px solid var(--line);
+    }
+    .mobile-total {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      line-height: 1.2;
+    }
+    .mobile-total span {
+      font-size: 11px;
+      color: var(--body);
+      letter-spacing: 0.02em;
+    }
+    .mobile-total strong {
+      margin-top: 2px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--price);
+      letter-spacing: -0.01em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .mobile-cta { width: 140px; height: 44px; flex: none; }
+    @media (min-width: 1024px) {
+      .mobile-bar { display: none; }
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      z-index: 60;
+      left: 50%;
+      bottom: calc(64px + env(safe-area-inset-bottom) + 16px);
+      transform: translate(-50%, 8px);
+      max-width: min(92vw, 380px);
+      padding: 10px 16px;
+      border-radius: 4px;
+      background: var(--brown-ink);
+      color: #FFFFFF;
+      font-size: 13px;
+      line-height: 1.5;
+      text-align: center;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow: 0 6px 20px rgba(33, 26, 20, 0.18);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+    .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+    @media (min-width: 1024px) {
+      .toast { bottom: 24px; }
+    }
+
+    /* Footer */
+    .site-footer {
+      background: var(--paper);
+      border-top: 1px solid #E9E4DA;
+    }
+    .footer-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 36px 16px 0;
+    }
+    .footer-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 28px 24px;
+    }
+    .footer-col h3 {
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--brown-ink);
+      letter-spacing: 0.04em;
+    }
+    .footer-col a {
+      display: block;
+      font-size: 13px;
+      line-height: 2.15;
+      color: var(--body);
+      transition: color 0.15s ease;
+    }
+    .footer-col a:hover {
+      color: var(--cocoa);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .footer-bottom {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px 16px;
+      margin-top: 26px;
+      padding: 16px 0 20px;
+      border-top: 1px dotted var(--dot);
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--meta);
+    }
+    @media (min-width: 768px) {
+      .footer-inner { padding: 48px 24px 0; }
+      .footer-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 40px;
+      }
+    }
+
+    /* Declared brand exception: the orange carries white text by default, the way
+       the reference site does. Users who ask for more contrast get ink on orange. */
+    @media (prefers-contrast: more) {
+      :root {
+        --on-orange: #42362A;
+        --body: #4F4F4F;
+        --meta: #5F564B;
+      }
+      .cart-badge { color: var(--on-orange); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#cartMain">跳至主要內容</a>
+  <a class="announce" href="#quote" aria-label="此購物車由 AI 助理建立。查看報價：有效至 12:39，剩 28 分鐘">
+    <span>AI 助理建立・報價有效至 12:39（剩 28 分）</span>
+    <span class="chev" aria-hidden="true">›</span>
+  </a>
+
+  <header class="site-header">
+    <div class="header-inner mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-4 md:h-[68px] md:px-6">
+      <a href="#" class="logo" aria-label="SHEPHERD 首頁">
+        <svg class="logo-mark" width="20" height="24" viewBox="0 0 20 24" fill="none" aria-hidden="true">
+          <path d="M6 22V7a5 5 0 0 1 10 0v2.5" stroke="#F39800" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <span class="logo-word">SHEPHERD</span>
+      </a>
+
+      <nav class="primary-nav" aria-label="主要導覽">
+        <a href="#">3C 配件</a>
+        <a href="#">居家生活</a>
+        <a href="#">運動戶外</a>
+        <a href="#">食品飲料</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="ai-search" aria-label="AI 搜尋">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.6" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <span>AI 搜尋</span>
+        </button>
+        <button type="button" class="icon-btn" aria-label="會員中心">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="8" r="3.4" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M5 20c.6-3.6 3.4-5.6 7-5.6s6.4 2 7 5.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <a href="#" class="icon-btn cart-btn" id="cartLink" aria-label="購物車，共 3 件商品">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span class="cart-badge" id="cartCount">3</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="page mx-auto max-w-[1200px] px-4 pb-10 pt-5 md:px-6 md:pb-14 md:pt-7" id="cartMain">
+    <div class="page-head mb-5 flex items-center justify-between gap-3 md:mb-7">
+      <h1 class="page-title">購物車</h1>
+      <div class="page-meta">
+        <span class="ai-badge">由 AI 助理建立</span>
+        <span class="line-count" id="lineCount">共 3 件</span>
+      </div>
+    </div>
+
+    <div class="cart-layout" id="cartLayout">
+      <div class="cart-main">
+        <section class="panel items-panel" aria-label="商品明細">
+          <div class="items-head" aria-hidden="true">
+            <span class="h-product">商品</span>
+            <span class="h-right">單價</span>
+            <span class="h-center">數量</span>
+            <span class="h-right">小計</span>
+          </div>
+
+          <div id="cartItems">
+            <article class="cart-item" data-price="1280">
+              <div class="item-thumb" aria-hidden="true"><span class="swatch swatch-linen"></span></div>
+              <div class="item-info">
+                <h2 class="item-name"><a href="#">亞麻襯衫</a></h2>
+                <p class="item-spec">米白 · M</p>
+              </div>
+              <div class="item-unit"><span class="unit-prefix">單價 </span>NT$1,280</div>
+              <div class="qty" data-qty="1" role="group" aria-label="亞麻襯衫數量">
+                <button type="button" class="qty-btn" data-act="dec" aria-label="減少數量" disabled>−</button>
+                <span class="qty-value" aria-live="polite">1</span>
+                <button type="button" class="qty-btn" data-act="inc" aria-label="增加數量">+</button>
+              </div>
+              <div class="item-subtotal">NT$1,280</div>
+              <button type="button" class="item-remove" aria-label="移除亞麻襯衫">移除</button>
+            </article>
+
+            <article class="cart-item" data-price="420">
+              <div class="item-thumb" aria-hidden="true"><span class="swatch swatch-mug"></span></div>
+              <div class="item-info">
+                <h2 class="item-name"><a href="#">陶瓷馬克杯</a></h2>
+                <p class="item-spec">灰藍</p>
+              </div>
+              <div class="item-unit"><span class="unit-prefix">單價 </span>NT$420</div>
+              <div class="qty" data-qty="2" role="group" aria-label="陶瓷馬克杯數量">
+                <button type="button" class="qty-btn" data-act="dec" aria-label="減少數量">−</button>
+                <span class="qty-value" aria-live="polite">2</span>
+                <button type="button" class="qty-btn" data-act="inc" aria-label="增加數量">+</button>
+              </div>
+              <div class="item-subtotal">NT$840</div>
+              <button type="button" class="item-remove" aria-label="移除陶瓷馬克杯">移除</button>
+            </article>
+
+            <article class="cart-item" data-price="690">
+              <div class="item-thumb" aria-hidden="true"><span class="swatch swatch-tote"></span></div>
+              <div class="item-info">
+                <h2 class="item-name"><a href="#">帆布托特包</a></h2>
+              </div>
+              <div class="item-unit"><span class="unit-prefix">單價 </span>NT$690</div>
+              <div class="qty" data-qty="1" role="group" aria-label="帆布托特包數量">
+                <button type="button" class="qty-btn" data-act="dec" aria-label="減少數量" disabled>−</button>
+                <span class="qty-value" aria-live="polite">1</span>
+                <button type="button" class="qty-btn" data-act="inc" aria-label="增加數量">+</button>
+              </div>
+              <div class="item-subtotal">NT$690</div>
+              <button type="button" class="item-remove" aria-label="移除帆布托特包">移除</button>
+            </article>
+          </div>
+
+          <div class="cart-empty" id="cartEmpty" hidden>
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6.2 8h11.6l-.8 11.2a1.6 1.6 0 0 1-1.6 1.5H8.6A1.6 1.6 0 0 1 7 19.2L6.2 8Z" stroke="#BEB6AA" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M9 9V6.8a3 3 0 0 1 6 0V9" stroke="#BEB6AA" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <p class="empty-title" id="emptyTitle" tabindex="-1">購物車目前是空的</p>
+            <p class="empty-sub">把喜歡的商品加入購物車，再回來結帳。</p>
+            <a class="empty-link" href="#">回到商品列表</a>
+          </div>
+        </section>
+
+        <section class="panel discount-panel" aria-label="優惠與折抵">
+          <div class="discount-row">
+            <span class="discount-type">優惠券</span>
+            <div class="discount-copy">
+              <p class="discount-main">滿千折百</p>
+            </div>
+            <div class="discount-action">
+              <button type="button" class="link-btn" id="couponBtn">
+                選擇優惠券
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="discount-row">
+            <span class="discount-type">折抵優惠</span>
+            <div class="discount-copy">
+              <p class="discount-main">全館滿 NT$1,000 折 NT$100</p>
+              <p class="discount-note" id="discountNote">・自動套用</p>
+            </div>
+            <div class="discount-action">
+              <span class="discount-value" id="discountValue">−NT$100</span>
+            </div>
+          </div>
+
+          <div class="discount-row ship-row">
+            <span class="discount-type">免運進度</span>
+            <div class="discount-copy">
+              <p class="discount-main" id="shipText">已達免運門檻 NT$990</p>
+              <div class="ship-progress" aria-hidden="true"><span id="shipBar"></span></div>
+            </div>
+            <div class="discount-action">
+              <span class="badge-free" id="shipBadge"><i></i><span id="shipBadgeText">已達免運</span></span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="cart-aside" aria-label="訂購金額">
+        <div class="summary-card">
+          <h2 class="summary-title" id="summaryTitle">訂購金額</h2>
+          <dl class="summary-list">
+            <div class="summary-row">
+              <dt>商品總計</dt>
+              <dd id="sumSubtotal">NT$2,810</dd>
+            </div>
+            <div class="summary-row">
+              <dt>優惠折扣</dt>
+              <dd class="neg" id="sumDiscount">−NT$100</dd>
+            </div>
+            <div class="summary-row">
+              <dt>運費</dt>
+              <dd class="ship-dd">
+                <span id="sumShipping">NT$0</span>
+                <span class="ship-state" id="sumShipState">已達免運</span>
+              </dd>
+            </div>
+            <div class="summary-row ai-row">
+              <dt>AI 助理 95 折<span class="sum-note">由 AI 助理建立報價時套用</span></dt>
+              <dd class="neg" id="sumAi">−NT$136</dd>
+            </div>
+          </dl>
+          <div class="summary-total">
+            <span class="total-label">訂購總額<span class="repriced" id="repricedNote" hidden>已重新報價</span></span>
+            <strong class="grand-total" id="grandTotal">NT$2,574</strong>
+          </div>
+          <div class="quote" id="quote">
+            <div class="quote-row">
+              <span class="quote-label">報價有效至 12:39</span>
+              <span class="quote-time">剩 28 分</span>
+            </div>
+            <div class="quote-bar" role="img" aria-label="報價有效期剩餘 93%"><span></span></div>
+            <p class="quote-note">到期後將以最新價格重新報價</p>
+          </div>
+          <button type="button" class="btn-primary checkout-btn" id="checkoutBtn">確認付款</button>
+          <p class="pay-note">模擬付款，不會真實扣款</p>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner mx-auto max-w-[1200px] px-4 pt-9 md:px-6 md:pt-12">
+      <div class="footer-grid grid grid-cols-2 gap-x-6 gap-y-7 md:grid-cols-4 md:gap-10">
+        <div class="footer-col">
+          <h3>關於我們</h3>
+          <a href="#">品牌故事</a>
+          <a href="#">門市資訊</a>
+          <a href="#">人才招募</a>
+          <a href="#">永續承諾</a>
+        </div>
+        <div class="footer-col">
+          <h3>顧客服務</h3>
+          <a href="#">常見問題</a>
+          <a href="#">配送與退換貨</a>
+          <a href="#">聯絡客服</a>
+          <a href="#">服務條款</a>
+        </div>
+        <div class="footer-col">
+          <h3>會員中心</h3>
+          <a href="#">會員登入</a>
+          <a href="#">訂單查詢</a>
+          <a href="#">優惠券</a>
+          <a href="#">會員制度</a>
+        </div>
+        <div class="footer-col">
+          <h3>追蹤我們</h3>
+          <a href="#">Instagram</a>
+          <a href="#">Facebook</a>
+          <a href="#">LINE 官方帳號</a>
+          <a href="#">YouTube</a>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 SHEPHERD. All rights reserved.</span>
+        <span>本頁為設計演示，不提供真實交易。</span>
+      </div>
+    </div>
+  </footer>
+
+  <div class="mobile-bar" aria-label="訂購摘要">
+    <div class="mobile-total">
+      <span>訂購總額</span>
+      <strong id="mobileTotal">NT$2,574</strong>
+    </div>
+    <button type="button" class="btn-primary mobile-cta" id="mobileCheckout">確認付款</button>
+  </div>
+
+  <p class="visually-hidden" id="cartStatus" role="status" aria-live="polite"></p>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var FREE_SHIPPING = 990;
+      var SHIPPING_FEE = 80;
+      var COUPON_MIN = 1000;
+      var COUPON_OFF = 100;
+
+      var itemsRoot = document.getElementById('cartItems');
+      var layout = document.getElementById('cartLayout');
+      var emptyState = document.getElementById('cartEmpty');
+      var cartCount = document.getElementById('cartCount');
+      var cartLink = document.getElementById('cartLink');
+      var lineCount = document.getElementById('lineCount');
+      var sumSubtotal = document.getElementById('sumSubtotal');
+      var sumDiscount = document.getElementById('sumDiscount');
+      var sumAi = document.getElementById('sumAi');
+      var sumShipping = document.getElementById('sumShipping');
+      var sumShipState = document.getElementById('sumShipState');
+      var grandTotal = document.getElementById('grandTotal');
+      var mobileTotal = document.getElementById('mobileTotal');
+      var discountValue = document.getElementById('discountValue');
+      var discountNote = document.getElementById('discountNote');
+      var shipText = document.getElementById('shipText');
+      var shipBadge = document.getElementById('shipBadge');
+      var shipBadgeText = document.getElementById('shipBadgeText');
+      var shipBar = document.getElementById('shipBar');
+      var checkoutBtn = document.getElementById('checkoutBtn');
+      var mobileCheckout = document.getElementById('mobileCheckout');
+      var couponBtn = document.getElementById('couponBtn');
+      var toastEl = document.getElementById('toast');
+      var repricedNote = document.getElementById('repricedNote');
+      var cartStatus = document.getElementById('cartStatus');
+      var emptyTitle = document.getElementById('emptyTitle');
+      var toastTimer = null;
+      var lastTotal = null;
+      var repricedTimer = null;
+
+      function money(n) {
+        return 'NT$' + Math.round(n).toLocaleString('en-US');
+      }
+      function offMoney(n) {
+        return '−' + money(n);
+      }
+      function offText(n) {
+        return n > 0 ? offMoney(n) : 'NT$0';
+      }
+      function toast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add('is-on');
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(function () {
+          toastEl.classList.remove('is-on');
+        }, 2400);
+      }
+      function items() {
+        return Array.prototype.slice.call(itemsRoot.querySelectorAll('.cart-item'));
+      }
+      function qtyOf(item) {
+        var qty = Number(item.querySelector('.qty').getAttribute('data-qty'));
+        return qty > 0 ? qty : 1;
+      }
+
+      function render() {
+        var list = items();
+        var lines = list.length;
+        var subtotal = 0;
+
+        list.forEach(function (item) {
+          var qty = qtyOf(item);
+          var line = Number(item.dataset.price) * qty;
+          subtotal += line;
+          item.querySelector('.item-subtotal').textContent = money(line);
+        });
+
+        var empty = lines === 0;
+        layout.classList.toggle('is-empty', empty);
+        emptyState.hidden = !empty;
+        document.body.classList.toggle('is-empty', empty);
+        if (empty) repricedNote.hidden = true;
+
+        var coupon = subtotal >= COUPON_MIN ? COUPON_OFF : 0;
+        var afterCoupon = subtotal - coupon;
+        var afterAi = Math.floor(afterCoupon * 0.95);
+        var aiOff = afterCoupon - afterAi;
+        var freeShipping = subtotal >= FREE_SHIPPING;
+        var shipping = empty ? 0 : (freeShipping ? 0 : SHIPPING_FEE);
+        var total = empty ? 0 : afterCoupon - aiOff + shipping;
+
+        cartCount.textContent = String(lines);
+        cartCount.hidden = empty;
+        cartLink.setAttribute('aria-label', '購物車，共 ' + lines + ' 件商品');
+        lineCount.textContent = '共 ' + lines + ' 件';
+
+        sumSubtotal.textContent = money(subtotal);
+        sumDiscount.textContent = offText(coupon);
+        sumDiscount.classList.toggle('neg', coupon > 0);
+        sumDiscount.classList.toggle('is-zero', coupon === 0);
+        sumAi.textContent = offText(aiOff);
+        sumAi.classList.toggle('neg', aiOff > 0);
+        sumAi.classList.toggle('is-zero', aiOff === 0);
+        sumShipping.textContent = money(shipping);
+
+        var totalText = money(total);
+        if (empty && lastTotal !== null) {
+          cartStatus.textContent = '購物車目前是空的';
+        }
+        if (!empty && lastTotal !== null && totalText !== lastTotal) {
+          repricedNote.hidden = false;
+          window.clearTimeout(repricedTimer);
+          repricedTimer = window.setTimeout(function () { repricedNote.hidden = true; }, 1600);
+          grandTotal.classList.remove('is-repriced');
+          mobileTotal.classList.remove('is-repriced');
+          void grandTotal.offsetWidth;
+          grandTotal.classList.add('is-repriced');
+          mobileTotal.classList.add('is-repriced');
+          cartStatus.textContent = '已重新報價：共 ' + lines + ' 件，訂購總額 ' + totalText;
+        }
+        lastTotal = totalText;
+        grandTotal.textContent = totalText;
+        mobileTotal.textContent = totalText;
+
+        if (empty) {
+          sumShipState.textContent = '—';
+          sumShipState.className = 'ship-state';
+        } else if (freeShipping) {
+          sumShipState.textContent = '已達免運';
+          sumShipState.className = 'ship-state';
+        } else {
+          sumShipState.textContent = '差 ' + money(FREE_SHIPPING - subtotal) + ' 免運';
+          sumShipState.className = 'ship-state is-short';
+        }
+
+        discountValue.textContent = offText(coupon);
+        discountValue.classList.toggle('is-zero', coupon === 0);
+        discountNote.textContent = coupon > 0 ? '・自動套用' : '・未達使用門檻';
+
+        if (empty) {
+          shipText.textContent = '尚未選購商品';
+          shipBadgeText.textContent = '—';
+          shipBadge.className = 'badge-free is-short';
+          shipBar.style.width = '0%';
+          shipBar.style.background = 'var(--brand-orange-deep)';
+        } else if (freeShipping) {
+          shipText.textContent = '已達免運門檻 ' + money(FREE_SHIPPING);
+          shipBadgeText.textContent = '已達免運';
+          shipBadge.className = 'badge-free';
+          shipBar.style.width = '100%';
+          shipBar.style.background = 'var(--green)';
+        } else {
+          shipText.textContent = '差 ' + money(FREE_SHIPPING - subtotal) + ' 免運';
+          shipBadgeText.textContent = '未達免運';
+          shipBadge.className = 'badge-free is-short';
+          shipBar.style.width = Math.min(100, Math.round(subtotal / FREE_SHIPPING * 100)) + '%';
+          shipBar.style.background = 'var(--brand-orange-deep)';
+        }
+
+        checkoutBtn.disabled = empty;
+        mobileCheckout.disabled = empty;
+      }
+
+      itemsRoot.addEventListener('click', function (event) {
+        var btn = event.target.closest('button[data-act]');
+        if (!btn) return;
+        var qtyWrap = btn.closest('.qty');
+        var item = btn.closest('.cart-item');
+        if (!qtyWrap || !item) return;
+
+        var qty = qtyOf(item);
+        if (btn.getAttribute('data-act') === 'inc') {
+          qty = Math.min(99, qty + 1);
+        } else {
+          qty = Math.max(1, qty - 1);
+        }
+        qtyWrap.setAttribute('data-qty', String(qty));
+        qtyWrap.querySelector('.qty-value').textContent = String(qty);
+        qtyWrap.querySelector('[data-act="dec"]').disabled = qty <= 1;
+        qtyWrap.querySelector('[data-act="inc"]').disabled = qty >= 99;
+        render();
+      });
+
+      itemsRoot.addEventListener('click', function (event) {
+        var removeBtn = event.target.closest('.item-remove');
+        if (!removeBtn) return;
+        var item = removeBtn.closest('.cart-item');
+        if (!item || item.classList.contains('is-removing')) return;
+        removeBtn.disabled = true;
+        item.classList.add('is-removing');
+        var nextItem = item.nextElementSibling;
+        window.setTimeout(function () {
+          item.remove();
+          render();
+          var remaining = items();
+          if (remaining.length === 0) {
+            emptyTitle.focus({ preventScroll: true });
+            return;
+          }
+          var nextRemove = nextItem && nextItem.querySelector ? nextItem.querySelector('.item-remove') : null;
+          if (!nextRemove) nextRemove = remaining[remaining.length - 1].querySelector('.item-remove');
+          if (nextRemove) nextRemove.focus({ preventScroll: true });
+        }, 160);
+      });
+
+      couponBtn.addEventListener('click', function () {
+        toast('已自動套用最優惠券：全館滿 NT$1,000 折 NT$100');
+      });
+
+      checkoutBtn.addEventListener('click', function () {
+        toast('模擬付款：' + grandTotal.textContent + '（不會真實扣款）');
+      });
+      mobileCheckout.addEventListener('click', function () {
+        toast('模擬付款：' + grandTotal.textContent + '（不會真實扣款）');
+      });
+
+      document.addEventListener('click', function (event) {
+        var link = event.target.closest('a[href="#"]');
+        if (link) event.preventDefault();
+      });
+
+      items().forEach(function (item) {
+        var qty = qtyOf(item);
+        item.querySelector('[data-act="dec"]').disabled = qty <= 1;
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>
