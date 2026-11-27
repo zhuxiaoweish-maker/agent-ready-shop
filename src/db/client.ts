@@ -8,7 +8,7 @@
  * 理由：
  * - 本仓库的 write 作用域只允许 package.json 加依赖/脚本，不引入 drizzle-kit
  *   （以及它带来的生成/推送两套命令）能让「一条命令建库」保持零额外依赖；
- * - DDL 本身只有 8 张表且没有历史版本，幂等 CREATE IF NOT EXISTS 比
+ * - DDL 本身只有 9 张表且没有历史版本，幂等 CREATE IF NOT EXISTS 比
  *   journal + 迁移账本更简单，本地文件和 Turso 都能直接执行；
  * - schema 与 DDL 的一致性由测试兜底：测试用 `drizzle/0000_init.sql` 建库，
  *   再用 Drizzle schema 读写，漂移会直接失败。
