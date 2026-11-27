@@ -1,6 +1,6 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（299 个测试通过）；标 🔲 的是尚未落地。
+> 状态：已实现的部分与代码一致（395 个测试通过 / 24 个测试文件）；标 🔲 的是尚未落地。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -98,7 +98,7 @@ products ──1:n── reviews
 | `reservations` | `expires_at`、`ttl_policy`、`consumed_at`；索引 `(product_id, expires_at)` |
 | `quotes` | 五段金额快照 + `as_of` + `expires_at` |
 | `orders` | 五列金额快照、`created_channel` + `checkout_channel`、`cancel_deadline` |
-| `order_items` | 名称与单价**快照**，之后改商品价格不影响历史订单 |
+| `order_items` | 名称、单价与图片**快照**（`image_snapshot TEXT`，D-21；历史订单为 `NULL`，收据退回占位），之后改商品价格 / 换图不影响历史订单 |
 | `rate_limit_counters` | 网页写入口限流的固定窗口计数：`client_key`（含 `cart_create` / `cart_update` 前缀）+ `window_kind` + `window_start` 为主键，`expires_at` 惰性清理；与业务表无外键 |
 
 时间统一存 epoch ms；`review.created_at` 为日期字符串，按 UTC 零点解析，避免机器时区漂移。
@@ -127,11 +127,11 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 |---|---|---|
 | `/` | 商品列表（URL 搜索、2 列 / 4 列网格；排序由服务端决定，页面无排序控件） | ✅ |
 | `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论、加入購物車 | ✅ |
-| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：核对金额、零个资；review 态可改数量；收据在 30 分钟窗口内可取消 | ✅ |
-| `/c/[token]/checkout` | 下单页：收货信息 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
+| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：核对金额、零个资；review 态可改数量；收据商品行带下单快照图、收件信息为掩码地址卡，30 分钟窗口内可取消 | ✅ |
+| `/c/[token]/checkout` | 下单页：收货地址卡（本机地址簿切换 / 管理，D-23）+ 商品明细常显带图 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
 | `/api/**` | REST + MCP（含建车 / 改车限流、改车 web-only、取消端点） | ✅ |
 
-交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。
+交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。地址簿只存在浏览器（D-23）：不新增服务端表或接口，只有被选中的那条 Recipient 随 confirm 提交。
 
 页面实现约定：读数据用 Server Component 直接调 `server/`，状态判定与文案收在 `src/app/_view-models/` 的纯函数里；写操作共四处，全部由客户端岛调用既有 REST 端点——建车/并车（详情页，建车 + 既有 web-only PATCH 合并）、改车（购物车页，web-only）、成交（下单页，唯一的 confirm 端点，D-13）、取消（收据页，web-only）；成交 / 改车 / 取消三处共享同一套 `assertWebEntry` 来源护栏，建车由限流 + 幂等键保护；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/storefront/storefront-v3.html`（橙色只做公告条与主 CTA，token 收在 `src/app/globals.css` 的 `@theme`）；行为原语用浏览器原生语义元素（`<details>`、`<button>`；数量步进是原生按钮 + 文本，不用 `input`），不引入 shadcn/ui 或 Radix（D-15）。
 
@@ -178,7 +178,7 @@ GitHub ──▶ Vercel（Next.js, nodejs runtime）
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。生产部署的完整命令、环境变量与验证清单见 [deployment.md](./deployment.md)。
 
-## 12. 测试策略（已落地 299 个）
+## 12. 测试策略（已落地 395 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
@@ -187,6 +187,8 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 | 接口契约 | REST 与 MCP 同价、工具清单、渠道落库、报价过期、建车 / 改车限流 | 53+ |
 | 构建守卫 | 定价常量扫描（CI 第一步） | 1 |
 | 冒烟 | `next start` + curl 真服务（REST / MCP / confirm） | 手动 |
+
+本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；既有金额锚点未变。
 
 ## 13. 与决策的映射
 
@@ -201,6 +203,9 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 | D-07 全量返回 | `contracts/envelope.ts` 分页信封 |
 | D-09 无成交工具 | 工具清单断言 |
 | D-10 订单快照 | `orders` 五列金额 + `order_items` 快照 |
+| D-21 订单行图片快照 | `order_items.image_snapshot` + `OrderItemDto.image_url`；收据渲染快照 |
+| D-22 明细常显 | 下单页 `CheckoutItems` 无折叠状态；收据同样逐行带图 |
+| D-23 地址簿只存本机 | `src/lib/address-book*.ts` + `localStorage`；不新增服务端表 / 接口 |
 | D-03 v2 网页写入口限流 | `src/server/rate-limit.ts`：建车 / 改车两个桶、各两固定窗口、计数落库、超限 429 |
 
 ## 14. 未决问题（按优先级）
