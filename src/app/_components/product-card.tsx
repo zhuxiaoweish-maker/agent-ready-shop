@@ -22,7 +22,24 @@ export function ProductCard({ product }: { product: CatalogItemViewModel }) {
       href={product.href}
       className="flex h-full flex-col overflow-hidden rounded-ds border border-line bg-card transition-colors hover:border-card-hover"
     >
-      <span className="relative grid aspect-square w-full place-items-center border-b border-brown-ink/[0.06] bg-tile">
+      <span className="relative grid aspect-square w-full place-items-center overflow-hidden border-b border-brown-ink/[0.06] bg-tile">
+        {product.imageUrl !== null ? (
+          <img
+            src={product.imageUrl}
+            alt=""
+            referrerPolicy="no-referrer"
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="text-note tracking-[0.08em] text-brown-ink"
+          >
+            {product.thumbLabel}
+          </span>
+        )}
         {status.badge !== null && status.kind !== 'on_sale' ? (
           <span
             className={`absolute top-2 right-2 h-[22px] rounded-ds px-2 text-label font-semibold tracking-[0.02em] ${BADGE_CLASS[status.kind]}`}
@@ -30,12 +47,6 @@ export function ProductCard({ product }: { product: CatalogItemViewModel }) {
             {status.badge}
           </span>
         ) : null}
-        <span
-          aria-hidden="true"
-          className="text-note tracking-[0.08em] text-brown-ink"
-        >
-          {product.thumbLabel}
-        </span>
       </span>
 
       <span className="flex min-w-0 flex-col gap-0.5 px-3 pt-2.5 pb-3">
