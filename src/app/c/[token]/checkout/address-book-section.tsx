@@ -280,7 +280,12 @@ export function CheckoutAddressBookSection({
         fields={fields}
         focusTick={focusTick}
         onRequestClose={() => setSheetOpen(false)}
-        onClosed={focusCard}
+        onClosed={() => {
+          // 关掉 sheet 时丢弃未保存的表单 state：下次「新增 / 編輯」从干净表单开始。
+          setSheetView('list');
+          setEditingId(null);
+          focusCard();
+        }}
         onBack={() => {
           setSheetView('list');
           setEditingId(null);
