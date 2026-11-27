@@ -26,7 +26,7 @@
 | PATCH | `/api/carts/[id]` | 改车（绝对清单） | web | 预留同步调整；省略的商品即移除 |
 | GET | `/api/handoffs/[token]` | 交接链接预览 | web | 已成交时 `order` 非 null（收据） |
 | POST | `/api/handoffs/[token]/confirm` | **唯一成交入口** | **web** | 必须带 `recipient`；只接受网页来源 |
-| GET | `/c/[token]` | 人类永久链接页（购物车四态） | web | 页面，不是 JSON；见 §1.4 |
+| GET | `/c/[token]` | 人类永久链接页（购物车四态） | web | 页面（可核对 / 空车 / 已作废 / 收据），不是 JSON；安全头见 §1.4 |
 | POST | `/api/mcp` | 远程 MCP | **agent** | 见 §2 |
 
 ### 1.1 统一信封与 `as_of`
