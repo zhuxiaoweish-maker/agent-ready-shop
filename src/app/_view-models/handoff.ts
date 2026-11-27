@@ -45,6 +45,7 @@ import {
 import { PRICING_THRESHOLDS } from '../../domain/pricing';
 import { formatTWD } from '../../lib/money';
 import { CATALOG_COPY } from './catalog';
+import { taipeiClock } from './time';
 
 export type HandoffAmountLineId =
   | 'subtotal'
@@ -387,18 +388,6 @@ interface AmountFields {
   shipping: number;
   agent_discount: number;
   total: number;
-}
-
-const TAIPEI_TIME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Taipei',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-
-function taipeiClock(date: Date): string | null {
-  if (Number.isNaN(date.getTime())) return null;
-  return TAIPEI_TIME.format(date);
 }
 
 /** 折扣展示「负号 + 绝对值」；0 仍然显示 NT$0（不出现 -NT$0）。 */

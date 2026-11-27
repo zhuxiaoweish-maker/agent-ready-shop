@@ -25,6 +25,7 @@ import type { AvailabilityItemDto } from '../../contracts/availability';
 import type { ProductDto } from '../../contracts/product';
 import { PRICING_THRESHOLDS } from '../../domain/pricing';
 import { formatTWD } from '../../lib/money';
+import { taipeiClock, taipeiMinuteParts } from './time';
 
 /** 三种可售状态；`kind` 用于样式分支，`label` 是给人看的文字（不靠颜色表意）。 */
 export type CatalogAvailabilityKind = 'on_sale' | 'sold_out' | 'upcoming';
@@ -135,56 +136,19 @@ export function productHref(productId: string): string {
   return `/p/${productId}`;
 }
 
-interface TaipeiClock {
-  month: string;
-  day: string;
-  hour: string;
-  minute: string;
-}
-
-/**
- * 把一个 ISO 时刻拆成台北时间（UTC+8）的数字片段。
- *
- * 只做格式化，不读时钟；返回 null = 输入不是合法时刻（例如数据脏了），
- * 此时宁可不显示时间，也不要渲染「NaN」。
- */
-function taipeiClock(iso: string): TaipeiClock | null {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Taipei',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(date);
-
-  const read = (type: Intl.DateTimeFormatPartTypes): string =>
-    parts.find((part) => part.type === type)?.value ?? '';
-
-  const month = read('month');
-  const day = read('day');
-  const hour = read('hour');
-  const minute = read('minute');
-  if (month === '' || day === '' || hour === '' || minute === '') return null;
-  return { month, day, hour, minute };
-}
-
 /** 「11:00（UTC+8）」；输入不合法时只留时区，不编造数字。 */
 function snapshotTimeLabel(asOf: string): string {
   const clock = taipeiClock(asOf);
   if (clock === null) return `（${CATALOG_COPY.snapshotZone}）`;
-  return `${clock.hour}:${clock.minute}（${CATALOG_COPY.snapshotZone}）`;
+  return `${clock}（${CATALOG_COPY.snapshotZone}）`;
 }
 
 /** 「11/28 20:00 開賣」；判定不出来时返回 null（不显示模糊的「即將開賣」）。 */
 function saleStartsAtLabel(saleStartsAt: string | null): string | null {
   if (saleStartsAt === null) return null;
-  const clock = taipeiClock(saleStartsAt);
-  if (clock === null) return null;
-  return `${clock.month}/${clock.day} ${clock.hour}:${clock.minute} 開賣`;
+  const parts = taipeiMinuteParts(saleStartsAt);
+  if (parts === null) return null;
+  return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute} 開賣`;
 }
 
 function onSale(): CatalogStatusViewModel {

@@ -25,6 +25,7 @@ import type { ReviewDto } from '../../contracts/review';
 import { formatTWD } from '../../lib/money';
 import { PRODUCT_DETAIL_COPY, PRODUCT_DETAIL_HREFS } from '../_components/product-detail-copy';
 import { CATALOG_COPY, classifyProduct } from './catalog';
+import { taipeiClock, taipeiDate } from './time';
 
 /** 首屏直接展示的评论条数；其余折叠进「展開全部」。 */
 export const REVIEW_FOLD_THRESHOLD = 3;
@@ -139,41 +140,16 @@ export interface ProductDetailViewModelInput {
 
 const COPY = PRODUCT_DETAIL_COPY;
 
-const TAIPEI_CLOCK = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Taipei',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-
-const TAIPEI_DATE = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Taipei',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
 /** 「11:00（UTC+8）」；输入不合法时只留时区，不编造数字。 */
 function snapshotTimeLabel(asOf: string): string {
-  const date = new Date(asOf);
-  if (Number.isNaN(date.getTime())) return COPY.snapshotTimeUnknown;
-  return COPY.snapshotTime(TAIPEI_CLOCK.format(date));
+  const clock = taipeiClock(asOf);
+  if (clock === null) return COPY.snapshotTimeUnknown;
+  return COPY.snapshotTime(clock);
 }
 
 /** 「2026-11-18」；输入不合法时原样返回，至少不丢信息。 */
 function reviewDateLabel(createdAt: string): string {
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime())) return createdAt;
-
-  const parts = TAIPEI_DATE.formatToParts(date);
-  const read = (type: Intl.DateTimeFormatPartTypes): string =>
-    parts.find((part) => part.type === type)?.value ?? '';
-
-  const year = read('year');
-  const month = read('month');
-  const day = read('day');
-  if (year === '' || month === '' || day === '') return createdAt;
-  return `${year}-${month}-${day}`;
+  return taipeiDate(createdAt) ?? createdAt;
 }
 
 function starsFor(rating: number): string {
