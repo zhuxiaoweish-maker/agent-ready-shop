@@ -107,6 +107,25 @@ const SHIPPING_FEE_TWD = 100;
 /** C：AI 渠道 95 折。 */
 const AGENT_PERCENT = 95;
 
+/**
+ * 定价门槛与折扣额（只读导出）。
+ *
+ * 唯一用途：让需要展示门槛的界面文案（例如列表页公告条）从同一份常量派生，
+ * 而不是把 1,000 / 990 / 100 在 domain 之外再写一遍——那正是定价单一实现
+ * 守卫（`scripts/check-pricing-guard.sh`）要拦的复制。**不要**用这些常量
+ * 做金额计算：计算只走 `quote()`，这里只负责「展示用的定价事实」。
+ */
+export const PRICING_THRESHOLDS = {
+  /** A 门槛：满额折抵的折前商品金额。 */
+  thresholdTwd: THRESHOLD_TWD,
+  /** A 折扣额。 */
+  thresholdDiscountTwd: THRESHOLD_DISCOUNT_TWD,
+  /** B 门槛：满额免运的折前商品金额。 */
+  freeShippingThresholdTwd: FREE_SHIPPING_THRESHOLD_TWD,
+  /** B 未达门槛时收取的运费。 */
+  shippingFeeTwd: SHIPPING_FEE_TWD,
+} as const;
+
 /** Quote 有效期 30 分钟；必须短于 24 小时的预留（ADR 0004）。 */
 const QUOTE_TTL_MS = 30 * 60 * 1_000;
 
