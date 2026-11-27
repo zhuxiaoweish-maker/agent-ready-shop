@@ -1,0 +1,340 @@
+# 接口：REST + 远程 MCP
+
+同一份领域逻辑（`src/domain/`）与同一份 zod 契约（`src/contracts/`）同时暴露给两类顾客：
+
+- **人类** → REST（网页）与 `/c/<token>` 交接链接；
+- **AI 助理** → 远程 MCP（Streamable HTTP），路径 `/api/mcp`。
+
+两条入口共用 `src/server/` 的应用服务与 DTO 映射，金额只来自 `src/domain/pricing.ts` 的 `quote()`。接口层不重算任何金额。
+
+> 本文件是接口的**事实来源**。页面 UI 不在本期范围。
+
+---
+
+## 1. REST 端点
+
+所有端点都在 Node runtime（`export const runtime = 'nodejs'`），响应 `Cache-Control: no-store`。
+
+| 方法 | 路径 | 作用 | 渠道 | 备注 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/products` | 搜索商品 | web | `q`、`limit`、`cursor`；v1 默认全量，响应仍是分页信封 |
+| GET | `/api/products/[id]` | 商品详情 | web | `{ product, as_of }`；不存在 → `PRODUCT_NOT_FOUND` |
+| GET | `/api/products/[id]/reviews` | 商品评论 | web | v1 全量（D-07），新的在前 |
+| POST | `/api/availability` | 批量查可售量 | web | body `{ product_ids: string[] }`（1–100） |
+| POST | `/api/carts` | 建车 + 立即 24h 硬预留 | **web** | 必须带 `Idempotency-Key` 头 |
+| GET | `/api/carts/[id]` | 取车 + 重新报价 | web | 每次读取都会落一份 Quote 快照 |
+| PATCH | `/api/carts/[id]` | 改车（绝对清单） | web | 预留同步调整；省略的商品即移除 |
+| GET | `/api/handoffs/[token]` | 交接链接预览 | web | 已成交时 `order` 非 null（收据） |
+| POST | `/api/handoffs/[token]/confirm` | **唯一成交入口** | **web** | 必须带 `recipient`；只接受网页来源 |
+| GET | `/c/[token]` | 人类永久链接 | web | 本期返回 JSON；见 §1.4 |
+| POST | `/api/mcp` | 远程 MCP | **agent** | 见 §2 |
+
+### 1.1 统一信封与 `as_of`
+
+列表端点一律返回：
+
+```json
+{ "items": [ ... ], "total": 31, "next_cursor": null, "as_of": "2026-11-27T03:00:00.000Z" }
+```
+
+- `total` 是**过滤后**的总数，不是本页条数；
+- `next_cursor` 是 `null` 或一个不透明游标，只对同一组查询条件有效；
+- `as_of` 是服务端生成这份快照的时刻（ISO 8601，UTC）。金额、库存都以此为准。
+
+单个资源（商品、车、订单）也带 `as_of` 或等价的快照时刻字段。
+
+### 1.2 金额与报价
+
+- 所有金额都是 **TWD 整数元**，唯一来源是 `pricing.quote()`。
+- `shipping` **负数记账**：`0` = 免运，`-100` = 向顾客收取 NT$100；展示运费时取 `-shipping`。
+- 恒等式：`subtotal = threshold_discount + shipping + agent_discount + total`。
+- 报价有效期 **30 分钟**（`expires_at`）。
+
+### 1.3 渠道由入口判定（不接受自报）
+
+| 入口 | `channel` | 判定方式 |
+| --- | --- | --- |
+| REST 公开端点 | `web` | handler 里写死常量 |
+| MCP `/api/mcp` | `agent` | 该端点的工具注册表写死常量（可选 `MCP_API_KEY` 作为入口凭证） |
+
+请求体里出现 `channel` / `created_channel` 会被 strict zod schema 拒绝（`INVALID_INPUT`）；`X-Channel` 之类请求头不会被读取。渠道随记录落库：`Cart.created_channel`、`Order.created_channel`，以及成交入口的 `Order.checkout_channel`（本期恒为 `web`）。
+
+### 1.4 `/c/<token>`：为什么返回 JSON 而不是重定向
+
+ADR 0003 要求交接链接**永久可达**。本期不做前端页面，若把 `/c/<token>` 重定向到一个还不存在的路由，链接会立刻 404，正好违反这条承诺。因此它返回一份说明性 JSON（当前报价、已成交订单、确认端点），并带：
+
+```
+Referrer-Policy: no-referrer
+X-Robots-Tag: noindex, nofollow
+Cache-Control: no-store
+```
+
+前端确认页就绪后，把这个 route 改成 `302 → /handoff/<token>` 即可，链接本身不变。
+
+### 1.5 幂等
+
+**建车**（`POST /api/carts`）
+
+- 幂等键只从 `Idempotency-Key` 请求头读取，缺失 → `INVALID_INPUT`。
+- 落库位置：`carts.idempotency_key`，数据库 UNIQUE 约束是最后一道保险。
+- 同一把钥匙重放：返回同一个 `cart.id` / `handoff_url`，**不重复创建预留**。
+- 同一把钥匙 + 不同内容（或不同渠道）→ `IDEMPOTENCY_CONFLICT`。判定依据是**当前车内容**（商品 → 数量集合）与 `created_channel`；没有额外的请求指纹列，因此这是「语义幂等」而不是字节级重放。已知边界：如果建车后用 `PATCH` 改过内容，再用原始请求重放建车，会被判为冲突（宁可拒绝，也不静默返回一个已被改过的车）。
+
+**改车**（`PATCH /api/carts/[id]`）
+
+- 语义是**绝对清单**：列出的商品用目标数量，未列出即移除。重复提交同一份内容结果一致，所以幂等由语义本身保证。
+- `Idempotency-Key` 可选；带了只校验格式（没有服务端幂等账本，见 §6）。
+
+**确认成交**（`POST /api/handoffs/[token]/confirm`）
+
+- 同一个车重复确认返回**同一张订单**（`created: false`，HTTP 200），库存不重复扣。
+- 已成交的车即使报价早已过期，也返回原订单，而不是 `QUOTE_EXPIRED`——否则重复提交会表现为「订单不见了」。
+
+### 1.6 报价过期的判定
+
+`GET /api/handoffs/[token]` 与 `GET /api/carts/[id]` 每次读取都会把当前报价落一份到 `quotes` 表，返回的 `cart.quote.id` 就是这份快照。
+
+确认时：
+
+1. 已成交（`cart.state === 'converted'`）→ 直接幂等返回订单；
+2. 请求带 `quote_id` → 按 id 找快照，必须属于该车（否则 `INVALID_INPUT`）；
+3. 未带 `quote_id` → 用车的最新一份报价；
+4. 快照 `expires_at <= now` → `QUOTE_EXPIRED`，**不产生订单、不扣库存**；
+5. 没有历史报价（例如从未打开过链接）→ 以确认时刻现算，正常成交。
+
+过期后顾客重新打开链接即得到新报价（新 `quote.id`），再确认即可。这正是 D-02 的「链接永久可达、成交效力受报价有效期约束」。
+
+### 1.7 确认端点只接受网页来源
+
+`POST /api/handoffs/[token]/confirm` 在读取请求体之前检查：
+
+- `Sec-Fetch-Site: cross-site` / `none` → 拒绝；
+- `Origin`（或退一步的 `Referer`）必须与本服务同 host（兼容 `X-Forwarded-Host`）；
+- 或浏览器写入的 `Sec-Fetch-Site: same-origin`；
+- 请求体必须是 `application/json`（跨站页面无法用简单请求绕过）。
+
+任何一条不满足 → `403 WEB_ONLY`。这是 CSRF 方向的最小护栏，不是身份认证——链接 token 本身就是凭证。
+
+### 1.8 示例
+
+```bash
+BASE=https://shop.example.com
+
+# 搜索
+curl -sS "$BASE/api/products?q=耳機&limit=10"
+
+# 可售量
+curl -sS -X POST "$BASE/api/availability" \
+  -H 'content-type: application/json' \
+  -d '{"product_ids":["P001","P002"]}'
+
+# 建车（幂等）
+curl -sS -X POST "$BASE/api/carts" \
+  -H 'content-type: application/json' \
+  -H 'Idempotency-Key: 3f2b0c1e-demo' \
+  -d '{"items":[{"product_id":"P001","quantity":2}]}'
+
+# 改车（绝对清单）
+curl -sS -X PATCH "$BASE/api/carts/cart_xxx" \
+  -H 'content-type: application/json' \
+  -d '{"items":[{"product_id":"P001","quantity":1},{"product_id":"P003","quantity":2}]}'
+
+# 网页确认（curl 也必须带 Origin，否则 403 WEB_ONLY）
+curl -sS -X POST "$BASE/api/handoffs/<token>/confirm" \
+  -H 'content-type: application/json' \
+  -H "origin: $BASE" \
+  -d '{"recipient":{"name":"王小明","phone":"0912-345-678","address":"台北市某路 1 號"},"quote_id":"qte_xxx"}'
+```
+
+### 1.9 契约要点（字段）
+
+| DTO | 关键字段 |
+| --- | --- |
+| Product | `id`、`name`、`brand`、`category`、`price`、`stock`（`-1` = 无限）、`description`、`specs`、`sale_starts_at` |
+| Review | `id`、`product_id`、`user`、`rating`（0–5）、`content`、`created_at` |
+| Quote | `id`、`subtotal`、`threshold_discount`、`shipping`（≤0）、`agent_discount`、`total`、`as_of`、`expires_at` |
+| Cart | `id`、`state`（`open`/`converted`/`void`）、`created_channel`、`items[]`、`reservations[]`、`quote`、`handoff_url`、`as_of` |
+| Order | `id`、`order_no`、`cart_id`、`status`、`created_channel`、`checkout_channel`、`items[]`、`pricing`（五段 + `quote_id`）、`recipient`（**掩码**）、`payment`、`cancel_deadline`、`created_at` |
+| Availability | `product_id`、`price`、`stock`、`reserved`、`available`（无限时为 `null`）、`unlimited`、`reservable`、`sale_starts_at` |
+
+**刻意不返回**：`margin_rate`、`recommendation_score`。搜索结果的顺序就是唯一的排序线索（D-06「接口零线索」）。
+
+### 1.10 可直接粘贴到 README 的片段
+
+```markdown
+## 接口
+
+- REST（网页入口，channel = web）：`/api/products`、`/api/products/[id]`、
+  `/api/products/[id]/reviews`、`/api/availability`、`/api/carts`、
+  `/api/carts/[id]`、`/api/handoffs/[token]`、`/api/handoffs/[token]/confirm`
+- 人类交接链接：`/c/<token>`（永久可达；本期返回 JSON）
+- 远程 MCP（agent 入口，channel = agent）：`/api/mcp`，七个工具：
+  `search_products`、`get_product`、`check_availability`、`get_reviews`、
+  `create_cart`、`get_cart`、`update_cart`。没有成交工具：成交只能由人打开
+  handoff 链接点一次。
+- 统一错误：`{ "error": { "code": "...", "message": "..." } }`；
+  所有金额来自 `pricing.quote()`，列表响应带 `as_of`。
+```
+
+---
+
+## 2. MCP 工具
+
+- Transport：**Streamable HTTP**，无状态（每个 POST 自包含，不返回 `Mcp-Session-Id`），JSON 响应。
+- URL：`https://<host>/api/mcp`（本地：`http://localhost:3000/api/mcp`）。
+- 渠道：`agent`（由入口/凭证判定，工具参数里没有 `channel`）。
+- 没有成交工具：`place_order` / `confirm_order` / `pay` / `checkout` 一律不存在（ADR 0007、D-09）。成交只能由人打开 `handoff_url` 点一次。
+
+| 工具 | 类型 | 参数 | 返回 |
+| --- | --- | --- | --- |
+| `search_products` | 只读 | `q?`、`limit?`、`cursor?` | 商品信封（同 `GET /api/products`） |
+| `get_product` | 只读 | `productId` | `{ product, as_of }` |
+| `check_availability` | 只读 | `productIds[]`（1–100） | availability 信封（含 `missing_product_ids`） |
+| `get_reviews` | 只读 | `productId` | 评论信封 |
+| `create_cart` | 写 | `items[{productId,quantity}]`、**`idempotencyKey`（必填）** | Cart DTO（含 `handoff_url`） |
+| `get_cart` | 只读 | `cartId` | Cart DTO（重新报价；不产生写副作用） |
+| `update_cart` | 写 | `cartId`、`items[]`（绝对清单）、**`idempotencyKey`（必填）** | Cart DTO |
+
+工具错误的返回形状与 REST 一致：
+
+```json
+{ "error": { "code": "INSUFFICIENT_STOCK", "message": "..." } }
+```
+
+（以 `isError: true` 的 text content 返回。）业务错误一律是这个形状；参数不符合工具 schema 时，返回的是 MCP 协议层的 `-32602` 校验错误（SDK 在调用 handler 之前拦截），两者都以 `isError: true` 呈现。
+
+### 2.1 连接方式
+
+远程 MCP 需要一个**公网可达的 HTTPS 地址**。本地演示可以用隧道：
+
+```bash
+# 任选其一
+cloudflared tunnel --url http://localhost:3000
+ngrok http 3000
+```
+
+把得到的 `https://<随机域名>/api/mcp` 作为 connector URL。
+
+**Claude（claude.ai / Claude Desktop）**
+
+1. 打开 Settings → Connectors → **Add custom connector**；
+2. Name 填 `Agent-Ready Shop`，URL 填 `https://<host>/api/mcp`；
+3. 保存后在新对话里启用该 connector。
+
+（需要当前套餐支持 custom connector；界面文案可能随版本变化，以官方文档为准。）
+
+**ChatGPT**
+
+1. Settings → Connectors（或在“高级/开发者模式”里）→ **Create / Add MCP server**；
+2. URL 填 `https://<host>/api/mcp`，认证选 None（若配置了 `MCP_API_KEY`，选 Bearer 并填该 key）；
+3. 在对话中启用该 connector，然后让它「搜一下这家店的耳機」。
+
+若使用 Responses API，等价配置是：
+
+```json
+{
+  "tools": [
+    {
+      "type": "mcp",
+      "server_label": "agent-ready-shop",
+      "server_url": "https://<host>/api/mcp",
+      "require_approval": "never"
+    }
+  ]
+}
+```
+
+### 2.2 用 curl 自检
+
+```bash
+curl -sS https://<host>/api/mcp \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+
+curl -sS https://<host>/api/mcp \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}'
+```
+
+无状态模式下请求之间不需要带 session id。
+
+### 2.3 可选凭证
+
+设置 `MCP_API_KEY` 后，`/api/mcp` 要求 `Authorization: Bearer <key>`，否则 401 `UNAUTHORIZED`。未设置时开放，便于本地演示与面试实测。渠道仍是入口属性，与 key 无关。
+
+---
+
+## 3. 错误码
+
+失败响应统一为：
+
+```json
+{ "error": { "code": "INVALID_INPUT", "message": "..." } }
+```
+
+`code` 稳定可分支，`message` 只给人看。
+
+| code | HTTP | 含义 |
+| --- | --- | --- |
+| `INVALID_INPUT` | 400 | 请求体 / 查询参数 / 请求头不合法；包含客户端自报 `channel`、缺少 `Idempotency-Key`、缺 `recipient`、未知字段 |
+| `UNAUTHORIZED` | 401 | 配置了 `MCP_API_KEY` 但凭证不对 |
+| `WEB_ONLY` | 403 | 确认端点被非网页来源调用 |
+| `CART_NOT_FOUND` | 404 | 车或交接链接 token 不存在 |
+| `PRODUCT_NOT_FOUND` | 404 | 商品不存在 |
+| `INSUFFICIENT_STOCK` | 409 | 可售量不足；建车/改车整笔回滚，不落库 |
+| `PRODUCT_NOT_RESERVABLE` | 409 | 暂未开售（`price=0`）、售罄或未到开卖时刻 |
+| `QUOTE_EXPIRED` | 409 | 报价超过 30 分钟；重新打开链接取新报价后再确认 |
+| `RESERVATION_EXPIRED` | 409 | 24h 预留已到期，无法成交 |
+| `CART_NOT_CONVERTIBLE` | 409 | 车已作废或为空，不能成交 |
+| `IDEMPOTENCY_CONFLICT` | 409 | 同一把幂等键配了不同内容/渠道 |
+| `INTERNAL` | 500 | 未预期错误；详情只进服务端日志 |
+
+---
+
+## 4. 本地运行
+
+```bash
+pnpm install
+pnpm db:setup      # 建表 + 灌 data/products.json
+pnpm dev           # http://localhost:3000
+```
+
+环境变量（都可选）：
+
+| 变量 | 用途 | 默认 |
+| --- | --- | --- |
+| `PUBLIC_BASE_URL` | 生成 `handoff_url` 的站点根 | `http://localhost:3000` |
+| `DATABASE_URL` | libSQL 地址 | `file:./data/dev.db` |
+| `TURSO_AUTH_TOKEN` | 远端 Turso 凭证 | 无 |
+| `RANKING_BOOST_ENABLED` | 搜索加权开关（D-06），`false` 即关闭 | `true` |
+| `RANKING_BOOST_MULTIPLIER` | 加权倍率 | `1.5` |
+| `MCP_API_KEY` | `/api/mcp` 的 Bearer 凭证 | 未设置（开放） |
+
+---
+
+## 5. 测试
+
+```bash
+pnpm test        # vitest：领域层原有 47 个 + 接口层 44 个（共 91）
+pnpm typecheck   # tsc --noEmit
+pnpm build       # next build
+```
+
+接口层测试位置：
+
+- `src/app/api/__tests__/`：REST（建车幂等、库存不足、改车预留同步、报价过期、重复确认、网页来源校验、搜索加权与字段泄漏）；
+- `src/mcp/tools.test.ts`：工具清单断言（恰好 7 个、出现 `confirm|place|order|pay|checkout` 即失败）、工具描述、写工具幂等键、MCP 与 REST 同价、跨入口渠道与 95 折不变量。
+
+测试使用临时 libSQL 文件与可拨动时钟（`src/server/testing.ts`），不会碰 `data/dev.db`。
+
+---
+
+## 6. 本期已知边界
+
+1. **改车用例在 `src/server/`**：领域层只提供建车与成交，没有 `updateCart`；写作用域不允许改 `src/domain/**`，因此改车（含预留同步）在应用层实现，但复用了领域层的纯函数与错误类型。
+2. **商品搜索与排序在 `src/server/`**：领域层没有目录查询；D-06 的加权是唯一商业规则，已做成可远程关闭的配置。
+3. **改车的幂等键没有服务端账本**：没有可用的表存请求指纹；`PATCH` 的绝对清单语义本身幂等，`Idempotency-Key` 只做格式校验。建车是真正落库的（`carts.idempotency_key` UNIQUE）。
+4. **读取车会写一条 Quote 快照**：这是确认时判断「顾客看到的报价是否过期」的唯一可靠依据；MCP 的 `get_cart` 不写（agent 不参与成交）。
+5. **MCP 端点默认无鉴权**：配置 `MCP_API_KEY` 后才校验；生产应前置网关/限流（D-03 已登记建车限流属于 v2）。
