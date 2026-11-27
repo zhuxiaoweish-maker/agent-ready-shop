@@ -1,0 +1,26 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# tests
+coverage/
+
+# local libSQL / SQLite files
+data/*.db
+data/*.db-*
+data/*.sqlite
+data/*.sqlite-*
+
+# env / OS / editor
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
