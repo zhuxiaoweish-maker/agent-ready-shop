@@ -35,6 +35,15 @@ export function StoreShell({
   children,
 }: StoreShellProps) {
   const isDocument = variant === 'document';
+  // 5 处 `isDocument ? ... : ...` 收敛成一次派生：样式与「哪些 chrome 出现」
+  // 都从这里取，JSX 只做渲染。
+  const showCatalogChrome = !isDocument;
+  const headerClass = isDocument
+    ? 'relative z-30 border-b border-line bg-card'
+    : 'relative z-30 bg-card shadow-[0_1px_10px_rgba(0,0,0,0.15)]';
+  const footerBottomClass = isDocument
+    ? 'flex flex-wrap justify-between gap-x-4 gap-y-1 text-meta text-mut'
+    : 'mt-6 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-dotted border-dot pt-3.5 text-meta text-mut';
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -49,13 +58,7 @@ export function StoreShell({
         </div>
       ) : null}
 
-      <header
-        className={
-          isDocument
-            ? 'relative z-30 border-b border-line bg-card'
-            : 'relative z-30 bg-card shadow-[0_1px_10px_rgba(0,0,0,0.15)]'
-        }
-      >
+      <header className={headerClass}>
         <div className="mx-auto flex h-header max-w-page items-center justify-between gap-3 px-page-x md:h-header-lg md:px-page-x-lg">
           <a
             href={STORE_SHELL_HREFS.home}
@@ -71,7 +74,7 @@ export function StoreShell({
             </span>
           </a>
 
-          {isDocument ? null : (
+          {showCatalogChrome ? (
             <a
               href={STORE_SHELL_HREFS.search}
               aria-label={STORE_SHELL_COPY.searchAriaLabel}
@@ -80,7 +83,7 @@ export function StoreShell({
               <SearchIcon />
               <span className="max-[379px]:hidden">{STORE_SHELL_COPY.search}</span>
             </a>
-          )}
+          ) : null}
         </div>
       </header>
 
@@ -90,7 +93,7 @@ export function StoreShell({
 
       <footer className="mt-auto border-t border-line bg-paper">
         <div className="mx-auto max-w-page px-page-x pb-[18px] pt-6 md:px-page-x-lg md:pt-8">
-          {isDocument ? null : (
+          {showCatalogChrome ? (
             <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
               <span className="text-note font-bold tracking-[0.04em] text-brown-ink">
                 {STORE_SHELL_COPY.wordmark}
@@ -113,19 +116,13 @@ export function StoreShell({
                 </a>
               </nav>
             </div>
-          )}
+          ) : null}
 
           {footerNote !== null && footerNote !== undefined ? (
             <p className="mt-4 text-note text-cocoa">{footerNote}</p>
           ) : null}
 
-          <div
-            className={
-              isDocument
-                ? 'flex flex-wrap justify-between gap-x-4 gap-y-1 text-meta text-mut'
-                : 'mt-6 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-dotted border-dot pt-3.5 text-meta text-mut'
-            }
-          >
+          <div className={footerBottomClass}>
             <span>{STORE_SHELL_COPY.footerRights}</span>
             <span>{STORE_SHELL_COPY.footerDemoNote}</span>
           </div>
