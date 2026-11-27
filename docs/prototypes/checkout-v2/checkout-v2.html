@@ -164,12 +164,18 @@ button{cursor:pointer}
   display:grid;place-items:center;overflow:hidden;
 }
 .thumb img{width:100%;height:100%;object-fit:cover;border-radius:0;display:block}
-.thumb-tx{font-size:11px;letter-spacing:.08em;color:var(--cocoa);line-height:1}
+.thumb-tx{display:none;font-size:11px;letter-spacing:.08em;color:var(--cocoa);line-height:1}
 .thumb-tx-1{font-size:15px;font-weight:600;letter-spacing:0}
+.thumb.is-failed .thumb-tx{display:block}
 .item-main{display:block;min-width:0}
-.item-name{display:block;font-size:15px;font-weight:600;color:var(--brown-ink);line-height:1.4}
-.item-spec{display:block;font-size:13px;color:var(--cocoa);margin-top:2px}
-.item-benefit{display:block;font-size:13px;color:var(--body);margin-top:2px}
+.item-name{
+  font-size:15px;font-weight:600;color:var(--brown-ink);line-height:1.4;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+}
+.item-spec{
+  font-size:13px;color:var(--cocoa);margin-top:2px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+}
 .item-money{
   grid-column:2;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-top:6px;
 }
@@ -180,10 +186,6 @@ button{cursor:pointer}
   .item{grid-template-columns:72px minmax(0,1fr) 128px;gap:16px}
   .thumb{width:72px;height:72px}
   .item-money{grid-column:3;flex-direction:column;align-items:flex-end;margin-top:0;gap:4px}
-}
-.items-note{
-  margin-top:12px;padding-top:12px;border-top:1px dotted var(--dot);
-  font-size:12px;color:var(--mut);
 }
 
 /* ---------- summary ---------- */
@@ -203,7 +205,6 @@ button{cursor:pointer}
 .sum-total-l{font-size:15px;font-weight:600;color:var(--brown-ink);line-height:1.4}
 .sum-total-r{display:flex;flex-direction:column;align-items:flex-end;flex:none}
 .sum-total-v{font-size:22px;font-weight:700;color:var(--brown-ink);letter-spacing:-.01em;line-height:1.3}
-.sum-saved{font-size:12px;color:var(--save);margin-top:2px}
 .cta{
   display:flex;align-items:center;justify-content:center;width:100%;height:48px;
   margin-top:12px;border:0;border-radius:var(--r);
@@ -309,6 +310,14 @@ button{cursor:pointer}
 }
 @media (min-width:768px){.sheet-foot{padding:16px 24px}}
 .sheet-empty{padding:32px 12px;text-align:center;font-size:13px;color:var(--mut)}
+.clear-all{
+  display:block;width:100%;min-height:44px;margin-top:6px;padding:0;
+  border:0;background:none;border-radius:var(--r);
+  font-size:13px;font-weight:600;color:var(--brown-ink);
+  text-decoration:underline;text-underline-offset:3px;
+  transition:color .16s ease-out,background-color .16s ease-out;
+}
+.clear-all:hover{color:var(--brown-ink);background:var(--pill)}
 
 /* ---------- address list ---------- */
 .addr-row{position:relative;border-bottom:1px dotted var(--dot)}
@@ -506,7 +515,6 @@ button{cursor:pointer}
           <span class="items-count" id="itemsCount">共 3 件</span>
         </div>
         <ul class="item-list" id="itemList"></ul>
-        <p class="items-note">商品照待補：縮圖目前以品類色塊示意。</p>
       </section>
     </div>
 
@@ -542,7 +550,6 @@ button{cursor:pointer}
           <span class="sum-total-l">訂購總額</span>
           <span class="sum-total-r">
             <span class="sum-total-v" id="amtTotal">NT$2,574</span>
-            <span class="sum-saved" id="amtSaved">已折抵 NT$236</span>
           </span>
         </div>
         <button type="button" class="cta" id="ctaMain"><span id="ctaMainText">確認付款</span></button>
@@ -661,29 +668,41 @@ button{cursor:pointer}
 
   /* ============ fixed data ============ */
   var KEY = 'shepherd.checkout.addresses.v2';
-  var MONEY = { subtotal:2810, discount:100, ship:0, fifth:136, total:2574, saved:236 };
+
+  var MONEY = {
+    full:   { subtotal:2810, discount:100, ship:0, fifth:136, total:2574 },
+    single: { subtotal:1750, discount:100, ship:0, fifth:83,  total:1567 }
+  };
+
+  var IMG = {
+    litter: 'https://cdn-v2.dogcatstar.com/prod/2022/03/11/1424831/beluga-litterbox-P1-3-510x510.jpg',
+    joint:  'https://cdn-v2.dogcatstar.com/prod/2024/01/31/2077960/MSM_202408-510x510.jpg',
+    snack:  'https://cdn-v2.dogcatstar.com/prod/2016/08/17/17112/snacks210618-510x510.jpg'
+  };
 
   var ITEMS = {
     full: [
-      { name:'亞麻襯衫', spec:'米白・M', benefit:'輕薄亞麻，透氣不悶', unit:1280, qty:1, cat:'襯衫' },
-      { name:'陶瓷馬克杯', spec:'灰藍・350ml', benefit:'手作釉面，可進洗碗機', unit:420, qty:2, cat:'居家' },
-      { name:'帆布托特包', spec:'原色・38×40cm', benefit:'12 盎司厚帆布，可放 A4', unit:690, qty:1, cat:'配件' }
+      { name:'汪喵星球 專利小白鯨砂盆', spec:'犬貓・1 入組', unit:1750, qty:1, cat:'用品玩具', img:IMG.litter },
+      { name:'汪喵星球 關節保養粉（MSM加強配方）', spec:'犬貓・MSM 強效版 35 顆', unit:880, qty:1, cat:'保健食品', img:IMG.joint },
+      { name:'天然原肉 凍乾零食（海味）', spec:'犬貓・海味 40g', unit:180, qty:1, cat:'零食副食', img:IMG.snack }
     ]
   };
-  ITEMS.single = ITEMS.full.slice(0,1);
-  ITEMS.fallback = [ITEMS.full[0], ITEMS.full[1], {
-    name:'帆布托特包', spec:'原色・38×40cm', benefit:'12 盎司厚帆布，可放 A4', unit:690, qty:1, cat:''
-  }];
+  ITEMS.single = [ ITEMS.full[0] ];
+  ITEMS.fallback = [
+    ITEMS.full[0],
+    ITEMS.full[1],
+    { name:ITEMS.full[2].name, spec:ITEMS.full[2].spec, unit:ITEMS.full[2].unit, qty:ITEMS.full[2].qty, cat:ITEMS.full[2].cat, img:'images/missing-product.jpg' }
+  ];
 
   var STATES = [
-    { key:'s1', label:'預設地址・明細 3 行' },
-    { key:'s2', label:'預設地址・明細 1 行' },
+    { key:'s1', label:'真實三件商品・明細 3 行' },
+    { key:'s2', label:'P054 單行車・1,750／1,567' },
     { key:'s3', label:'無地址空態' },
     { key:'s4', label:'地址選擇（3 筆）' },
     { key:'s5', label:'新建地址・錯誤態' },
     { key:'s6', label:'編輯地址' },
     { key:'s7', label:'刪除確認' },
-    { key:'s8', label:'縮圖缺失 fallback' },
+    { key:'s8', label:'商品圖載入失敗退回品類色塊' },
     { key:'s9', label:'報價已過期' }
   ];
 
@@ -704,6 +723,7 @@ button{cursor:pointer}
   var editingId = null;
   var lastFocus = null;
   var confirmOpen = false;
+  var confirmMode = null;
   var confirmTargetId = null;
   var confirmRestore = null;
   var hideTimers = {};
@@ -777,15 +797,20 @@ button{cursor:pointer}
   }
 
   function itemRow(it){
-    var tile = it.cat
-      ? '<span class="thumb-tx">' + esc(it.cat) + '</span>'
-      : '<span class="thumb-tx thumb-tx-1">' + esc(it.name.charAt(0)) + '</span>';
+    var hasImg = !!it.img;
+    var catLabel = it.cat ? it.cat.slice(0,2) : it.name.charAt(0);
+    var txClass = it.cat ? 'thumb-tx' : 'thumb-tx thumb-tx-1';
+    var onerr = "this.hidden=true;this.parentNode.classList.add('is-failed')";
+    var img = hasImg
+      ? '<img src="' + esc(it.img) + '" width="72" height="72" alt="' + esc(it.name) + '" loading="lazy" decoding="async" onerror="' + onerr + '">'
+      : '';
     return '<li class="item">' +
-      '<span class="thumb" aria-hidden="true">' + tile + '</span>' +
+      '<span class="thumb' + (hasImg ? '' : ' is-failed') + '" aria-hidden="true">' + img +
+        '<span class="' + txClass + '">' + esc(catLabel) + '</span>' +
+      '</span>' +
       '<span class="item-main">' +
         '<span class="item-name">' + esc(it.name) + '</span>' +
         '<span class="item-spec">' + esc(it.spec) + '</span>' +
-        '<span class="item-benefit">' + esc(it.benefit) + '</span>' +
       '</span>' +
       '<span class="item-money">' +
         '<span class="money-cell"><span class="m-lbl">單價</span><span class="m-val">NT$' + fmt(it.unit) + '</span></span>' +
@@ -801,13 +826,13 @@ button{cursor:pointer}
   }
 
   function renderSummary(){
-    $('#amtSubtotal').textContent = 'NT$' + fmt(MONEY.subtotal);
-    $('#amtDiscount').textContent = '−NT$' + fmt(MONEY.discount);
-    $('#amtShip').textContent = 'NT$' + fmt(MONEY.ship);
-    $('#amtFifth').textContent = '−NT$' + fmt(MONEY.fifth);
-    $('#amtTotal').textContent = 'NT$' + fmt(MONEY.total);
-    $('#amtSaved').textContent = '已折抵 NT$' + fmt(MONEY.saved);
-    $('#mbTotal').textContent = 'NT$' + fmt(MONEY.total);
+    var money = MONEY[store.itemsKey === 'single' ? 'single' : 'full'];
+    $('#amtSubtotal').textContent = 'NT$' + fmt(money.subtotal);
+    $('#amtDiscount').textContent = '−NT$' + fmt(money.discount);
+    $('#amtShip').textContent = 'NT$' + fmt(money.ship);
+    $('#amtFifth').textContent = '−NT$' + fmt(money.fifth);
+    $('#amtTotal').textContent = 'NT$' + fmt(money.total);
+    $('#mbTotal').textContent = 'NT$' + fmt(money.total);
 
     $('#expiredNotice').hidden = !store.expired;
 
@@ -850,6 +875,7 @@ button{cursor:pointer}
     sheetOpen = false;
     confirmOpen = false;
     lastFocus = null;
+    confirmMode = null;
     confirmTargetId = null;
     confirmRestore = null;
   }
@@ -887,9 +913,19 @@ button{cursor:pointer}
     if(f && document.contains(f)){ try{ f.focus(); }catch(e){} }
   }
 
+  function showConfirm(){
+    confirmOpen = true;
+    showLayer(confirmLayer);
+    requestAnimationFrame(function(){
+      var c = $('#dlgCancel');
+      if(c){ try{ c.focus(); }catch(e){} }
+    });
+  }
+
   function openConfirm(id){
     var a = store.addresses.filter(function(x){ return x.id === id; })[0];
     if(!a) return;
+    confirmMode = 'delete';
     confirmTargetId = id;
     confirmRestore = document.activeElement;
 
@@ -898,14 +934,31 @@ button{cursor:pointer}
     if(a.def && others.length){
       html += '<p class="dlg-note">刪除後，將自動把「' + esc(others[0].name) + '」設為預設。</p>';
     }
+    $('#dlgTitle').textContent = '刪除收貨地址？';
     $('#dlgBody').innerHTML = html;
+    var btn = $('#dlgConfirm');
+    btn.textContent = '刪除';
+    btn.className = 'btn-danger-outline';
 
-    confirmOpen = true;
-    showLayer(confirmLayer);
-    requestAnimationFrame(function(){
-      var c = $('#dlgCancel');
-      if(c){ try{ c.focus(); }catch(e){} }
-    });
+    showConfirm();
+  }
+
+  function openClearAllConfirm(){
+    var n = store.addresses.length;
+    if(!n) return;
+    confirmMode = 'clearAll';
+    confirmTargetId = null;
+    confirmRestore = document.activeElement;
+
+    $('#dlgTitle').textContent = '清除此裝置的地址？';
+    $('#dlgBody').innerHTML =
+      '<p>這台裝置上的 ' + fmt(n) + ' 筆地址會全部刪除，無法復原。</p>' +
+      '<p class="dlg-note">這些地址僅儲存在此裝置，清除後不影響其他裝置。</p>';
+    var btn = $('#dlgConfirm');
+    btn.textContent = '清除';
+    btn.className = 'btn-danger-outline';
+
+    showConfirm();
   }
 
   function closeConfirm(restore){
@@ -916,6 +969,7 @@ button{cursor:pointer}
       var f = confirmRestore;
       if(f && document.contains(f)){ try{ f.focus(); }catch(e){} }
     }
+    confirmMode = null;
     confirmTargetId = null;
     confirmRestore = null;
   }
@@ -955,8 +1009,12 @@ button{cursor:pointer}
     '</div>';
 
     if(isList){
+      var hasAddr = store.addresses.length > 0;
       html += '<div class="sheet-body">' + listHTML() + '</div>' +
-        '<div class="sheet-foot"><button type="button" class="btn-outline" data-new style="width:100%">新增收貨地址</button></div>';
+        '<div class="sheet-foot">' +
+          '<button type="button" class="btn-outline" data-new style="width:100%">新增收貨地址</button>' +
+          (hasAddr ? '<button type="button" class="clear-all" data-clear-all>清除此裝置的地址</button>' : '') +
+        '</div>';
       sheet.innerHTML = html;
     } else {
       sheet.innerHTML = html + formHTML();
@@ -1002,22 +1060,22 @@ button{cursor:pointer}
       '<div class="sheet-body form-grid">' +
         '<div class="field">' +
           '<div class="field-head"><label for="fName">收件人姓名</label><span class="req">必填</span></div>' +
-          '<input id="fName" name="name" type="text" autocomplete="name" value="' + esc(v.name) + '" aria-describedby="eName">' +
+          '<input id="fName" name="name" type="text" autocomplete="name" maxlength="100" value="' + esc(v.name) + '" aria-describedby="eName">' +
           '<p class="field-err" id="eName" role="alert"></p>' +
         '</div>' +
         '<div class="field">' +
           '<div class="field-head"><label for="fPhone">手機</label><span class="req">必填</span></div>' +
-          '<input id="fPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" value="' + esc(a ? phoneText(v.phone) : '') + '" placeholder="0912 345 678" aria-describedby="ePhone">' +
+          '<input id="fPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" value="' + esc(a ? phoneText(v.phone) : '') + '" placeholder="0912 345 678" aria-describedby="ePhone">' +
           '<p class="field-err" id="ePhone" role="alert"></p>' +
         '</div>' +
         '<div class="field">' +
           '<div class="field-head"><label for="fAddr">地址</label><span class="req">必填</span></div>' +
-          '<input id="fAddr" name="addr" type="text" autocomplete="street-address" value="' + esc(v.addr) + '" placeholder="縣市、區、路街、巷弄、樓層" aria-describedby="eAddr">' +
+          '<input id="fAddr" name="addr" type="text" autocomplete="street-address" maxlength="300" value="' + esc(v.addr) + '" placeholder="縣市、區、路街、巷弄、樓層" aria-describedby="eAddr">' +
           '<p class="field-err" id="eAddr" role="alert"></p>' +
         '</div>' +
         '<div class="field">' +
           '<div class="field-head"><label for="fMail">Email</label><span class="req">選填</span></div>' +
-          '<input id="fMail" name="mail" type="email" autocomplete="email" value="' + esc(v.mail) + '" aria-describedby="eMail">' +
+          '<input id="fMail" name="mail" type="email" autocomplete="email" maxlength="254" value="' + esc(v.mail) + '" aria-describedby="eMail">' +
           '<p class="field-err" id="eMail" role="alert"></p>' +
         '</div>' +
         '<div class="check-row">' +
@@ -1060,15 +1118,17 @@ button{cursor:pointer}
   function validate(){
     var out = [];
     var name = $('#fName') ? $('#fName').value.trim() : '';
-    var phoneRaw = $('#fPhone') ? $('#fPhone').value.replace(/\s/g,'') : '';
+    var phone = $('#fPhone') ? $('#fPhone').value.trim() : '';
     var addr = $('#fAddr') ? $('#fAddr').value.trim() : '';
     var mail = $('#fMail') ? $('#fMail').value.trim() : '';
 
     if(!name) out.push({ id:'fName', msg:'請填寫收件人姓名' });
-    if(!phoneRaw) out.push({ id:'fPhone', msg:'請填寫手機號碼' });
-    else if(!/^09\d{8}$/.test(phoneRaw)) out.push({ id:'fPhone', msg:'請填寫 10 碼手機號碼（09 開頭）' });
+    else if(name.length > 100) out.push({ id:'fName', msg:'姓名最多 100 字' });
+    if(!phone) out.push({ id:'fPhone', msg:'請填寫手機號碼' });
+    else if(phone.length > 40) out.push({ id:'fPhone', msg:'手機號碼最多 40 字' });
     if(!addr) out.push({ id:'fAddr', msg:'請填寫完整收貨地址' });
-    if(mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) out.push({ id:'fMail', msg:'請填寫有效的 Email 格式' });
+    else if(addr.length > 300) out.push({ id:'fAddr', msg:'地址最多 300 字' });
+    if(mail.length > 254) out.push({ id:'fMail', msg:'Email 最多 254 字' });
     return out;
   }
 
@@ -1176,6 +1236,24 @@ button{cursor:pointer}
     focusSheet();
   }
 
+  function doClearAll(){
+    if(!store.addresses.length) return;
+    store.addresses = [];
+    store.selectedId = null;
+    persist();
+
+    confirmOpen = false;
+    hideLayer(confirmLayer);
+    confirmMode = null;
+    confirmTargetId = null;
+    confirmRestore = null;
+
+    closeSheet();
+    renderAll();
+    toast('已清除此裝置的地址');
+    announce('已清除所有收貨地址');
+  }
+
   /* ============ prototype panel ============ */
   function buildPanel(){
     $('#protoList').innerHTML = STATES.map(function(s, i){
@@ -1260,7 +1338,10 @@ button{cursor:pointer}
   });
 
   $('#dlgCancel').addEventListener('click', function(){ closeConfirm(); });
-  $('#dlgConfirm').addEventListener('click', function(){ doDelete(); });
+  $('#dlgConfirm').addEventListener('click', function(){
+    if(confirmMode === 'clearAll') doClearAll();
+    else doDelete();
+  });
 
   $('#ctaMain').addEventListener('click', function(){ toast('原型示範：未進行任何付款'); });
   $('#mbCta').addEventListener('click', function(){ toast('原型示範：未進行任何付款'); });
@@ -1281,6 +1362,7 @@ button{cursor:pointer}
     if(e.target.closest('[data-sheet-close]')){ closeSheet(); return; }
     if(e.target.closest('[data-back]')){ sheetMode = 'list'; editingId = null; renderSheet(); focusSheet(); return; }
     if(e.target.closest('[data-new]')){ openSheet('new', { opener: addrCard }); return; }
+    if(e.target.closest('[data-clear-all]')){ openClearAllConfirm(); return; }
     if(e.target.closest('[data-cancel]')){ closeSheet(); return; }
 
     var pickBtn = e.target.closest('[data-pick]');
