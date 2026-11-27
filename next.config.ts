@@ -28,14 +28,18 @@ function resolveTurbopackRoot(): string | undefined {
     return undefined;
   }
 
-  const projectSegments = projectRoot.split(path.sep).filter(Boolean);
-  const modulesSegments = nodeModulesRealPath.split(path.sep).filter(Boolean);
+  const projectSegments = projectRoot.split(path.sep);
+  const modulesSegments = nodeModulesRealPath.split(path.sep);
   const commonSegments: string[] = [];
-  for (let i = 0; i < Math.min(projectSegments.length, modulesSegments.length); i += 1) {
-    if (projectSegments[i] !== modulesSegments[i]) break;
-    commonSegments.push(projectSegments[i]);
+  const length = Math.min(projectSegments.length, modulesSegments.length);
+  for (let index = 0; index < length; index += 1) {
+    const projectSegment = projectSegments[index];
+    const modulesSegment = modulesSegments[index];
+    if (projectSegment === undefined || modulesSegment === undefined) break;
+    if (projectSegment !== modulesSegment) break;
+    commonSegments.push(projectSegment);
   }
-  return `${path.sep}${commonSegments.join(path.sep)}`;
+  return commonSegments.length > 0 ? commonSegments.join(path.sep) : undefined;
 }
 
 const turbopackRoot = resolveTurbopackRoot();
