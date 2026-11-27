@@ -17,7 +17,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { quote } from '../domain/pricing';
-import { carts, products, reservations } from '../db/schema';
+import { carts, products, rateLimitCounters, reservations } from '../db/schema';
 import { handleConfirmHandoff } from '../server/rest/handoffs';
 import { handleGetCart } from '../server/rest/carts';
 import {
@@ -233,6 +233,25 @@ describe('MCP 工具行为', () => {
     });
     expect(await countOf(carts)).toBe(0);
     expect(await countOf(reservations)).toBe(0);
+  });
+
+  it('create_cart 不受网页建车限流影响：连续 6 次都成功，且不写限流计数表', async () => {
+    // 网页入口的默认阈值是 5 次/分钟；MCP 不在限流范围内（spec 0002 的边界）。
+    await h.insertProduct({ id: 'P003', name: '陶瓷馬克杯', price: 300, stock: -1 });
+
+    for (let i = 0; i < 6; i += 1) {
+      const result = await callTool('create_cart', {
+        items: [{ productId: 'P003', quantity: 1 }],
+        idempotencyKey: `mcp-no-rate-limit-${i}`,
+      });
+      expect(result.isError, `第 ${i + 1} 次`).toBe(false);
+      expect(result.body.id).toMatch(/^cart_/);
+    }
+    expect(await countOf(carts)).toBe(6);
+
+    // 限流只装在 REST 建车 handler 上：MCP 路径连计数行都不会写。
+    const [row] = await h.db.select({ value: count() }).from(rateLimitCounters);
+    expect(Number(row?.value ?? 0)).toBe(0);
   });
 
   it('update_cart：绝对清单改数量，预留同步；channel 仍是 agent', async () => {
