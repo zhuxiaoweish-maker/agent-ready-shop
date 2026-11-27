@@ -10,6 +10,10 @@
  */
 
 import { getDb, type Database } from '../db/client';
+import {
+  cartCreateRateLimitsFromEnv,
+  type CartCreateRateLimits,
+} from './rate-limit';
 
 /**
  * 搜索加权配置（D-06）。
@@ -51,6 +55,11 @@ export interface ServerDeps {
   ranking: RankingConfig;
   /** 交接链接的站点根地址（无尾斜杠）。 */
   baseUrl: string;
+  /**
+   * 网页建车限流阈值。默认值集中在 `rate-limit.ts` 的常量表，
+   * 环境变量 `CART_RATE_LIMIT_PER_MINUTE` / `CART_RATE_LIMIT_PER_HOUR` 可覆盖。
+   */
+  rateLimits: CartCreateRateLimits;
   /** 内部审计出口；默认只写 console，测试可注入收集器。 */
   audit: (event: SearchAuditEvent) => void;
 }
@@ -94,6 +103,7 @@ export function createServerDeps(overrides: Partial<ServerDeps> = {}): ServerDep
     now: () => new Date(),
     ranking: rankingConfigFromEnv(),
     baseUrl: baseUrlFromEnv(),
+    rateLimits: cartCreateRateLimitsFromEnv(),
     audit: defaultAudit,
     ...overrides,
   };
