@@ -72,6 +72,27 @@ CLI 检查：
 ~/.local/bin/vercel --version       # 67.x
 ```
 
+### 1.1 本地 dev 用 `127.0.0.1` 打开
+
+Next 16 的 dev server 默认只信任 `localhost`。若用 `http://127.0.0.1:3000` 打开，`/_next/*` 的 dev 资源会被当作跨源请求拦掉，服务端日志出现：
+
+```
+Blocked cross-origin request to Next.js dev resource ... from "127.0.0.1"
+```
+
+现象是页面能渲染、但客户端不 hydrate：点「加入購物車」或「確認付款」没有反应。`next.config.ts` 因此显式放行该 origin（`feat/storefront-ui` 的 `8744c1e` 已加入）：
+
+```ts
+const DEV_ALLOWED_ORIGINS = ['127.0.0.1'];
+
+const nextConfig: NextConfig = {
+  // ...
+  allowedDevOrigins: DEV_ALLOWED_ORIGINS,
+};
+```
+
+只影响 `next dev`，不影响生产构建；用 `localhost` 打开时行为不变。若本地分支的 `next.config.ts` 没有这一项，用 `127.0.0.1` 验收前先补上，否则按钮的点击不会触发任何客户端逻辑。
+
 ---
 
 ## 2. 环境变量
