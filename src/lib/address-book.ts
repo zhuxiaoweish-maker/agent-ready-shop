@@ -10,7 +10,8 @@
  *   与地址格式校验——没有真实物流，格式校验是伪需求。
  * - 不读系统时钟、不读随机源：`addAddress` / `updateAddress` 允许注入
  *   `now: Date`，`addAddress` 允许注入 `makeId`；不注入时才分别退回
- *   `new Date()` 与 `crypto.randomUUID()`。测试因此可复现。
+ *   `new Date()` 与 `crypto.randomUUID()`（非安全上下文没有 randomUUID 时
+ *   退回时间戳+随机数，地址簿不因 http 访问而无法新增）。测试因此可复现。
  *
  * 不变量（所有导出操作都维持）：
  * - `1 <= entries.length <= ADDRESS_BOOK_MAX` 时恰好一条 `isDefault: true`，
@@ -375,5 +376,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function defaultMakeId(): string {
-  return crypto.randomUUID();
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi?.randomUUID === 'function') {
+    return cryptoApi.randomUUID();
+  }
+  // 非安全上下文（例如手机经 LAN http 打开）没有 randomUUID：
+  // 地址簿最多 10 条，时间戳 + 随机后缀的碰撞概率可忽略。
+  const suffix = Math.random().toString(36).slice(2, 10);
+  return `addr-${Date.now().toString(36)}-${suffix}`;
 }

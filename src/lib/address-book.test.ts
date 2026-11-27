@@ -8,7 +8,7 @@
  * 时间与 id 全部注入，测试不读系统时钟。
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RECIPIENT_MAX_LENGTHS } from '../contracts/recipient';
 import {
   ADDRESS_BOOK_MAX,
@@ -319,6 +319,20 @@ describe('addAddress()', () => {
     expect(Date.parse(entry.createdAt)).toBeGreaterThanOrEqual(before);
     expect(Date.parse(entry.createdAt)).toBeLessThanOrEqual(after);
     expect(entry.createdAt).toBe(entry.updatedAt);
+  });
+
+  it('非安全上下文没有 crypto.randomUUID 时仍能生成 id', () => {
+    vi.stubGlobal('crypto', {});
+    try {
+      const first = addAddress(emptyAddressBook(), ALICE, { now: NOW });
+      const second = addAddress(first, BOB, { now: NOW });
+
+      expect(first.entries[0]!.id).toMatch(/^addr-/);
+      expect(second.entries[1]!.id).toMatch(/^addr-/);
+      expect(second.entries[1]!.id).not.toBe(second.entries[0]!.id);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
