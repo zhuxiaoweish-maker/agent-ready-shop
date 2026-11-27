@@ -24,3 +24,4 @@ data/*.sqlite-*
 .DS_Store
 .idea/
 .vscode/
+.vercel
