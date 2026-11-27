@@ -395,6 +395,7 @@ describe('convertCartToOrder()：原子成交、快照与幂等', () => {
     const line = converted.items[0]!;
     expect(line.nameSnapshot).toBe('快照商品'); // 改名前
     expect(line.unitPriceSnapshot).toBe(500); // 改价前
+    expect(line.imageSnapshot).toBeNull(); // 商品无图 → 快照为 NULL
     expect(line.quantity).toBe(2);
     expect(line.subtotal).toBe(1_000);
 
@@ -426,6 +427,58 @@ describe('convertCartToOrder()：原子成交、快照与幂等', () => {
     expect(quoteRow?.agentDiscount).toBe(expected.agentDiscount);
     expect(quoteRow?.total).toBe(expected.total);
     expect(quoteRow?.channel).toBe('agent');
+  });
+
+  it('成交写入商品图快照：取成交时的 products.image_url，之后目录改图不改写订单', async () => {
+    const imageAtConfirm = 'https://cdn-v2.dogcatstar.com/prod/demo-510x510.jpg';
+    const imageAfterConfirm = 'https://cdn-v2.dogcatstar.com/prod/demo-alt-510x510.jpg';
+    // 建车时是旧图，成交前换成新图：快照必须取成交那一刻的图（D-21）。
+    await insertProduct({
+      id: 'P001',
+      price: 500,
+      stock: 5,
+      imageUrl: 'https://cdn-v2.dogcatstar.com/prod/demo-old-510x510.jpg',
+    });
+
+    const created = await createCart({
+      items: [{ productId: 'P001', quantity: 1 }],
+      channel: 'web',
+      now: NOW,
+    });
+
+    await ctx.db
+      .update(products)
+      .set({ imageUrl: imageAtConfirm })
+      .where(eq(products.id, 'P001'));
+
+    const converted = await convertCart({
+      cartId: created.cart.id,
+      channelCheckout: 'web',
+      recipient: RECIPIENT,
+      now: NOW,
+    });
+    expect(converted.items[0]?.imageSnapshot).toBe(imageAtConfirm);
+
+    // 成交后再换图：订单行读的仍是快照，不会被目录回写。
+    await ctx.db
+      .update(products)
+      .set({ imageUrl: imageAfterConfirm })
+      .where(eq(products.id, 'P001'));
+
+    const again = await convertCart({
+      cartId: created.cart.id,
+      channelCheckout: 'web',
+      recipient: RECIPIENT,
+      now: new Date(NOW.getTime() + 60_000),
+    });
+    expect(again.reused).toBe(true);
+    expect(again.items[0]?.imageSnapshot).toBe(imageAtConfirm);
+
+    const [row] = await ctx.db
+      .select()
+      .from(orderItems)
+      .where(eq(orderItems.orderId, converted.order.id));
+    expect(row?.imageSnapshot).toBe(imageAtConfirm);
   });
 
   it('重复调用返回同一订单，库存不会被扣两次，改商品价格也不影响已建订单', async () => {
