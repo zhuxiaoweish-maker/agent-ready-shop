@@ -81,6 +81,7 @@ agent ── MCP create_cart（idempotencyKey）──▶ Cart + 24h 硬预留
 - **成交只开一道门**：`POST /api/handoffs/<token>/confirm`，且只接受网页来源（`Origin` / `Sec-Fetch-Site` 校验，跨站 `403 WEB_ONLY`）。MCP 侧刻意没有 `place_order` / `confirm_order` / `pay`（ADR 0007、D-09）。
 - **交接链接永久可达，但不永久可成交**：同一条 URL 在成交后变成收据；成交效力受报价有效期（30 分钟）约束（ADR 0003、D-02）。
 - **加购不跳转**：详情页加购走 `POST /api/carts` → 记 token 到 `sessionStorage` → 再加购用 web-only `PATCH /api/carts/[id]` 合并（D-19）。
+- **全站頁頭**（spec 0005 / D-25）：商品頁右側是「搜尋」pill + 會員 icon + 購物車 icon（件數角標）；單據頁（購物車／下單／收據）只放會員 + 購物車，沒有搜尋。無車時購物車不可點、不顯示角標；會員 icon 是刻意佔位（無功能、無路由）。
 
 ---
 
@@ -167,7 +168,7 @@ claude mcp list    # 应显示 agent-ready-shop ✓ Connected
 ## 测试与质量门
 
 ```bash
-pnpm test        # Vitest：24 个文件 / 388 个用例
+pnpm test        # Vitest：25 个文件 / 408 个用例
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 bash scripts/check-pricing-guard.sh

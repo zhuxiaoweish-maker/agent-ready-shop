@@ -474,7 +474,7 @@
 **我的判斷**：在共用 `StoreShell` 增加頁頭動作區，並且**先由 Open Design 產出/確認頁頭狀態原型**（AGENTS 硬規則 1/9），實現只照原型落地：
 1. **購物車 icon + 件數角標**：角標數字與頁面「共 N 件」同源（`cart.items.length`）；0 或未知時不顯示角標。`document` 頁（購物車／下單／收據）由伺服器傳入已知交接 token 與件數，icon 直接連結 `/c/<token>`；`default` 頁（列表／詳情）由客戶端島從 `sessionStorage['shepherd.handoff_token']` 解析、`GET /api/handoffs/<token>` 取件數，並監聽加購後的事件更新。
 2. **無車／未 hydrate**：icon 仍渲染但不可導航（`aria-disabled`）、不顯示角標，避免死鏈與 404。
-3. **會員中心 icon**：只放佔位 `<button aria-label="會員中心（尚未開放）" aria-disabled="true">`，不新增路由、不實現功能；已知這是一個「死控件」，等帳號體系再談（風險記錄於此）。
+3. **會員中心 icon**：只放佔位 `<button aria-label="會員中心">`（Open Design 原型 §07 定稿：不加「即將開放」文案、不加 disabled 外觀），不新增路由、不實現功能；已知這是一個「死控件」，等帳號體系再談（風險記錄於此）。
 4. 不加分類導覽、不改搜尋 pill、不新增 `/cart` 路由；金額、庫存、報價、成交、MCP 全部不動。
 
 **取捨**：① 沒有 `/cart` 路由，購物車 icon 只能指向交接連結；沒有車時只能做不可點佔位。② 角標用「品項行數」而不是「總數量」，是為了與頁面既有「共 N 件」同源、不製造第二套口徑；若之後要改成總件數，應同時改頁面標籤。③ 會員 icon 是明確的佔位死控件，不是遺漏；aria-label 標示尚未開放。④ 頁頭 icon 的視覺（尺寸、間距、角標位置、focus/hover、390px 移動端）全部由 Open Design 原型定，實現不得自創。

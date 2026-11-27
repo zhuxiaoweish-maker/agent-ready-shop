@@ -1,6 +1,6 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（388 个测试通过 / 24 个测试文件）；标 🔲 的是尚未落地。
+> 状态：已实现的部分与代码一致（408 个测试通过 / 25 个测试文件）；标 🔲 的是尚未落地。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -133,6 +133,8 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。地址簿只存在浏览器（D-23）：不新增服务端表或接口，只有被选中的那条 Recipient 随 confirm 提交；自 D-24 起页面不再揭露存储位置、也不再提供「改為手動填寫」退路，存储不可用时地址簿留在内存（不挡成交），远端化/跨装置同步暂缓。
 
+頁頭動作區（spec 0005 / D-25）：所有頁面共用 `src/app/_components/store-shell.tsx` 的 header；右側是 `header-cart` 客戶端島——document 頁由 server 傳已知 token + 件數，default 頁由島在掛載後讀 `sessionStorage` 並 `GET /api/handoffs/<token>` 解析，另監聽加購成功事件 `shepherd:cart-changed`。品項數與頁面「共 N 件」同源；0 件時不可點、無角標；會員 icon 是刻意佔位（無功能、無路由）。視覺唯一來源 `docs/prototypes/header-actions/header-actions.html`；document 頁刻意不放搜尋。
+
 页面实现约定：读数据用 Server Component 直接调 `server/`，状态判定与文案收在 `src/app/_view-models/` 的纯函数里；写操作共四处，全部由客户端岛调用既有 REST 端点——建车/并车（详情页，建车 + 既有 web-only PATCH 合并）、改车（购物车页，web-only）、成交（下单页，唯一的 confirm 端点，D-13）、取消（收据页，web-only）；成交 / 改车 / 取消三处共享同一套 `assertWebEntry` 来源护栏，建车由限流 + 幂等键保护；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/storefront/storefront-v3.html`（橙色只做公告条与主 CTA，token 收在 `src/app/globals.css` 的 `@theme`）；行为原语用浏览器原生语义元素（`<details>`、`<button>`；数量步进是原生按钮 + 文本，不用 `input`），不引入 shadcn/ui 或 Radix（D-15）。
 
 ## 8. 失败模式
@@ -178,7 +180,7 @@ GitHub ──▶ Vercel（Next.js, nodejs runtime）
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。生产部署的完整命令、环境变量与验证清单见 [deployment.md](./deployment.md)。
 
-## 12. 测试策略（已落地 388 个）
+## 12. 测试策略（已落地 408 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
@@ -188,7 +190,7 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 | 构建守卫 | 定价常量扫描（CI 第一步） | 1 |
 | 冒烟 | `next start` + curl 真服务（REST / MCP / confirm） | 手动 |
 
-本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；既有金额锚点未变。
+本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；頁頭輪次另加 `src/app/_view-models/header-cart.test.ts`（角標顯示/隱藏、aria-label、事件 payload、token 儲存讀取）；既有金额锚点未变。
 
 ## 13. 与决策的映射
 

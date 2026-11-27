@@ -120,3 +120,5 @@
 2. **Email 歸屬**：現在綁在地址記錄上（切換地址即換 Email），不是訂單層級。
 3. **觸控例外**：sheet 列表的管理連結（編輯／刪除／設為預設）高 36px（`checkout-v2.html:342` 的 `.link-btn`），低於 44px 通則，靠「主要選取區仍 ≥44px」放行，需驗收確認。
 4. **iOS 虛擬鍵盤**：sheet 以 `90dvh` + safe-area 處理，headless 無法驗證實機推升；需在 iPhone Safari 實測表單底部按鈕不被遮住。
+
+> 頁頭動作區自 spec 0005 起以 `docs/prototypes/header-actions/header-actions.html` 為準；本檔的 header 仍是舊版（搜尋／會員／購物車三 icon、18px icon、膠囊角標），待下一輪 Open Design 同步。

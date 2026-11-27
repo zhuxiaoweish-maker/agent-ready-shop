@@ -93,7 +93,7 @@ depends_on:
 - **儲存不可用時不再退回手動填寫**：`localStorage` 不可用時，地址簿留在記憶體中（寫入失敗被吞掉），仍可在地址管理新增／編輯／選取地址並完成付款；成交路徑不受影響。代價是重新載入頁面後記憶體地址消失；沒有 JS 時仍不能成交——這本來就依賴客戶端 JS（D-13），不是本輪新增的退化。
 - **「← 回到購物車」上移**：從「結帳」標題同一行右側，移到「結帳」標題上方、靠左；href 仍是 `/c/<token>`。
 - **原型與驗收**：原型 `docs/prototypes/checkout-v2/` 由 Open Design 同步更新，使用者手動驗收；本輪仍不做瀏覽器／截圖／DOM 斷言（AGENTS 硬規則 2）。
-- **測試計數**：合併後實測 **24 files / 388 tests**（impl 分支為 393；Lead 清理手動表單遺留的 `canSubmitCheckout`／`checkoutFieldLengthError` 與 5 條死代碼斷言後為 388）。§4 的「24 files / 395 tests」保留為第二輪記錄，不在本輪改寫。
+- **測試計數**：合併後實測 **24 files / 388 tests**（impl 分支為 393；Lead 清理手動表單遺留的 `canSubmitCheckout`／`checkoutFieldLengthError` 與 5 條死代碼斷言後為 388）。§4 的「24 files / 395 tests」保留為第二輪記錄，不在本輪改寫。（頁頭 icon 輪次後實測 25 files / 408 tests，見 spec 0005 後記。）
 
 ## Problem Statement
 

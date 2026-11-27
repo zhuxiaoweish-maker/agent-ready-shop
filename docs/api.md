@@ -365,7 +365,7 @@ pnpm dev           # http://localhost:3000
 ## 5. 测试
 
 ```bash
-pnpm test        # vitest：388 个用例 / 24 个文件
+pnpm test        # vitest：408 个用例 / 25 个文件
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 ```
@@ -395,3 +395,4 @@ pnpm build       # next build
 11. **取消没有单独的并发保护**：回池与状态迁移在同一个 `BEGIN IMMEDIATE` 事务里，本地 SQLite 上重复/并发取消只会生效一次；远端 Turso 并发下仍以「第二个事务读到 cancelled 后走幂等分支」为准，不做分布式锁（与确认成交同一已知边界）。
 12. **详情页加购会合并进同一辆车**：加购先 `POST /api/carts`，之后把交接 token 记在 `sessionStorage`；再加购时 `GET /api/handoffs/[token]` 读清单，再用既有 web-only `PATCH /api/carts/[id]` 提交「既有 + 本次」的绝对清单。不新增端点；合并请求不带幂等键，响应丢失重试可能多加一次（可在购物车页改回），标签页级状态也意味着新标签页会新建一辆车（D-19）。
 13. **地址簿没有服务端 API**：地址簿只存在浏览器 `localStorage`（`shepherd.address-book.v1`，上限 10 条），服务端不新增表 / 接口、不感知地址簿，只有选中的那条 `recipient` 进入 `POST /api/handoffs/[token]/confirm`。自 D-24 起结账页不再揭露存储位置、也不再提供「改為手動填寫」退路，存储不可用时地址簿留在内存（不挡成交）；远端化/跨装置同步暂缓。本轮（spec 0004）**没有 API 变动**。
+14. **列表 / 详情页的页头购物车角标会读一次交接预览**：`header-cart` 岛屿在挂载后调用 `GET /api/handoffs/<token>` 取件数，与打开购物车页一样会重新报价并落 Quote 快照——这是既有 `GET /api/handoffs` 的行为，不是新增写入口；无 token / 非 2xx 时退回空车占位（spec 0005）。
