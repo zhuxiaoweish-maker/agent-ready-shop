@@ -364,7 +364,7 @@ pnpm dev           # http://localhost:3000
 ## 5. 测试
 
 ```bash
-pnpm test        # vitest：293 个用例 / 20 个文件
+pnpm test        # vitest：299 个用例 / 21 个文件
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 ```
