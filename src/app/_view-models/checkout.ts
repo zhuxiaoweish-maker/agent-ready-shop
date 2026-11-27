@@ -77,10 +77,6 @@ export interface CheckoutItemsViewModel {
   countLabel: string;
   /** 行内「單價」「數量」两个小标签（不显示行小计，D-16）。 */
   columns: { unitPrice: string; quantity: string };
-  /** @deprecated 中间提交保留；下一提交随折叠交互一起删除。 */
-  expandLabel: string;
-  /** @deprecated 中间提交保留；下一提交随折叠交互一起删除。 */
-  collapseLabel: string;
   lines: CheckoutItemViewModel[];
 }
 
@@ -250,10 +246,6 @@ export const CHECKOUT_COPY = {
   count: (value: number) => `共 ${value} 件`,
   /** 明细常显后的行内小标签；没有行小计（D-16）。 */
   itemColumns: { unitPrice: '單價', quantity: '數量' },
-  /** @deprecated 中间提交保留；下一提交删除。 */
-  expandItems: '展開明細',
-  /** @deprecated 中间提交保留；下一提交删除。 */
-  collapseItems: '收起明細',
   amountsTitle: '訂購金額',
   cta: '確認付款',
   ctaBusy: '處理中…',
@@ -473,8 +465,6 @@ function buildItems(
     title: CHECKOUT_COPY.itemsTitle,
     countLabel: CHECKOUT_COPY.count(cart.items.length),
     columns: CHECKOUT_COPY.itemColumns,
-    expandLabel: CHECKOUT_COPY.expandItems,
-    collapseLabel: CHECKOUT_COPY.collapseItems,
     lines: cart.items.map((item) => {
       const product = productsById.get(item.product_id);
       return {

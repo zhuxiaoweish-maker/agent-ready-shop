@@ -97,9 +97,27 @@ function product(overrides: Partial<ProductDto> & { id: string }): ProductDto {
 }
 
 const PRODUCTS: ProductDto[] = [
-  product({ id: 'P001', name: '亞麻襯衫', category: '襯衫', specs: { 顏色: '米白', 尺寸: 'M' } }),
-  product({ id: 'P002', name: '陶瓷馬克杯', category: '居家', specs: { 顏色: '灰藍' } }),
-  product({ id: 'P003', name: '帆布托特包', category: '配件', specs: { 顏色: '原色' } }),
+  product({
+    id: 'P001',
+    name: '亞麻襯衫',
+    category: '襯衫',
+    specs: { 顏色: '米白', 尺寸: 'M' },
+    image_url: 'https://cdn.example.test/P001-current.jpg',
+  }),
+  product({
+    id: 'P002',
+    name: '陶瓷馬克杯',
+    category: '居家',
+    specs: { 顏色: '灰藍' },
+    image_url: null,
+  }),
+  product({
+    id: 'P003',
+    name: '帆布托特包',
+    category: '配件',
+    specs: { 顏色: '原色' },
+    image_url: 'https://cdn.example.test/P003-current.jpg',
+  }),
 ];
 
 function availabilityOf(
@@ -149,7 +167,13 @@ function orderDto(overrides: Partial<OrderDto> = {}): OrderDto {
     created_channel: 'agent',
     checkout_channel: 'web',
     items: [
-      { product_id: 'P001', name: '亞麻襯衫（成交快照）', image_url: null, unit_price: 1_280, quantity: 1 },
+      {
+        product_id: 'P001',
+        name: '亞麻襯衫（成交快照）',
+        image_url: 'https://cdn.example.test/P001-snapshot.jpg',
+        unit_price: 1_280,
+        quantity: 1,
+      },
       { product_id: 'P002', name: '陶瓷馬克杯（成交快照）', image_url: null, unit_price: 420, quantity: 2 },
       { product_id: 'P003', name: '帆布托特包（成交快照）', image_url: null, unit_price: 690, quantity: 1 },
     ],
@@ -292,6 +316,38 @@ describe('可核对态：商品行与五段金额', () => {
       quantityLabel: '× 2',
     });
     expect(view.countLabel).toBe('共 3 件');
+  });
+
+  it('购物车行带商品目录的 imageUrl；无图商品保留品类文字作占位（D-21 成交前实时图）', () => {
+    const view = reviewView();
+    if (view.kind !== 'review') throw new Error('expected review');
+
+    expect(view.items[0]).toMatchObject({
+      productId: 'P001',
+      imageUrl: 'https://cdn.example.test/P001-current.jpg',
+      thumbLabel: '襯衫',
+    });
+    expect(view.items[1]).toMatchObject({
+      productId: 'P002',
+      imageUrl: null,
+      thumbLabel: '居家',
+    });
+    expect(view.items[2]).toMatchObject({
+      productId: 'P003',
+      imageUrl: 'https://cdn.example.test/P003-current.jpg',
+      thumbLabel: '配件',
+    });
+  });
+
+  it('商品缺失时 imageUrl 为 null、占位文字为空串，不崩', () => {
+    const view = viewOf(previewOf(), { products: [] });
+    if (view.kind !== 'review') throw new Error('expected review');
+
+    expect(view.items[0]).toMatchObject({
+      name: 'P001',
+      imageUrl: null,
+      thumbLabel: '',
+    });
   });
 
   it('五段金额逐行：2,810 / -100 / 0 / -136 / 2,574（全部来自 quote）', () => {
@@ -769,6 +825,39 @@ describe('收据态：成交快照', () => {
       'NT$420',
       'NT$690',
     ]);
+  });
+
+  it('收据商品图取下单时的订单快照 image_url，不是商品目录的当前图', () => {
+    const view = viewOf(
+      previewOf({ cart: cartDto({ state: 'converted' }), order: orderDto() }),
+      {
+        products: [
+          product({
+            id: 'P001',
+            name: '改過圖的商品',
+            image_url: 'https://cdn.example.test/P001-changed.jpg',
+          }),
+        ],
+      },
+    );
+    if (view.kind !== 'receipt') throw new Error('expected receipt');
+
+    expect(view.items.map((item) => item.imageUrl)).toEqual([
+      'https://cdn.example.test/P001-snapshot.jpg',
+      null,
+      null,
+    ]);
+    expect(JSON.stringify(view.items)).not.toContain('P001-changed.jpg');
+  });
+
+  it('历史订单 / 无图订单的 imageUrl 是 null，并用名称首字作占位（不 404、不崩）', () => {
+    const view = receiptView();
+    if (view.kind !== 'receipt') throw new Error('expected receipt');
+
+    expect(view.items[1]?.imageUrl).toBeNull();
+    expect(view.items[1]?.thumbLabel).toBe('陶');
+    expect(view.items[2]?.imageUrl).toBeNull();
+    expect(view.items[2]?.thumbLabel).toBe('帆');
   });
 
   it('收件信息是掩码后的 DTO 值，不出现完整个资', () => {
