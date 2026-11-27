@@ -19,7 +19,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { quote } from '../domain/pricing';
 import { carts, products, rateLimitCounters, reservations } from '../db/schema';
 import { handleConfirmHandoff } from '../server/rest/handoffs';
-import { handleGetCart } from '../server/rest/carts';
+import { handleCreateCart, handleGetCart } from '../server/rest/carts';
 import {
   createTestHarness,
   readJson,
@@ -203,6 +203,63 @@ describe('MCP 工具行为', () => {
       now: h.now(),
     });
     expect(cart.quote.total).toBeLessThan(webQuote.total);
+  });
+
+  it('REST 建的车经 MCP get_cart 读取：五个金额字段逐一相等，渠道规则跟随 created_channel = web', async () => {
+    // 网页建车：2 × 500 = 1,000 → 满千折百 100 → 900，满 990 免运，无 AI 折扣。
+    const createdResponse = await handleCreateCart(
+      testRequest('/api/carts', {
+        method: 'POST',
+        headers: { 'idempotency-key': 'rest-create-for-mcp-read' },
+        body: { items: [{ product_id: 'P001', quantity: 2 }] },
+      }),
+      h.deps,
+    );
+    expect(createdResponse.status).toBe(201);
+    const created = await readJson(createdResponse);
+    expect(created.created_channel).toBe('web');
+
+    // 同一辆车分别经 MCP get_cart 与 REST GET /api/carts/[id] 读取。
+    const viaMcp = await callTool('get_cart', { cartId: created.id });
+    const restResponse = await handleGetCart(
+      testRequest(`/api/carts/${created.id}`),
+      { params: Promise.resolve({ id: created.id }) },
+      h.deps,
+    );
+    const viaRest = await readJson(restResponse);
+    expect(viaMcp.isError).toBe(false);
+
+    // 期望值来自 domain 的唯一实现 `quote()`；两边都不得有自己的算法。
+    const priced = quote({
+      items: [{ productId: 'P001', unitPrice: 500, quantity: 2 }],
+      channel: 'web',
+      now: h.now(),
+    });
+    const expected = {
+      subtotal: priced.subtotal,
+      threshold_discount: priced.thresholdDiscount,
+      shipping: priced.shipping,
+      agent_discount: priced.agentDiscount,
+      total: priced.total,
+    };
+    expect(expected).toEqual({
+      subtotal: 1_000,
+      threshold_discount: 100,
+      shipping: 0,
+      agent_discount: 0,
+      total: 900,
+    });
+
+    // 五个金额字段逐一相等，而不只是总价相等。
+    for (const field of Object.keys(expected) as Array<keyof typeof expected>) {
+      expect(viaRest.quote[field], `REST ${field}`).toBe(expected[field]);
+      expect(viaMcp.body.quote[field], `MCP ${field}`).toBe(expected[field]);
+    }
+
+    // 读取入口不改变渠道：MCP 读 web 建的车不会追加 AI 95 折。
+    expect(viaRest.created_channel).toBe('web');
+    expect(viaMcp.body.created_channel).toBe('web');
+    expect(viaMcp.body.quote.agent_discount).toBe(0);
   });
 
   it('create_cart 幂等：同一 idempotencyKey 返回同一 cart，只产生一份预留', async () => {
