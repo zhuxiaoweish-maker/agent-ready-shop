@@ -13,6 +13,11 @@ import { describe, expect, it } from 'vitest';
 import type { AvailabilityItemDto } from '../../contracts/availability';
 import type { ProductDto } from '../../contracts/product';
 import { STORE_SHELL_COPY } from '../_components/copy';
+import {
+  ALLOWED_AI_COPY,
+  aiCopyOffenders,
+  collectStrings,
+} from './copy-guard.testing';
 import { buildCatalogView, CATALOG_COPY } from './catalog';
 
 const AS_OF = '2026-11-27T03:00:00.000Z';
@@ -261,31 +266,6 @@ describe('快照时刻', () => {
 });
 
 describe('D-12 文案守卫', () => {
-  /**
-   * 白名单只有购物车/收据页的折扣行与它的说明；列表页一个都不该出现。
-   * 正则按规范区分大小写：`AI` 特指那个折扣行，不是任意包含 ai 的英文单词。
-   */
-  const ALLOWED_AI_STRINGS = new Set([
-    'AI 助理 95 折',
-    '・由 AI 助理建立報價時套用',
-  ]);
-
-  function collectStrings(value: unknown, output: string[] = []): string[] {
-    if (typeof value === 'string') {
-      output.push(value);
-      return output;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) collectStrings(item, output);
-      return output;
-    }
-    if (value !== null && typeof value === 'object') {
-      for (const item of Object.values(value)) collectStrings(item, output);
-      return output;
-    }
-    return output;
-  }
-
   it('视图模型与外壳产出的全部可见字符串都不含 AI / 助理', () => {
     const item = product({ id: 'P001' });
     const view = viewOf([item], [availabilityFor(item)], { query: '耳機' });
@@ -295,11 +275,7 @@ describe('D-12 文案守卫', () => {
       ...collectStrings(CATALOG_COPY),
     ];
 
-    const offenders = strings.filter(
-      (text) => /AI|助理/.test(text) && !ALLOWED_AI_STRINGS.has(text),
-    );
-
-    expect(offenders).toEqual([]);
+    expect(aiCopyOffenders(strings, ALLOWED_AI_COPY)).toEqual([]);
   });
 
   it('列表页公告条只写优惠信息', () => {

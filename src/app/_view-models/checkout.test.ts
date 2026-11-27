@@ -18,6 +18,10 @@ import type { QuoteDto } from '../../contracts/quote';
 import { RECIPIENT_MAX_LENGTHS } from '../../contracts/recipient';
 import { STORE_SHELL_COPY } from '../_components/copy';
 import {
+  aiCopyOffenders,
+  collectStrings,
+} from './copy-guard.testing';
+import {
   buildCheckoutView,
   buildRefreshedCheckoutView,
   canSubmitCheckout,
@@ -643,28 +647,6 @@ describe('表单校验谓词：只做必填 + 长度', () => {
 });
 
 describe('D-12 文案守卫（页面可见字符串）', () => {
-  /** 白名单只有折扣行与它的说明；其余任何可见文案都不得出现 AI / 助理。 */
-  const ALLOWED_AI_STRINGS = new Set([
-    'AI 助理 95 折',
-    '・由 AI 助理建立報價時套用',
-  ]);
-
-  function collectStrings(value: unknown, output: string[] = []): string[] {
-    if (typeof value === 'string') {
-      output.push(value);
-      return output;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) collectStrings(item, output);
-      return output;
-    }
-    if (value !== null && typeof value === 'object') {
-      for (const item of Object.values(value)) collectStrings(item, output);
-      return output;
-    }
-    return output;
-  }
-
   it('三态 + 文案表 + 外壳文案里，除白名单外没有 AI / 助理', () => {
     const strings = [
       ...collectStrings([
@@ -678,10 +660,7 @@ describe('D-12 文案守卫（页面可见字符串）', () => {
 
     expect(strings.length).toBeGreaterThan(30);
 
-    const offenders = strings.filter(
-      (text) => /AI|助理/.test(text) && !ALLOWED_AI_STRINGS.has(text),
-    );
-    expect(offenders).toEqual([]);
+    expect(aiCopyOffenders(strings)).toEqual([]);
   });
 
   it('白名单里的折扣行确实出现（守卫不是空转）', () => {

@@ -19,6 +19,10 @@ import type { QuoteDto } from '../../contracts/quote';
 import { cartEditorBounds } from '../../server/cart-editor-bounds';
 import { STORE_SHELL_COPY } from '../_components/copy';
 import {
+  aiCopyOffenders,
+  collectStrings,
+} from './copy-guard.testing';
+import {
   buildHandoffView,
   cancelOrderErrorMessage,
   HANDOFF_COPY,
@@ -1033,39 +1037,13 @@ describe('空车与已作废：说明 + 回到商品页', () => {
 });
 
 describe('D-12 文案守卫（页面可见字符串）', () => {
-  /** 白名单只有折扣行与它的说明；其余任何可见文案都不得出现 AI / 助理。 */
-  const ALLOWED_AI_STRINGS = new Set([
-    'AI 助理 95 折',
-    '・由 AI 助理建立報價時套用',
-  ]);
-
-  function collectStrings(value: unknown, output: string[] = []): string[] {
-    if (typeof value === 'string') {
-      output.push(value);
-      return output;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) collectStrings(item, output);
-      return output;
-    }
-    if (value !== null && typeof value === 'object') {
-      for (const item of Object.values(value)) collectStrings(item, output);
-      return output;
-    }
-    return output;
-  }
-
   it('四态 + 视图模型文案 + 外壳文案里，除白名单外没有 AI / 助理', () => {
     const strings = [
       ...collectStrings([reviewView(), receiptView(), emptyView(), voidView()]),
       ...collectStrings(HANDOFF_COPY),
       ...collectStrings(STORE_SHELL_COPY),
     ];
-    const offenders = strings.filter(
-      (text) => /AI|助理/.test(text) && !ALLOWED_AI_STRINGS.has(text),
-    );
-
-    expect(offenders).toEqual([]);
+    expect(aiCopyOffenders(strings)).toEqual([]);
   });
 
   it('白名单里的两句确实出现（守卫不是空转）', () => {

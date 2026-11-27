@@ -15,6 +15,11 @@ import type { ReviewDto } from '../../contracts/review';
 import { API_ERROR_CODES } from '../../contracts/errors';
 import { STORE_SHELL_COPY } from '../_components/copy';
 import {
+  aiCopyOffenders,
+  collectStrings,
+  NO_ALLOWED_AI_COPY,
+} from './copy-guard.testing';
+import {
   addToCartErrorMessage,
   PRODUCT_DETAIL_COPY,
 } from '../_components/product-detail-copy';
@@ -430,22 +435,6 @@ describe('评分摘要与评论折叠', () => {
 });
 
 describe('加入購物車的错误文案映射', () => {
-  function collectStrings(value: unknown, output: string[] = []): string[] {
-    if (typeof value === 'string') {
-      output.push(value);
-      return output;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) collectStrings(item, output);
-      return output;
-    }
-    if (value !== null && typeof value === 'object') {
-      for (const item of Object.values(value)) collectStrings(item, output);
-      return output;
-    }
-    return output;
-  }
-
   it('契约里的每个错误码都映射到非空文案，未知码落到显式兜底', () => {
     const fallback = PRODUCT_DETAIL_COPY.errors.fallback;
 
@@ -474,28 +463,6 @@ describe('加入購物車的错误文案映射', () => {
 });
 
 describe('D-12 文案守卫', () => {
-  /**
-   * 详情页没有折扣行，因此白名单是空的：任何可见字符串都不得出现 `AI` / `助理`。
-   * 正则按规范区分大小写（`AI` 特指折扣行，不是任意含 ai 的英文单词）。
-   */
-  const ALLOWED_AI_STRINGS = new Set<string>([]);
-
-  function collectStrings(value: unknown, output: string[] = []): string[] {
-    if (typeof value === 'string') {
-      output.push(value);
-      return output;
-    }
-    if (Array.isArray(value)) {
-      for (const item of value) collectStrings(item, output);
-      return output;
-    }
-    if (value !== null && typeof value === 'object') {
-      for (const item of Object.values(value)) collectStrings(item, output);
-      return output;
-    }
-    return output;
-  }
-
   it('视图模型（四态都可达）与文案表里没有 AI / 助理', () => {
     const items = [
       product({ id: 'P001' }),
@@ -519,10 +486,7 @@ describe('D-12 文案守卫', () => {
 
     expect(strings.length).toBeGreaterThan(30);
 
-    const offenders = strings.filter(
-      (text) => /AI|助理/.test(text) && !ALLOWED_AI_STRINGS.has(text),
-    );
-
-    expect(offenders).toEqual([]);
+    // 详情页没有折扣行：空白名单，一个都不许出现。
+    expect(aiCopyOffenders(strings, NO_ALLOWED_AI_COPY)).toEqual([]);
   });
 });
