@@ -109,6 +109,15 @@ depends_on:
 - 文案（全部集中在 checkout view model 的 `CHECKOUT_COPY` 或新 `address-copy.ts`）：含「地址僅儲存在此裝置」與「清除此裝置上的地址」。不得出現 AI/助理字樣（D-12 守衛例外只有結帳金額的 95 折列）。
 - 無 JS 或儲存不可用：表單退回「手動填寫」模式（保留現有四個欄位作為 fallback），不擋成交。
 
+### 與原型的刻意差異（產品規則覆蓋原型）
+
+已驗收原型裡有幾處與本倉庫已鎖定的決策衝突，實現時以決策為準、不以原型為準：
+
+- 原型金額摘要下的「已折抵 NT$236」不實現——D-16：頁面金額只有五段，折扣合計是前端加法，契約裡沒有這個數。
+- 原型地址表單的手機 / Email 格式校驗不實現——story 47：只做必填 + 長度上限，不猜格式。
+- 明細行不放 benefit 短賣點行——結帳視圖模型沒有穩定的短賣點欄位（商品 `description` 是長文），行內只放圖、名稱、規格（2 行截斷）、單價、數量。
+- 原型若仍用品類色塊示意縮圖，實現一律用真實 `image_url`，破圖或 null 才退回色塊；以使用者驗收版的布局為準。
+
 ### 原型與視覺
 
 - 佈局、地址卡樣式、列表/管理面板、明細行的圖文比例全部以 `docs/prototypes/checkout-v2/checkout-v2.html` 為準；實現時只用既有 design token（`@theme` 的顏色/圓角/間距），不新增色值，不臨時發明組件風格。
@@ -145,9 +154,9 @@ depends_on:
 
 ## Ticket 拆票（GitHub Issues，順序即依賴）
 
-- **T1（可並行）訂單快照加圖：** `drizzle/0002_order_item_image.sql`、`schema.ts`、`cart-service.ts` 成交寫入、`contracts/order.ts`、`server/dto.ts`、遷移測試。寫作用域：`src/db/`、`src/contracts/order.ts`、`src/domain/cart-service.ts`、`src/server/dto.ts`、`drizzle/0002_*.sql`、相關測試。
-- **T2（可與 T1 並行）地址簿核心：** `src/lib/address-book.ts` + `address-book-storage.ts` + 單元測試。寫作用域：新增檔案，不動既有 UI。
-- **T3（依賴 T1、T2 與驗收過的原型）下單頁改版：** 明細常顯帶圖、地址卡/切換/管理 UI、`checkout.ts` 視圖模型、`checkout-form.tsx` 拆分組件、購物車行圖片、收據圖片。寫作用域：`src/app/c/[token]/checkout/**`、`src/app/_view-models/checkout.ts`、`src/app/_view-models/handoff*.ts`（僅收據行）、`src/app/c/[token]/page.tsx`（收據區）。
-- **T4（依賴 T1–T3）文檔與收尾：** `DECISIONS.md`（D-21 訂單快照圖、D-22 明細常顯、D-23 地址簿只存本機）、`GLOSSARY.md`（Address Book）、`docs/specs/0003-*.md` 收尾、測試計數同步。
+- **T1（可並行，issue #9，已完成）訂單快照加圖：** `drizzle/0002_order_item_image.sql`、`schema.ts`、`cart-service.ts` 成交寫入、`contracts/order.ts`、`server/dto.ts`、遷移測試。寫作用域：`src/db/`、`src/contracts/order.ts`、`src/domain/cart-service.ts`、`src/server/dto.ts`、`drizzle/0002_*.sql`、相關測試。
+- **T2（可與 T1 並行，issue #10）地址簿核心：** `src/lib/address-book.ts` + `address-book-storage.ts` + 單元測試。寫作用域：新增檔案，不動既有 UI。
+- **T3（依賴 T1、T2 與驗收過的原型，issue #11）下單頁改版：** 明細常顯帶圖、地址卡/切換/管理 UI、`checkout.ts` 視圖模型、`checkout-form.tsx` 拆分組件、購物車行圖片、收據圖片。寫作用域：`src/app/c/[token]/checkout/**`、`src/app/_view-models/checkout.ts`、`src/app/_view-models/handoff*.ts`（僅收據行）、`src/app/c/[token]/page.tsx`（收據區）。
+- **T4（依賴 T1–T3，issue #12）文檔與收尾：** `DECISIONS.md`（D-21 訂單快照圖、D-22 明細常顯、D-23 地址簿只存本機）、`GLOSSARY.md`（Address Book）、`docs/specs/0003-*.md` 收尾、測試計數同步。
 
 每票一個 fresh implementer 子 agent、各自 worktree，寫作用域互不重疊；T3 開始前必須有使用者驗收過的原型。
