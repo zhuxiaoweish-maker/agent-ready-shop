@@ -27,6 +27,9 @@ _Avoid_: user、buyer、account、member
 **Handoff Link**: 指向某个 Cart 的、免登录且永久可达的 URL。永久指可达性，不指成交效力；成交后同一条 URL 呈现该 Order 的收据。
 _Avoid_: checkout link、magic link、confirm link、deep link
 
+**Receipt**: 成交后由同一条 Handoff Link 呈现的订单收据；金额与商品取成交快照，个资只以掩码出现，30 分钟窗口内可取消。
+_Avoid_: invoice、confirmation page
+
 **Quote**: 某一时刻针对某个 Cart 算出的价格与可售量快照，带查询时间与有效期。成交必须基于未过期的 Quote。
 _Avoid_: price、total、estimate
 
@@ -40,3 +43,8 @@ _Avoid_: delivery cost、freight、postage
 
 **Channel**: 一次 Cart 或 Order 是在哪类入口产生的，取值 web 或 agent，由服务端判定并随记录保存。
 _Avoid_: source、platform、client（source 指流量来源，与本词的归因含义不同）
+
+## 入口与限制
+
+**Rate Limit**: 对网页写入口按来源（客户端 IP）在时间窗口内允许的请求次数上限；超限返回 429 `RATE_LIMITED` 并带 `Retry-After`，且不产生任何写入。
+_Avoid_: throttle、quota
