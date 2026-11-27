@@ -56,7 +56,7 @@ depends_on:
 
 - **`drizzle/0000_init.sql` 也帶了 `image_snapshot`**：spec 原文寫「0000 不重寫歷史」，實現選擇讓全新庫建表即帶列，另用 0002 給存量庫補列。理由是 `src/db/client.ts` 已容忍 duplicate column，兩條路徑都冪等，且新庫不必先建舊表再 ALTER；`0002` 的註解也把這條路徑寫明了。
 - **收據態沒有原型可抄**：驗收原型只覆蓋結帳頁。實現沒有新增色值或新組件風格，收據地址卡 = 既有地址卡容器 + 既有掩碼行；商品行複用既有 `ProductThumb`。因此視覺與結帳頁同源，契約（掩碼、金額快照）不變。
-- **單條刪除無 toast**：原型刪除單條地址不給成功提示，實現保持一致；讀屏也不會為單條刪除播報。只有新增 / 編輯 / 清除整本有回饋。
+- **單條刪除無 toast**：原型刪除單條地址不彈 toast，實現保持一致（視覺上沒有回饋）。原型另有一句 aria-live「已刪除地址」，實現沒有為單條刪除播報；驗收要求的成功回饋只涵蓋新增 / 編輯 / 清除整本。
 - **清除整本的讀屏文案收斂**：原型可見 toast 是「已清除此裝置的地址」，另有一句 `announce`「已清除所有收貨地址」；實現讓可見 toast 與 `aria-live` 共用同一句，避免視覺與讀屏漂移。
 
 ### 4. 測試與門禁
@@ -79,7 +79,7 @@ depends_on:
 
 ### 6. 文檔同步
 
-- `DECISIONS.md` 的 D-21 / D-22 / D-23 與 `GLOSSARY.md` 的 Recipient / Address Book 經核對與實現一致，本次未改。
+- `DECISIONS.md` 的 D-21 / D-22 與 `GLOSSARY.md` 的 Recipient / Address Book 經核對與實現一致，本次未改。D-23 的邊界（只存本機、上限 10、只送選中一條、存儲不可用退回手動）與實現一致；但「本地資料損壞」的實際行為是回到空簿並保留「改為手動填寫」入口，不是自動切到手動表單。決策措辭待 PM 確認，本次不擅自改決策。
 - 同步更新：`docs/architecture.md`（`order_items.image_snapshot`、頁面現狀、測試計數 395）、`docs/api.md`（OrderItem DTO 的 `image_url`、收據頁描述、測試計數）、`docs/deployment.md`（本地 `127.0.0.1` 的 `allowedDevOrigins`）。
 - `README.md` 目前不存在（`docs/architecture.md` §14 仍把 README / AI_WORKFLOW / SHARE 列為未完成），本次沒有新增。
 
