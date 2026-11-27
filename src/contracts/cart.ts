@@ -54,6 +54,9 @@ export const updateCartRequestSchema = z.strictObject({
 
 export type UpdateCartRequest = z.infer<typeof updateCartRequestSchema>;
 
+/** 改车请求里的一行；客户端岛直接用它，避免另立一份行形状。 */
+export type UpdateCartLine = UpdateCartRequest['items'][number];
+
 export const cartStateSchema = z.enum(['open', 'converted', 'void']);
 
 export const channelSchema = z.enum(['web', 'agent']);

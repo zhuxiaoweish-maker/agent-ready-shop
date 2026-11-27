@@ -407,11 +407,12 @@ describe('金额摘要：五段逐行、同一份 Quote 快照', () => {
       previewOf({
         cart: cartDto({
           quote: quoteDto({
-            subtotal: 500,
-            threshold_discount: 0,
-            shipping: -100,
+            // 已验证锚点：web S=1050 → 950（满千折百、满 990 免运）。
+            subtotal: 1_050,
+            threshold_discount: 100,
+            shipping: 0,
             agent_discount: 0,
-            total: 600,
+            total: 950,
           }),
         }),
       }),
@@ -419,11 +420,11 @@ describe('金额摘要：五段逐行、同一份 Quote 快照', () => {
     if (view.kind !== 'form') throw new Error('expected form');
 
     expect(amountValues(view)).toEqual([
-      'NT$500',
+      'NT$1,050',
+      '-NT$100',
       'NT$0',
-      'NT$100',
       'NT$0',
-      'NT$600',
+      'NT$950',
     ]);
   });
 

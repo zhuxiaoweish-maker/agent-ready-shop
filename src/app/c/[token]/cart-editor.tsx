@@ -17,6 +17,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
+import type { UpdateCartLine } from '../../../contracts/cart';
 import { formatTWD } from '../../../lib/money';
 import {
   HANDOFF_COPY,
@@ -27,12 +28,6 @@ import {
 interface CartEditorProps {
   cartId: string;
   items: readonly HandoffCartItem[];
-}
-
-/** PATCH 请求体的行形状（snake_case，与契约一致）。 */
-interface CartLine {
-  product_id: string;
-  quantity: number;
 }
 
 interface RepricedNotice {
@@ -103,7 +98,7 @@ export function CartEditor({ cartId, items }: CartEditorProps) {
     }, 30);
   }
 
-  async function submit(next: readonly CartLine[]) {
+  async function submit(next: readonly UpdateCartLine[]) {
     if (inFlight.current) return;
     inFlight.current = true;
     setIsSubmitting(true);
@@ -137,8 +132,11 @@ export function CartEditor({ cartId, items }: CartEditorProps) {
     }
   }
 
-  function nextLines(productId: string, quantity: number | null): CartLine[] {
-    const next: CartLine[] = [];
+  function nextLines(
+    productId: string,
+    quantity: number | null,
+  ): UpdateCartLine[] {
+    const next: UpdateCartLine[] = [];
     for (const item of items) {
       if (item.productId !== productId) {
         next.push({ product_id: item.productId, quantity: item.quantity });

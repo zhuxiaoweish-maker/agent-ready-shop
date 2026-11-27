@@ -122,8 +122,6 @@ export const PRICING_THRESHOLDS = {
   thresholdDiscountTwd: THRESHOLD_DISCOUNT_TWD,
   /** B 门槛：满额免运的折前商品金额。 */
   freeShippingThresholdTwd: FREE_SHIPPING_THRESHOLD_TWD,
-  /** B 未达门槛时收取的运费。 */
-  shippingFeeTwd: SHIPPING_FEE_TWD,
 } as const;
 
 /** Quote 有效期 30 分钟；必须短于 24 小时的预留（ADR 0004）。 */
