@@ -430,11 +430,25 @@ export function buildCheckoutView(input: CheckoutViewModelInput): CheckoutPageSt
 
   const form = buildForm(input.token, cart, input.products, input.now);
   if (input.refreshedAfterExpiry === true) {
-    return {
-      ...form,
-      kind: 'refreshed_after_expiry',
-      notice: CHECKOUT_COPY.quoteExpiredNotice,
-    };
+    return buildRefreshedCheckoutView(form);
   }
   return form;
+}
+
+/**
+ * 提交后收到 `QUOTE_EXPIRED`：把当前表单模型就地提升为「已刷新」态。
+ *
+ * 客户端岛拿到错误码后调用这个纯函数，而不是在 JSX 里复制一句提示文案——
+ * 提示的唯一来源仍是 `CHECKOUT_COPY.quoteExpiredNotice`。模型只覆写
+ * `kind` / `notice`，其余字段原样保留，所以「已填内容 + 新 quote_id 再提交」
+ * 的行为不变（quote_id 在下次提交时取最新 props）。
+ */
+export function buildRefreshedCheckoutView(
+  view: CheckoutFormState | CheckoutRefreshedState,
+): CheckoutRefreshedState {
+  return {
+    ...view,
+    kind: 'refreshed_after_expiry',
+    notice: CHECKOUT_COPY.quoteExpiredNotice,
+  };
 }

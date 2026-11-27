@@ -19,6 +19,7 @@ import { RECIPIENT_MAX_LENGTHS } from '../../contracts/recipient';
 import { STORE_SHELL_COPY } from '../_components/copy';
 import {
   buildCheckoutView,
+  buildRefreshedCheckoutView,
   canSubmitCheckout,
   CHECKOUT_COPY,
   checkoutErrorMessage,
@@ -199,6 +200,20 @@ describe('三态判定：优先级与互斥', () => {
     const refreshed = refreshedView();
     expect(refreshed.notice).toBe('報價已過期，已為你刷新，請再確認一次');
     expect(refreshed.cta.expiredLabel).toBe('再次確認付款');
+  });
+
+  it('QUOTE_EXPIRED 后由纯函数把当前表单提升为 refreshed 态，文案取自模型', () => {
+    const form = formView();
+    const refreshed = buildRefreshedCheckoutView(form);
+
+    expect(refreshed.kind).toBe('refreshed_after_expiry');
+    expect(refreshed.notice).toBe(CHECKOUT_COPY.quoteExpiredNotice);
+    // 只换 kind / notice：金额、quote id 与 CTA 模型原样保留。
+    expect(refreshed.quoteId).toBe(form.quoteId);
+    expect(refreshed.summary).toEqual(form.summary);
+    expect(refreshed.cta).toEqual(form.cta);
+    // 纯函数不改入参。
+    expect(form.notice).toBeNull();
   });
 
   it('已成交 → rejected（路由层回 /c/<token>，落地即收据）', () => {

@@ -21,8 +21,8 @@ import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import type { ConfirmHandoffRequest } from '../../../../contracts/handoff';
 import {
+  buildRefreshedCheckoutView,
   canSubmitCheckout,
-  CHECKOUT_COPY,
   checkoutErrorMessage,
   checkoutFieldLengthError,
   toConfirmRecipient,
@@ -58,8 +58,9 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
   const [values, setValues] = useState<CheckoutRecipientValues>(EMPTY_VALUES);
   const [pending, setPending] = useState(false);
   const [isRefreshing, startTransition] = useTransition();
-  const [expired, setExpired] = useState(
-    view.kind === 'refreshed_after_expiry',
+  // `refreshed` 由纯函数构造，提示文案不在 JSX 里复制第二份。
+  const [refreshed, setRefreshed] = useState<CheckoutRefreshedState | null>(
+    view.kind === 'refreshed_after_expiry' ? view : null,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [itemsOpen, setItemsOpen] = useState(false);
@@ -80,7 +81,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
     setPending(true);
     setErrorMessage(null);
     // 再按一次就是新的确认：上一次的过期提示先收起来。
-    setExpired(false);
+    setRefreshed(null);
 
     try {
       const body: ConfirmHandoffRequest = { recipient: toConfirmRecipient(values) };
@@ -106,7 +107,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
       if (code === 'QUOTE_EXPIRED') {
         // 就地刷新报价：server 用最新快照重渲染，拿到新 quote_id 与金额；
         // 已填内容留在本地 state，refresh 不会把它丢掉。
-        setExpired(true);
+        setRefreshed(buildRefreshedCheckoutView(view));
         startTransition(() => {
           router.refresh();
         });
@@ -125,7 +126,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
 
   const ctaLabel = busy
     ? view.cta.busyLabel
-    : expired
+    : refreshed !== null
       ? view.cta.expiredLabel
       : view.cta.label;
 
@@ -239,12 +240,12 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
           aria-label={view.summary.title}
           className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-6"
         >
-          {expired ? (
+          {refreshed !== null ? (
             <p
               role="status"
               className="rounded-ds border border-amber-line bg-amber-soft px-3 py-2.5 text-copy leading-[1.55] text-brown-ink"
             >
-              {view.notice ?? CHECKOUT_COPY.quoteExpiredNotice}
+              {refreshed.notice}
             </p>
           ) : null}
 
