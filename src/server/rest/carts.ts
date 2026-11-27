@@ -18,12 +18,14 @@ import { createCart, getCart } from '../carts';
 import { replaceCartItems } from '../cart-update';
 import { createServerDeps, type ServerDeps } from '../deps';
 import {
+  ApiError,
   errorResponse,
   idempotencyKeyFromRequest,
   jsonResponse,
   parseWith,
   readJsonBody,
 } from '../errors';
+import { clientKeyFromRequest, consumeCartCreationQuota } from '../rate-limit';
 import type { RouteContext } from './http';
 
 /** REST 公开入口的渠道，写死在 handler 里，不接受任何外部输入。 */
@@ -32,6 +34,15 @@ const REST_CHANNEL = 'web' as const;
 /**
  * 建车。同一 `Idempotency-Key` 重复调用返回同一个车，且只产生一份预留；
  * 同一把钥匙配不同内容（或不同渠道）会得到 IDEMPOTENCY_CONFLICT。
+ *
+ * 频率限制（spec 0002）：
+ * - 位置在**调用建车服务之前**，所以被限流的请求不会产生 Cart、不会产生
+ *   Reservation，也不会锁住库存；这是本端点最关键的顺序。
+ * - 计数键是客户端 IP（`X-Forwarded-For` 首段 → `X-Real-IP` → 共享桶），
+ *   两个窗口（分钟突发 / 小时总量）在同一个写事务里计数。
+ * - 幂等重放同样消耗一次配额：限流先于幂等查找，正常双击（阈值 5 次/分钟）
+ *   完全无感；不为了放行重放而先查一次幂等账本。
+ * - 请求体/幂等键校验失败（400）不计数，因为请求没有走到建车路径。
  */
 export async function handleCreateCart(
   request: Request,
@@ -40,6 +51,33 @@ export async function handleCreateCart(
   try {
     const idempotencyKey = idempotencyKeyFromRequest(request, { required: true });
     const body = parseWith(createCartRequestSchema, await readJsonBody(request));
+
+    const now = deps.now();
+    const clientKey = clientKeyFromRequest(request);
+    const quota = await consumeCartCreationQuota({
+      db: deps.db,
+      now,
+      clientKey,
+      limits: deps.rateLimits,
+    });
+    if (!quota.allowed) {
+      // 服务端留下计数与阈值判定（故事 21）；响应体仍走统一错误信封，
+      // 不带剩余配额细节，只带 Retry-After。
+      console.warn(
+        JSON.stringify({
+          type: 'rate_limit',
+          scope: 'cart_create',
+          client_key: clientKey,
+          counts: quota.counts,
+          retry_after_seconds: quota.retryAfterSeconds,
+          at: now.toISOString(),
+        }),
+      );
+      throw new ApiError('RATE_LIMITED', '建立购物车太频繁，请稍后再试', 429, {
+        'retry-after': String(quota.retryAfterSeconds),
+      });
+    }
+
     const cart = await createCart(
       deps,
       {
