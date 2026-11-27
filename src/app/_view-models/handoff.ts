@@ -274,7 +274,8 @@ function buildSummary(fields: AmountFields, title: string): HandoffSummary {
         id: 'threshold_discount',
         label: HANDOFF_COPY.amountLabels.thresholdDiscount,
         valueLabel: discountLabel(fields.threshold_discount),
-        emphasis: 'discount',
+        // 0 元折扣不标红：红色只给真正发生的折扣金额。
+        emphasis: fields.threshold_discount === 0 ? 'none' : 'discount',
         note: null,
       },
       {
@@ -288,7 +289,7 @@ function buildSummary(fields: AmountFields, title: string): HandoffSummary {
         id: 'agent_discount',
         label: HANDOFF_COPY.amountLabels.agentDiscount,
         valueLabel: discountLabel(fields.agent_discount),
-        emphasis: 'discount',
+        emphasis: fields.agent_discount === 0 ? 'none' : 'discount',
         note: HANDOFF_COPY.agentDiscountNote,
       },
       {
