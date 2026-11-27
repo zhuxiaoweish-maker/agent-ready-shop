@@ -167,7 +167,7 @@ claude mcp list    # 应显示 agent-ready-shop ✓ Connected
 ## 测试与质量门
 
 ```bash
-pnpm test        # Vitest：24 个文件 / 395 个用例（本仓库当前基线）
+pnpm test        # Vitest：24 个文件 / 388 个用例
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 bash scripts/check-pricing-guard.sh
@@ -176,8 +176,6 @@ bash scripts/check-pricing-guard.sh
 CI（`.github/workflows/ci.yml`）在每次 push / PR 上依次跑：定价守卫 → 类型检查 → 测试 → 构建。
 
 测试覆盖的重点：定价管线与金额锚点、预留/回池/成交/取消、报价过期与刷新、幂等、限流、网页来源校验、MCP 工具清单与跨入口一致性、DTO 契约、页面视图模型与文案守卫（含「页面无 AI 痕迹」与地址簿文案）。测试使用临时 libSQL 文件与可拨动时钟（`src/server/testing.ts`），不碰 `data/dev.db`。
-
-> 注：结账页地址簿改动进行中时，测试计数以实际 `pnpm test` 输出为准。
 
 ---
 
