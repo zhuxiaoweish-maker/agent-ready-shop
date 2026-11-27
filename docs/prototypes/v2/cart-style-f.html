@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f2ecdf" />
+  <title>SHEPHERD · 你的 AI 助理幫你準備好了</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <style type="text/tailwindcss">
+    @theme inline {
+      --color-background: var(--background);
+      --color-foreground: var(--foreground);
+      --color-card: var(--card);
+      --color-card-foreground: var(--card-foreground);
+      --color-primary: var(--primary);
+      --color-primary-foreground: var(--primary-foreground);
+      --color-secondary: var(--secondary);
+      --color-secondary-foreground: var(--secondary-foreground);
+      --color-muted: var(--muted);
+      --color-muted-foreground: var(--muted-foreground);
+      --color-accent: var(--accent);
+      --color-accent-foreground: var(--accent-foreground);
+      --color-border: var(--border);
+      --color-input: var(--input);
+      --color-ring: var(--ring);
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    }
+  </style>
+  <style>
+    :root {
+      --background: #f2ecdf;
+      --foreground: #111111;
+      --card: #fbf7ee;
+      --card-foreground: #111111;
+      --primary: #ff4d00;
+      --primary-foreground: #111111;
+      --secondary: #e7ddc9;
+      --secondary-foreground: #111111;
+      --muted: #e9e0cd;
+      --muted-foreground: #57503f;
+      --accent: #ff4d00;
+      --accent-foreground: #111111;
+      --border: #111111;
+      --input: #111111;
+      --ring: #111111;
+      --cloth: #ece6d6;
+      --mug: #a9bcc8;
+      --tote: #cdbb9c;
+    }
+    dialog::backdrop {
+      background: rgba(17, 17, 17, 0.55);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-dvh bg-background font-sans text-foreground antialiased selection:bg-primary selection:text-primary-foreground">
+
+  <header class="border-b-2 border-border">
+    <div class="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-4 md:px-10">
+      <span class="bg-foreground px-2.5 py-1.5 text-[12px] font-black tracking-[0.2em] text-background">SHEPHERD</span>
+      <span class="whitespace-nowrap border-2 border-border bg-card px-2 py-1 text-[10px] font-bold tracking-[0.08em]">由 AI 助理建立</span>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-[1200px] px-4 pb-36 pt-6 md:px-10 md:pb-20 md:pt-10">
+    <div class="grid grid-cols-1 gap-8 md:grid-cols-12 md:gap-x-10 md:gap-y-10">
+
+      <!-- Hero + headline -->
+      <section class="order-1 md:col-span-7 md:col-start-1 md:row-start-1">
+        <div aria-hidden="true" class="border-2 border-border bg-card shadow-[8px_8px_0_0_var(--foreground)]">
+          <div class="grid aspect-[16/10] grid-cols-3 divide-x-2 divide-border">
+            <div class="bg-[var(--cloth)]"></div>
+            <div class="bg-[var(--mug)]"></div>
+            <div class="bg-[var(--tote)]"></div>
+          </div>
+        </div>
+
+        <div class="pt-8 md:pt-10">
+          <h1 class="text-balance text-[34px] font-black leading-[1.06] tracking-[-0.025em] sm:text-[44px] md:text-[52px]">
+            你的 AI 助理<br />幫你準備好了
+          </h1>
+          <p class="mt-3 max-w-[34ch] text-[14px] font-medium leading-6 text-muted-foreground">
+            這筆購物車由 AI 助理建立，確認後即成立訂單
+          </p>
+        </div>
+      </section>
+
+      <!-- Line items -->
+      <section class="order-2 md:col-span-7 md:col-start-1 md:row-start-2" aria-labelledby="items-heading">
+        <h2 id="items-heading" class="sr-only">購物明細</h2>
+        <div class="border-2 border-border bg-card shadow-[6px_6px_0_0_var(--foreground)]">
+          <ul class="divide-y-2 divide-border">
+            <li class="flex items-center gap-3 p-4">
+              <div class="h-14 w-14 shrink-0 border-2 border-border bg-[var(--cloth)]"></div>
+              <div class="min-w-0 flex-1">
+                <p class="text-[16px] font-extrabold leading-tight">亞麻襯衫</p>
+                <p class="mt-1 text-[12px] font-bold text-muted-foreground">米白 · M</p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="whitespace-nowrap text-[14px] font-bold tabular-nums">NT$1,280</p>
+                <p class="mt-1 text-[11px] font-bold tabular-nums text-muted-foreground">× 1</p>
+              </div>
+            </li>
+            <li class="flex items-center gap-3 p-4">
+              <div class="h-14 w-14 shrink-0 border-2 border-border bg-[var(--mug)]"></div>
+              <div class="min-w-0 flex-1">
+                <p class="text-[16px] font-extrabold leading-tight">陶瓷馬克杯</p>
+                <p class="mt-1 text-[12px] font-bold text-muted-foreground">灰藍</p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="whitespace-nowrap text-[14px] font-bold tabular-nums">NT$420</p>
+                <p class="mt-1 text-[11px] font-bold tabular-nums text-muted-foreground">× 2</p>
+              </div>
+            </li>
+            <li class="flex items-center gap-3 p-4">
+              <div class="h-14 w-14 shrink-0 border-2 border-border bg-[var(--tote)]"></div>
+              <div class="min-w-0 flex-1">
+                <p class="text-[16px] font-extrabold leading-tight">帆布托特包</p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="whitespace-nowrap text-[14px] font-bold tabular-nums">NT$690</p>
+                <p class="mt-1 text-[11px] font-bold tabular-nums text-muted-foreground">× 1</p>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- Amount summary -->
+      <aside class="order-3 md:sticky md:top-6 md:col-span-5 md:col-start-8 md:row-span-3 md:row-start-1 md:self-start">
+        <div class="border-2 border-border bg-card shadow-[6px_6px_0_0_var(--foreground)]">
+          <div class="border-b-2 border-border px-5 py-3 text-[11px] font-black tracking-[0.2em]">金額明細</div>
+
+          <dl class="divide-y-2 divide-border">
+            <div class="flex items-baseline justify-between gap-3 px-5 py-3.5">
+              <dt class="text-[13px] font-bold text-muted-foreground">商品金額</dt>
+              <dd class="whitespace-nowrap text-[14px] font-bold tabular-nums">NT$2,810</dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-3 px-5 py-3.5">
+              <dt class="text-[13px] font-bold text-muted-foreground">滿千折百</dt>
+              <dd class="whitespace-nowrap text-[14px] font-bold tabular-nums">−NT$100</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3 px-5 py-3.5">
+              <dt class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13px] font-bold text-muted-foreground">
+                <span>運費</span>
+                <span class="text-[10px] font-bold text-muted-foreground">已達免運</span>
+              </dt>
+              <dd class="whitespace-nowrap text-[14px] font-bold tabular-nums">NT$0</dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-3 px-5 py-3.5">
+              <dt class="text-[13px] font-bold text-muted-foreground">AI 助理 95 折</dt>
+              <dd class="whitespace-nowrap text-[14px] font-bold tabular-nums">−NT$136</dd>
+            </div>
+          </dl>
+
+          <div class="flex items-center justify-between gap-3 border-t-2 border-border bg-foreground px-5 py-4 text-background">
+            <span class="text-[14px] font-black tracking-[0.1em]">應付</span>
+            <span class="whitespace-nowrap text-[24px] font-black leading-none tabular-nums text-accent">NT$2,574</span>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 border-t-2 border-border px-5 py-3">
+            <span class="text-[11px] font-bold tracking-[0.06em]">此報價</span>
+            <span data-countdown class="whitespace-nowrap border-2 border-border bg-secondary px-2 py-0.5 font-mono text-[15px] font-bold tabular-nums">28:14</span>
+            <span class="text-[11px] font-bold tracking-[0.06em]">後失效</span>
+          </div>
+
+          <div class="p-5 pt-4">
+            <button type="button" data-pay class="flex h-12 w-full items-center justify-center gap-2 border-2 border-border bg-primary text-[15px] font-black text-primary-foreground shadow-[4px_4px_0_0_var(--foreground)] transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none">
+              <span data-label>確認付款</span>
+              <span class="tabular-nums">NT$2,574</span>
+            </button>
+            <p class="mt-4 text-[11px] font-bold leading-5 text-muted-foreground">模擬付款，不會真實扣款</p>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Recipient -->
+      <section class="order-4 md:col-span-7 md:col-start-1 md:row-start-3" aria-labelledby="recipient-heading">
+        <div class="border-2 border-border bg-card p-4 shadow-[6px_6px_0_0_var(--foreground)] md:p-6">
+          <h2 id="recipient-heading" class="text-[20px] font-black tracking-[-0.01em]">收件資訊</h2>
+          <form id="checkout-form" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div class="grid min-w-0 gap-1.5">
+              <label for="f-name" class="flex items-baseline justify-between text-[11px] font-black tracking-[0.1em]">
+                <span>姓名</span><span class="text-[10px] font-bold text-muted-foreground">必填</span>
+              </label>
+              <input id="f-name" name="name" type="text" required autocomplete="name" placeholder="王小明"
+                class="h-10 w-full min-w-0 rounded-[2px] border-2 border-input bg-background px-3 text-[16px] font-medium outline-none transition-colors placeholder:font-normal placeholder:text-muted-foreground/60 focus-visible:ring-4 focus-visible:ring-primary/25 md:text-[15px]" />
+            </div>
+            <div class="grid min-w-0 gap-1.5">
+              <label for="f-phone" class="flex items-baseline justify-between text-[11px] font-black tracking-[0.1em]">
+                <span>手機</span><span class="text-[10px] font-bold text-muted-foreground">必填</span>
+              </label>
+              <input id="f-phone" name="phone" type="tel" inputmode="tel" required autocomplete="tel" placeholder="0912 345 678"
+                class="h-10 w-full min-w-0 rounded-[2px] border-2 border-input bg-background px-3 text-[16px] font-medium tabular-nums outline-none transition-colors placeholder:font-normal placeholder:text-muted-foreground/60 focus-visible:ring-4 focus-visible:ring-primary/25 md:text-[15px]" />
+            </div>
+            <div class="grid min-w-0 gap-1.5 sm:col-span-2">
+              <label for="f-address" class="flex items-baseline justify-between text-[11px] font-black tracking-[0.1em]">
+                <span>地址</span><span class="text-[10px] font-bold text-muted-foreground">必填</span>
+              </label>
+              <input id="f-address" name="address" type="text" required autocomplete="street-address" placeholder="台北市大安區復興南路一段 100 號"
+                class="h-10 w-full min-w-0 rounded-[2px] border-2 border-input bg-background px-3 text-[16px] font-medium outline-none transition-colors placeholder:font-normal placeholder:text-muted-foreground/60 focus-visible:ring-4 focus-visible:ring-primary/25 md:text-[15px]" />
+            </div>
+            <div class="grid min-w-0 gap-1.5 sm:col-span-2">
+              <label for="f-email" class="flex items-baseline justify-between text-[11px] font-black tracking-[0.1em]">
+                <span>Email</span><span class="text-[10px] font-bold text-muted-foreground">選填</span>
+              </label>
+              <input id="f-email" name="email" type="email" autocomplete="email" placeholder="you@example.com"
+                class="h-10 w-full min-w-0 rounded-[2px] border-2 border-input bg-background px-3 text-[16px] font-medium outline-none transition-colors placeholder:font-normal placeholder:text-muted-foreground/60 focus-visible:ring-4 focus-visible:ring-primary/25 md:text-[15px]" />
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <footer class="order-5 md:col-span-7 md:col-start-1 md:row-start-4">
+        <p class="text-[11px] font-bold leading-5 text-muted-foreground md:hidden">模擬付款，不會真實扣款</p>
+        <p class="hidden text-[11px] font-bold leading-5 text-muted-foreground md:block">SHEPHERD · 由 AI 助理建立</p>
+      </footer>
+    </div>
+  </main>
+
+  <!-- Mobile fixed action bar -->
+  <div class="fixed inset-x-0 bottom-0 z-50 border-t-2 border-border bg-background md:hidden">
+    <div class="px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3">
+      <button type="button" data-pay class="flex h-12 w-full items-center justify-center gap-2 border-2 border-border bg-primary text-[15px] font-black text-primary-foreground transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 active:translate-x-[2px] active:translate-y-[2px]">
+        <span data-label>確認付款</span>
+        <span class="tabular-nums">NT$2,574</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Confirm dialog -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title" class="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-[2px] border-2 border-border bg-card p-0 text-foreground shadow-[8px_8px_0_0_var(--foreground)]">
+    <div class="border-b-2 border-border bg-foreground px-5 py-3 text-[12px] font-black tracking-[0.2em] text-background">SHEPHERD</div>
+    <div class="p-5">
+      <h2 id="confirm-title" class="text-[22px] font-black tracking-[-0.01em]">確認付款</h2>
+      <p class="mt-2 text-[13px] font-medium leading-6 text-muted-foreground">這筆購物車由 AI 助理建立，確認後即成立訂單</p>
+      <div class="mt-4 flex items-baseline justify-between gap-3 border-t-2 border-border pt-3">
+        <span class="text-[12px] font-black tracking-[0.1em]">應付</span>
+        <span class="whitespace-nowrap text-[22px] font-black tabular-nums text-accent">NT$2,574</span>
+      </div>
+      <p class="mt-3 text-[11px] font-bold text-muted-foreground">模擬付款，不會真實扣款</p>
+      <div class="mt-5 grid grid-cols-2 gap-3">
+        <button type="button" data-close class="h-10 border-2 border-border bg-card text-[13px] font-bold transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20">取消</button>
+        <button type="button" data-confirm class="h-10 border-2 border-border bg-primary text-[13px] font-black text-primary-foreground shadow-[3px_3px_0_0_var(--foreground)] transition-transform focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none">確認付款</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+    (function () {
+      var deadline = Date.now() + (28 * 60 + 14) * 1000;
+      var pads = function (n) { return String(n).padStart(2, '0'); };
+      var expired = false;
+      var paid = false;
+
+      function lockPay(label) {
+        document.querySelectorAll('[data-pay]').forEach(function (btn) {
+          btn.disabled = true;
+          btn.classList.add('opacity-60', 'cursor-not-allowed');
+          var el = btn.querySelector('[data-label]');
+          if (el && label) el.textContent = label;
+        });
+      }
+
+      function tick() {
+        var left = Math.max(0, deadline - Date.now());
+        var text = pads(Math.floor(left / 60000)) + ':' + pads(Math.floor((left % 60000) / 1000));
+        document.querySelectorAll('[data-countdown]').forEach(function (el) { el.textContent = text; });
+        if (left === 0 && !expired) {
+          expired = true;
+          if (!paid) lockPay('報價已失效');
+        }
+      }
+      tick();
+      setInterval(tick, 1000);
+
+      var form = document.getElementById('checkout-form');
+      var dialog = document.getElementById('confirm-dialog');
+      if (!form || !dialog) return;
+
+      document.querySelectorAll('[data-pay]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          if (!form.reportValidity()) return;
+          dialog.showModal();
+        });
+      });
+
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        dialog.showModal();
+      });
+
+      document.querySelectorAll('[data-close]').forEach(function (btn) {
+        btn.addEventListener('click', function () { dialog.close(); });
+      });
+
+      var confirmBtn = document.querySelector('[data-confirm]');
+      if (confirmBtn) {
+        confirmBtn.addEventListener('click', function () {
+          paid = true;
+          dialog.close();
+          lockPay('已確認（模擬）');
+        });
+      }
+
+      dialog.addEventListener('click', function (event) {
+        if (event.target === dialog) dialog.close();
+      });
+    })();
+  </script>
+</body>
+</html>
