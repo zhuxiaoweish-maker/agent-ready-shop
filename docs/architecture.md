@@ -180,7 +180,7 @@ GitHub ──▶ Vercel（Next.js, nodejs runtime）
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。生产部署的完整命令、环境变量与验证清单见 [deployment.md](./deployment.md)。
 
-## 12. 测试策略（已落地 408 个）
+## 12. 测试策略（已落地 409 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
@@ -189,6 +189,8 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 | 接口契约 | REST 与 MCP 同价、工具清单、渠道落库、报价过期、建车 / 改车限流 | 53+ |
 | 构建守卫 | 定价常量扫描（CI 第一步） | 1 |
 | 冒烟 | `next start` + curl 真服务（REST / MCP / confirm） | 手动 |
+
+CI 显式包含「跨入口同價」步骤（`.github/workflows/ci.yml` 第二步，`pnpm vitest run src/mcp/tools.test.ts src/domain/pricing.test.ts`）：同一辆车分别经 MCP `get_cart` 与 REST `GET /api/carts/[id]` 读取，五个金额字段逐一相等，证明价格只有 `src/domain/pricing.ts` 一份实现、网页与 agent 接口共用它。
 
 本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；頁頭輪次另加 `src/app/_view-models/header-cart.test.ts`（角標顯示/隱藏、aria-label、事件 payload、token 儲存讀取）；既有金额锚点未变。
 

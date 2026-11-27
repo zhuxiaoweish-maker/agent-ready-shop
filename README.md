@@ -168,13 +168,38 @@ claude mcp list    # 应显示 agent-ready-shop ✓ Connected
 ## 测试与质量门
 
 ```bash
-pnpm test        # Vitest：25 个文件 / 408 个用例
+pnpm test        # Vitest：25 个文件 / 409 个用例
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 bash scripts/check-pricing-guard.sh
 ```
 
-CI（`.github/workflows/ci.yml`）在每次 push / PR 上依次跑：定价守卫 → 类型检查 → 测试 → 构建。
+### 在 GitHub Actions 上跑的測試
+
+Workflow 文件是 [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：**所有分支 push 与任何 PR** 都触发（`on.push.branches: ['**']` + `on.pull_request`），单 job、Node 22 + pnpm 10。
+
+| GitHub Actions 步骤 | 作用 | 文件 / 命令 |
+| --- | --- | --- |
+| 定價單一實作守衛（只允許 src/domain/pricing.ts） | 静态扫描 `src/`、`app/`：`0.95 / 95/100 / 990 / 1000` 只允许出现在 [`src/domain/pricing.ts`](src/domain/pricing.ts)，测试、契约与注释除外；在别处重算金额立即红 | `bash scripts/check-pricing-guard.sh` |
+| 跨入口同價（REST / MCP 共用 quote） | 直接跑跨入口与定价单测，证明两种接口读取同一辆车时五个金额字段逐一相等，且渠道规则由 `quote()` 决定 | `pnpm vitest run src/mcp/tools.test.ts src/domain/pricing.test.ts` |
+| 类型检查 | `tsc --noEmit` | `pnpm typecheck` |
+| 测试 | 全量 Vitest（新步骤不会替代或跳过它） | `pnpm test --run` |
+| 构建 | Next 生产构建 | `pnpm build` |
+
+两条可以直接从 CI 核对的事实：
+
+- **价格计算唯一实现**：金额数学只在 [`src/domain/pricing.ts`](src/domain/pricing.ts) 的 `quote()` 里。REST 网页路径（`src/server/rest/carts.ts` → `src/server/carts.ts` → `src/server/quotes.ts`）与 MCP agent 路径（`src/mcp/tools.ts`）都只调用这同一个函数；入口只决定 `channel`（REST = `web`、MCP = `agent`），不各自算金额。任何在别处重算金额的代码会被第一步守卫拦下。
+- **跨入口同價测试**：[`src/mcp/tools.test.ts`](src/mcp/tools.test.ts) 里 MCP `get_cart` 与 REST `GET /api/carts/[id]` 读取同一辆车，`subtotal / threshold_discount / shipping / agent_discount / total` **五个金额字段逐一相等**（不是只比总价）；同一文件还覆盖反向用例：网页建的车经 MCP 读取时保持 `created_channel = web`、不追加 AI 95 折。CI 中对应步骤名为「跨入口同價（REST / MCP 共用 quote）」。
+
+本地等价命令（与 CI 顺序一致）：
+
+```bash
+bash scripts/check-pricing-guard.sh
+pnpm vitest run src/mcp/tools.test.ts src/domain/pricing.test.ts
+pnpm typecheck
+pnpm test
+pnpm build
+```
 
 测试覆盖的重点：定价管线与金额锚点、预留/回池/成交/取消、报价过期与刷新、幂等、限流、网页来源校验、MCP 工具清单与跨入口一致性、DTO 契约、页面视图模型与文案守卫（含「页面无 AI 痕迹」与地址簿文案）。测试使用临时 libSQL 文件与可拨动时钟（`src/server/testing.ts`），不碰 `data/dev.db`。
 
