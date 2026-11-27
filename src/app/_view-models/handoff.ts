@@ -496,7 +496,7 @@ export function specLabelOf(product: ProductDto | undefined): string | null {
 /**
  * 不可售的人话原因；`null` = 这行可以继续加减。
  *
- * 刻意**不**用目录页的 `classifyProduct`：它会把「可售量被吃满」也判成
+ * 刻意**不**用共享的 `classifyProductAvailability`：它会把「可售量被吃满」也判成
  * 已售完，而在改车场景里那可能正是本车自己的预留——此时用户仍应能减少数量
  * 或移除。这里只认商品级的不可预留（`availability.reservable`），不看
  * `available === 0`；是否到上限由 `canIncrease` 表达。

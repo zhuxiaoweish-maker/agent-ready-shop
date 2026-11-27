@@ -9,23 +9,16 @@
  * - 零金额运算：价格只经过 `formatTWD`，不乘不加。
  * - 不做排序：服务端返回的顺序就是渲染顺序（D-06）。
  *
- * 可售状态的三分类（唯一实现，页面不再重写）：
- * 判定顺序刻意与 `domain/inventory.ts` 的 `isReservable()` 一致（价格 → 库存 →
- * 开卖时刻），这样「卡片说可買」与「加入購物車会成功」不会互相打架：
- *
- * 1. `price === 0`            → 尚未開賣（数据哨兵：暂未开售；没有开卖时刻可展示）
- * 2. `stock === 0`            → 已售完
- * 3. `reservable === false`   → 尚未開賣（价格与库存都正常，只剩开卖闸门，
- *                               此时 `sale_starts_at` 一定在未来，才敢展示）
- * 4. 有限库存且 `available <= 0` → 已售完（库存被有效预留吃满）
- * 5. 其余                      → 可買（含无限库存）
+ * 可售状态的三分类复用 `availability.ts` 的 `classifyProductAvailability()`
+ * （列表页与详情页的唯一实现）；这里只把 kind 映射成 label / badge。
  */
 
 import type { AvailabilityItemDto } from '../../contracts/availability';
 import type { ProductDto } from '../../contracts/product';
 import { PRICING_THRESHOLDS } from '../../domain/pricing';
 import { formatTWD } from '../../lib/money';
-import { taipeiClock, taipeiMinuteParts } from './time';
+import { classifyProductAvailability } from './availability';
+import { taipeiClock } from './time';
 
 /** 三种可售状态；`kind` 用于样式分支，`label` 是给人看的文字（不靠颜色表意）。 */
 export type CatalogAvailabilityKind = 'on_sale' | 'sold_out' | 'upcoming';
@@ -143,14 +136,6 @@ function snapshotTimeLabel(asOf: string): string {
   return `${clock}（${CATALOG_COPY.snapshotZone}）`;
 }
 
-/** 「11/28 20:00 開賣」；判定不出来时返回 null（不显示模糊的「即將開賣」）。 */
-function saleStartsAtLabel(saleStartsAt: string | null): string | null {
-  if (saleStartsAt === null) return null;
-  const parts = taipeiMinuteParts(saleStartsAt);
-  if (parts === null) return null;
-  return `${parts.month}/${parts.day} ${parts.hour}:${parts.minute} 開賣`;
-}
-
 function onSale(): CatalogStatusViewModel {
   return {
     kind: 'on_sale',
@@ -179,43 +164,23 @@ function upcoming(label: string | null): CatalogStatusViewModel {
 }
 
 /**
- * 判定一件商品的可售状态。
+ * 把共享的可售状态映射成列表页展示模型（文字状态 + 角标 + 开卖时刻）。
  *
- * `availability` 缺失时退回商品 DTO 的价格/库存（拿不到预留与开卖闸门）；
- * 正常路径下 availability 一定齐（页面用同一次查询取回全部商品的可售量）。
+ * 判定本身只有一份：`availability.ts` 的 `classifyProductAvailability()`。
  */
 export function classifyProduct(
   product: ProductDto,
   availability: AvailabilityItemDto | undefined,
 ): CatalogStatusViewModel {
-  // 价格与库存以 availability 的同刻快照为准，缺失时用商品 DTO 兜底。
-  const price = availability?.price ?? product.price;
-  const stock = availability?.stock ?? product.stock;
-  const saleStartsAt = availability?.sale_starts_at ?? product.sale_starts_at;
-
-  // 1. 价格哨兵：暂未开售。开卖时刻默认不可判定，不展示。
-  if (price === 0) return upcoming(null);
-
-  // 2. 库存为 0：售罄。
-  if (stock === 0) return soldOut();
-
-  // 3. 价格与库存都正常却不可预留 → 只可能是开卖闸门。
-  //    领域层已经判过 now < sale_starts_at，因此这里展示的开卖时刻一定是未来。
-  if (availability !== undefined && !availability.reservable) {
-    return upcoming(saleStartsAtLabel(saleStartsAt));
+  const status = classifyProductAvailability(product, availability);
+  switch (status.kind) {
+    case 'on_sale':
+      return onSale();
+    case 'sold_out':
+      return soldOut();
+    case 'upcoming':
+      return upcoming(status.saleStartsAtLabel);
   }
-
-  // 4. 有限库存被有效预留吃满：当前买不到。
-  if (
-    availability !== undefined &&
-    !availability.unlimited &&
-    (availability.available ?? 0) <= 0
-  ) {
-    return soldOut();
-  }
-
-  // 5. 其余（含无限库存）可買。
-  return onSale();
 }
 
 function toItemViewModel(

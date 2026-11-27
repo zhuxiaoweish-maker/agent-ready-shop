@@ -6,7 +6,8 @@
  * - 不读时钟：`as_of` 由服务端传入，这里只格式化成人能读的「11:00（UTC+8）」；
  * - 不碰数据库、不发网络请求：输入全是契约类型，测试可以用 fixture 直接喂；
  * - 零金额运算：价格只经过 `formatTWD`，不乘不加；
- * - 可售三态不在这里重写：判定直接复用列表页的 `classifyProduct()`（它又对齐
+ * - 可售三态不在这里重写：判定复用 `availability.ts` 的
+ *   `classifyProductAvailability()`（与列表页同一份实现，对齐
  *   `domain/inventory.ts` 的 `isReservable()` 顺序），详情页只把「不可预留」
  *   再分成三种展示文案：暫未開售（price === 0）/ 已售完 / 尚未開賣（开卖闸门）；
  * - 数量上限 = `min(可售量, 10)`，无限库存按 10；可售量来自 availability，
@@ -24,7 +25,8 @@ import type { ProductDto } from '../../contracts/product';
 import type { ReviewDto } from '../../contracts/review';
 import { formatTWD } from '../../lib/money';
 import { PRODUCT_DETAIL_COPY, PRODUCT_DETAIL_HREFS } from '../_components/product-detail-copy';
-import { CATALOG_COPY, classifyProduct } from './catalog';
+import { classifyProductAvailability } from './availability';
+import { CATALOG_COPY } from './catalog';
 import { taipeiClock, taipeiDate } from './time';
 
 /** 首屏直接展示的评论条数；其余折叠进「展開全部」。 */
@@ -257,14 +259,14 @@ function buildUnavailable(
 /**
  * 可售三态 + 数量上限。
  *
- * 三分类复用 `classifyProduct()`（列表页已对齐领域层的判定顺序）；这里只做
- * 「upcoming 到底是价格哨兵还是开卖闸门」的文案拆分，不重写任何规则。
+ * 三分类复用共享的 `classifyProductAvailability()`（已对齐领域层的判定顺序）；
+ * 这里只做「upcoming 到底是价格哨兵还是开卖闸门」的文案拆分，不重写任何规则。
  */
 function buildBuy(
   product: ProductDto,
   availability: AvailabilityItemDto | undefined,
 ): ProductBuyViewModel {
-  const status = classifyProduct(product, availability);
+  const status = classifyProductAvailability(product, availability);
 
   if (status.kind === 'sold_out') return buildUnavailable('sold_out', null);
 
