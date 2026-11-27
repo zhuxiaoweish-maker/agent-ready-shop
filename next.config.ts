@@ -60,9 +60,21 @@ const HANDOFF_SECURITY_HEADERS = [
   { key: 'Cache-Control', value: 'no-store' },
 ];
 
+/**
+ * 本地开发允许的额外 origin。
+ *
+ * Next 16 的 dev server 默认只信任 `localhost`；用 `http://127.0.0.1:3000`
+ * 打开时，`/_next/*` 的 dev 资源会被当作 cross-origin 请求挡掉（日志里是
+ * `Blocked cross-origin request to Next.js dev resource ... from "127.0.0.1"`），
+ * 客户端不再 hydrate，页面能看但点按钮没反应。这里显式放行 127.0.0.1，
+ * 让两个本地写法行为一致。只影响 `next dev`，不影响生产构建。
+ */
+const DEV_ALLOWED_ORIGINS = ['127.0.0.1'];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  allowedDevOrigins: DEV_ALLOWED_ORIGINS,
   ...(turbopackRoot ? { turbopack: { root: turbopackRoot } } : {}),
   async headers() {
     return [
