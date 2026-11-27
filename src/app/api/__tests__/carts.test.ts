@@ -776,7 +776,7 @@ describe('POST /api/carts：建车限流（两个固定窗口）', () => {
     expect((await createCartAs(ip, { deps })).status).toBe(429);
   });
 
-  it('幂等重放也消耗配额：同一把钥匙第 6 次 429，但始终只有一辆车', async () => {
+  it('幂等重放也消耗额度：同一把钥匙第 6 次 429，但始终只有一辆车', async () => {
     const ip = '203.0.113.50';
     const headers = { 'idempotency-key': 'replayed-key' };
     for (let i = 0; i < 5; i += 1) {

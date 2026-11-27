@@ -178,13 +178,13 @@ GitHub ──▶ Vercel（Next.js, nodejs runtime）
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
-## 12. 测试策略（已落地 259 个）
+## 12. 测试策略（已落地 289 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
 | 领域单元 | 定价八个金额向量 + 属性不变量；库存哨兵；24h 过期 | 19 + 13 |
 | 用例集成 | 幂等建车、超卖拒绝、转单幂等、可用量恢复 | 13 + 2 |
-| 接口契约 | REST 与 MCP 同价、工具清单、渠道落库、报价过期、建车限流 | 53 |
+| 接口契约 | REST 与 MCP 同价、工具清单、渠道落库、报价过期、建车 / 改车限流 | 53+ |
 | 构建守卫 | 定价常量扫描（CI 第一步） | 1 |
 | 冒烟 | `next start` + curl 真服务（REST / MCP / confirm） | 手动 |
 
@@ -201,12 +201,12 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 | D-07 全量返回 | `contracts/envelope.ts` 分页信封 |
 | D-09 无成交工具 | 工具清单断言 |
 | D-10 订单快照 | `orders` 五列金额 + `order_items` 快照 |
-| D-03 v2 建车限流 | `src/server/rate-limit.ts`：网页入口两个固定窗口、计数落库、超限 429 |
+| D-03 v2 网页写入口限流 | `src/server/rate-limit.ts`：建车 / 改车两个桶、各两固定窗口、计数落库、超限 429 |
 
 ## 14. 未决问题（按优先级）
 
 1. ✅ **UI 落地**：四页已实现（列表 / 详情 / 购物车页四态 / 下单页三态 + 收据），视觉基线是 `docs/prototypes/storefront/storefront-v3.html`；页面只渲染视图模型，金额零运算。
-2. 🔲 **更高级的防刷**：建车频率限制已落地（spec 0002：网页入口两窗口 + 429，计数落库）；验证码/设备指纹与 MCP 侧配额仍未做，后者需要真实凭证体系。
+2. 🔲 **更高级的防刷**：建车 / 改车频率限制已落地（spec 0002：两个入口各自两个窗口 + 429，计数落库）；验证码/设备指纹与 MCP 侧限流仍未做，后者需要真实凭证体系。
 3. 🔲 **部署实测**：Vercel + Turso 真实跑一次，并用外部 agent 连 MCP 走一遍。
 4. ✅ **取消订单**：`cancel_deadline` 为唯一窗口依据，领域用例 `src/domain/order-cancel.ts`（状态迁移 + 按 `order_items` 回池 + 幂等），入口 `POST /api/handoffs/[token]/cancel`，页面在收据态；不产生退款记录（模拟付款）。
 5. 🔲 **README / AI_WORKFLOW / SHARE**：交付文档尚未动笔。
