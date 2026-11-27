@@ -61,7 +61,7 @@ Vercel 的 **Production** 环境至少需要下面三个：
 | --- | --- | --- | --- |
 | `DATABASE_URL` | 是 | `libsql://agent-ready-shop-<org>.turso.io` | 远程 libSQL 地址；不要带 `https://` |
 | `TURSO_AUTH_TOKEN` | 是 | `turso db tokens create` 的输出 | Turso 数据库凭证；**只在 Vercel 与本地临时 shell 中出现** |
-| `PUBLIC_BASE_URL` | 是 | `https://<生产域名>`，无尾斜杠 | 生成 `handoff_url`；不设置会退回 `http://localhost:3000` |
+| `PUBLIC_BASE_URL` | 推荐显式设置 | `https://<生产域名>`，无尾斜杠 | 生成 `handoff_url`；不设置时 Vercel 会用 `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL` 兜底，本地回退 `http://localhost:3000` |
 
 可选/按需：
 
@@ -75,8 +75,9 @@ Vercel 的 **Production** 环境至少需要下面三个：
 
 约束：
 
-- `PUBLIC_BASE_URL` 不设时，REST 建车返回的 `handoff_url` 是 `http://localhost:3000/c/...`，
-  在线上打不开。因此**第一次部署后必须补上它并重新部署一次**。
+- `PUBLIC_BASE_URL` 是显式覆盖，优先于 Vercel 平台注入的
+  `VERCEL_PROJECT_PRODUCTION_URL` / `VERCEL_URL`；生产仍建议显式设置，避免预览
+  域名或平台变量变化导致 `handoff_url` 漂移。本地不设置时回退 `http://localhost:3000`。
 - 变量值是秘密：不要写进 `.env`、README、提交记录或聊天记录；本仓库 `.env*` 已被忽略。
 - `TURSO_AUTH_TOKEN` 用 `never` 过期（默认）也可以；轮换时新建 token、覆盖 Vercel 变量、重新部署。
 
@@ -151,7 +152,7 @@ vercel --prod --yes --project agent-ready-shop --create-if-missing
 printf '%s' "$DATABASE_URL"     | vercel env add DATABASE_URL production
 printf '%s' "$TURSO_AUTH_TOKEN" | vercel env add TURSO_AUTH_TOKEN production
 
-# 首轮先不设 PUBLIC_BASE_URL
+# 首轮可不设 PUBLIC_BASE_URL（Vercel 会用平台 URL 兜底）
 vercel --prod --yes
 ```
 
@@ -160,7 +161,7 @@ vercel --prod --yes
 ```bash
 PROD_URL='https://agent-ready-shop-xxx.vercel.app'   # 换成上一步的真实域名
 printf '%s' "$PROD_URL" | vercel env add PUBLIC_BASE_URL production
-vercel --prod --yes                                  # 第二次部署，handoff_url 才会用线上域名
+vercel --prod --yes                                  # 第二次部署，显式 PUBLIC_BASE_URL 生效
 ```
 
 如果变量已存在，加 `--force`：
