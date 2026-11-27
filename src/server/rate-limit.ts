@@ -20,7 +20,7 @@
  * 语义取舍（有意为之）：
  * - 被拒绝的请求也计数。故事 21 要求限流触发时留下计数；固定窗口不会因为
  *   多计数而被拖长，所以没有副作用。
- * - 幂等重放（同一个 `Idempotency-Key` 返回已有车）同样消耗配额：限流发生在
+ * - 幂等重放（同一个 `Idempotency-Key` 返回已有车）同样消耗额度：限流发生在
  *   调用建车服务之前，不为了放行重放而先查幂等账本（那会多一次读，且把
  *   「先限流还是先幂等」的顺序变复杂）。阈值 5 次/分钟对正常双击完全无感。
  */
@@ -118,7 +118,7 @@ export function clientKeyFromRequest(request: Request): string {
   return SHARED_CLIENT_KEY;
 }
 
-export interface ConsumeCartCreationQuotaInput {
+export interface ConsumeCartCreationRateLimitInput {
   db: Database;
   /** 显式时钟；测试注入固定时刻来验证窗口边界。 */
   now: Date;
@@ -128,7 +128,7 @@ export interface ConsumeCartCreationQuotaInput {
   limits?: CartCreateRateLimits;
 }
 
-export interface CartCreationQuotaDecision {
+export interface CartCreationRateLimitDecision {
   allowed: boolean;
   /** 被拒时：距离最近一个能放行的窗口还有多少秒（>= 1）；放行时为 0。 */
   retryAfterSeconds: number;
@@ -142,15 +142,15 @@ function windowStartMs(nowMs: number, windowMs: number): number {
 }
 
 /**
- * 计一次配额并判定是否放行。
+ * 计一次额度并判定是否放行。
  *
  * 两个窗口都在同一个写事务里 UPSERT；先计数再判定，因此阈值 5 表示「前 5 次
  * 放行、第 6 次拒绝」。事务返回决策而不是抛错，保证被拒绝的请求也把计数提交
  * 下来（服务端日志能看到攻击/误配置的规模）。
  */
-export async function consumeCartCreationQuota(
-  input: ConsumeCartCreationQuotaInput,
-): Promise<CartCreationQuotaDecision> {
+export async function consumeCartCreationRateLimit(
+  input: ConsumeCartCreationRateLimitInput,
+): Promise<CartCreationRateLimitDecision> {
   const limits = input.limits ?? DEFAULT_CART_CREATE_RATE_LIMITS;
   const nowMs = input.now.getTime();
 

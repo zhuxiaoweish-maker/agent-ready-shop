@@ -29,7 +29,7 @@ import {
   parseWith,
   readJsonBody,
 } from '../errors';
-import { clientKeyFromRequest, consumeCartCreationQuota } from '../rate-limit';
+import { clientKeyFromRequest, consumeCartCreationRateLimit } from '../rate-limit';
 import { assertWebEntry, type RouteContext } from './http';
 
 /** REST 公开入口的渠道，写死在 handler 里，不接受任何外部输入。 */
@@ -44,7 +44,7 @@ const REST_CHANNEL = 'web' as const;
  *   Reservation，也不会锁住库存；这是本端点最关键的顺序。
  * - 计数键是客户端 IP（`X-Forwarded-For` 首段 → `X-Real-IP` → 共享桶），
  *   两个窗口（分钟突发 / 小时总量）在同一个写事务里计数。
- * - 幂等重放同样消耗一次配额：限流先于幂等查找，正常双击（阈值 5 次/分钟）
+ * - 幂等重放同样消耗一次额度：限流先于幂等查找，正常双击（阈值 5 次/分钟）
  *   完全无感；不为了放行重放而先查一次幂等账本。
  * - 请求体/幂等键校验失败（400）不计数，因为请求没有走到建车路径。
  */
@@ -58,27 +58,27 @@ export async function handleCreateCart(
 
     const now = deps.now();
     const clientKey = clientKeyFromRequest(request);
-    const quota = await consumeCartCreationQuota({
+    const rateLimit = await consumeCartCreationRateLimit({
       db: deps.db,
       now,
       clientKey,
       limits: deps.rateLimits,
     });
-    if (!quota.allowed) {
+    if (!rateLimit.allowed) {
       // 服务端留下计数与阈值判定（故事 21）；响应体仍走统一错误信封，
-      // 不带剩余配额细节，只带 Retry-After。
+      // 不带剩余额度细节，只带 Retry-After。
       console.warn(
         JSON.stringify({
           type: 'rate_limit',
           scope: 'cart_create',
           client_key: clientKey,
-          counts: quota.counts,
-          retry_after_seconds: quota.retryAfterSeconds,
+          counts: rateLimit.counts,
+          retry_after_seconds: rateLimit.retryAfterSeconds,
           at: now.toISOString(),
         }),
       );
       throw new ApiError('RATE_LIMITED', '建立购物车太频繁，请稍后再试', 429, {
-        'retry-after': String(quota.retryAfterSeconds),
+        'retry-after': String(rateLimit.retryAfterSeconds),
       });
     }
 
