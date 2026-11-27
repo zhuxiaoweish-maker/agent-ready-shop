@@ -67,3 +67,46 @@ depends_on:
 - **T2（依賴 T0/T1）文檔與收尾**：本 spec、`DECISIONS.md`（D-24／D-23 註記）、`docs/specs/0003-*.md` 追加第三輪後記、`docs/prototypes/checkout-v2/README.md` 更新、測試計數同步。寫作用域：`docs/specs/**`、`DECISIONS.md`、`docs/prototypes/**`、`GLOSSARY.md`。
 
 每票一個 fresh implementer 子 agent、各自 worktree，寫作用域互不重疊。
+
+---
+
+## 實現後記（2026-11-27）
+
+> 本節記錄落地事實與口徑，不改寫上面的驗收條件；截圖／錄屏回饋的視覺驗收由使用者手動完成（AGENTS 硬規則 2）。
+
+### 1. 落地範圍
+
+- **前端（T1）**：`fix/checkout-round3` 三個 commit（`ca40485` 移除手動填寫旁路、`1c496f3` 移除本機儲存揭露與裝置措辭、`31e4ddc` 返回連結上移），merge `8cb2c95` 進 `feat/storefront-ui`。
+- **收尾**：`c8f0f97` 清掉手動表單删除後的死代碼（`canSubmitCheckout` / `checkoutFieldLengthError` 與 5 條斷言，測試 393 → 388）；`6af089b` 返回連結與標題間距對齊原型（`flex-col gap-0.5` / 2px）；`025f77e` 清除確認正文與確認按鈕文案對齊原型。
+- **原型（T0）**：`fix/checkout-round3-proto` commit `a2d2b44`（merge `c33aae5`），Open Design run `2e79b5c1-f4cf-4a2c-8417-575e50113319`（`succeeded`），產物 `docs/prototypes/checkout-v2/checkout-v2.html`（57,567 bytes / 1,413 行，sha256 `c483f158…`）；`README.md` 追加「第三輪修正」與更新驗收步驟。**原型待使用者手動驗收**。
+- **文檔（T2）**：`docs/checkout-round3` commit `5b11b9b`（merge `dc20c1c`）：spec 0003 §7、D-23 註記、GLOSSARY、architecture、api 同步；另有 README `a03d551`、計數同步 `16b460b`、DECISIONS D-24 `5408302`、本 spec `ae2fa3f`、issue #13。
+
+### 2. 口徑落地
+
+- 「改為手動填寫」入口與內嵌表單整條刪除（`ManualRecipientSection`、`values`/`manualErrors`/`updateField`/`handleFormSubmit`、`CheckoutAddressMode`/`initialCheckoutAddressMode`、hook 的 `mode`/`storageAvailable`/`setMode`）；收件人輸入只剩地址管理 sheet 的新增／編輯表單。空地址卡點擊直接開「新增收貨地址」。
+- 地址卡 footer、`clearNote`、以及刪除／清除／toast 中的裝置措辭全部移除；現行文案：清除列表按鈕與確認按鈕「清除所有收貨地址」、確認標題「清除所有收貨地址？」、正文「N 筆地址會全部刪除，無法復原。」、單條刪除「刪除後無法復原。」、toast「已清除所有收貨地址」。
+- 地址簿存儲位置不變：仍只寫 `localStorage`（key `shepherd.address-book.v1`，上限 10 條）；服務端無地址接口；`localStorage` 不可用時留在記憶體、寫入失敗被吞掉，成交路徑不受影響。
+- 「← 回到購物車」移到「結帳」`h1` 之前、同一左對齊容器（原型 `.page-head` 的縱向結構），href 仍為 `/c/<token>`。
+- 頁面可見文案不含「此裝置／這台裝置／僅儲存」；D-12 的 AI 痕跡守衛不受影響。
+
+### 3. 測試與 gates
+
+- `pnpm test`：**24 files / 388 tests** 全綠（impl 分支 393，收尾清死代碼後 388）；`pnpm typecheck`、`pnpm build`、`bash scripts/check-pricing-guard.sh` 均通過（在乾淨 worktree 對合併後 HEAD 跑）。
+- 文案守衛測試：D-24 全量字串掃描（不含裝置字樣）、D-12 AI 字樣掃描、清除／刪除文案逐字斷言、無地址 → 不可提交、選中地址 → recipient 只含該條。
+- 實現頁面 SSR 抽查（非原型自動化驗證）：「僅儲存在此裝置」「這台裝置」「改為手動填寫」在 checkout HTML 中 0 次；返回連結在 `h1` 之前。UI 視覺仍由使用者手動驗收。
+
+### 4. 偏差與取捨
+
+- **死代碼清理**：手動表單刪除後 `canSubmitCheckout` / `checkoutFieldLengthError` 只剩測試在用，一併刪除（測試 393 → 388），不留「有測試的孤兒 API」。
+- **`isStorageAvailable` 保留**：`address-book-storage` 的存儲探測函數仍有自身測試，但結帳 hook 已不再調用；保留為存儲模組的邊界 API，未從 storage 模組刪除。
+- **`recipient-fields.tsx`**：只更新兩處過時註解，組件仍供地址 sheet 表單使用。
+- **清除確認按鈕**：原型把確認按鈕也改成「清除所有收貨地址」，實現跟隨原型（原計劃只改列表按鈕）；正文與按鈕均以原型為準。
+- **遠端地址簿**：本輪不做（D-24：無帳號體系，遠端化是半成品；遠端／跨裝置／登入另開 spec）。
+
+### 5. 已知限制
+
+- 地址仍以明文存在 `localStorage`，且頁面不再揭露；共用電腦／裝置丟失的風險由使用者明確接受（D-24）。
+- 換裝置／換瀏覽器／清快取拿不到地址；地址簿上限 10 條不變。
+- `localStorage` 不可用時地址只活到本次頁面卸載；重新載入後消失。
+- 無 JS 仍無法成交（D-13 既有設計，非本輪引入）。
+- 原型与實現的視覺驗收由使用者手動完成；agent 未開瀏覽器驗證原型。
