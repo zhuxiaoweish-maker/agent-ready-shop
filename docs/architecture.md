@@ -1,6 +1,6 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（100 个测试通过）；标 🔲 的是尚未落地。
+> 状态：已实现的部分与代码一致（259 个测试通过）；标 🔲 的是尚未落地。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -56,6 +56,7 @@
 | `get_cart` | `carts.get` + 重新报价 | `GET /api/carts/[id]` |
 | `update_cart` | `cart-update` | `PATCH /api/carts/[id]` |
 | —（刻意不存在） | `handoff.confirm` | `POST /api/handoffs/[token]/confirm` |
+| —（刻意不存在） | `handoff.cancel` | `POST /api/handoffs/[token]/cancel` |
 
 **成交动作只存在于 REST 一侧**，且要求 `recipient` + 同源校验（`Origin` / `Sec-Fetch-Site`）。AI 助理能把事情办到「车建好、库存留住、链接给出」，最后一下由人点。这是 ADR 0007 的接口级表达。
 
@@ -126,7 +127,7 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 |---|---|---|
 | `/` | 商品列表（搜索 + 排序，2 列 / 4 列网格） | 🔲 |
 | `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论 | 🔲 |
-| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：只核对金额，零个资 | ✅ 四态页面 |
+| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：只核对金额，零个资；收据在 30 分钟窗口内可取消 | ✅ 四态页面 |
 | `/c/[token]/checkout` | 下单页：收货信息 + 金额摘要 + 确认付款；车不可成交时 302 回购物车页 | 🔲 |
 | `/api/**` | REST + MCP | ✅ |
 
@@ -141,6 +142,8 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 | 库存不足 | `INSUFFICIENT_STOCK`，不落车、不留预留 |
 | 报价过期 | `QUOTE_EXPIRED`，页面自动重新报价并要求再确认 |
 | 重复确认 | 幂等返回同一订单（200），不重复扣库存 |
+| 取消超窗 | `CANCEL_WINDOW_CLOSED`（409），订单仍 `confirmed`、库存不回池 |
+| 重复取消 | 幂等返回同一张已取消订单（200），库存只回一次 |
 | 建车重放但内容不同 | `IDEMPOTENCY_CONFLICT`（409） |
 | 商品暂未开售 / 售罄 | 不可加购；agent 收到 `available: 0` + 原因 |
 | 无限库存商品 | 不产生预留，永不售罄 |
@@ -175,7 +178,7 @@ GitHub ──▶ Vercel（Next.js, nodejs runtime）
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
-## 12. 测试策略（已落地 100 个）
+## 12. 测试策略（已落地 259 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
@@ -205,5 +208,5 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 1. 🔲 **UI 落地**：列表 / 详情 / 交接页三态，视觉基线已定（汪喵风橙色）。
 2. 🔲 **更高级的防刷**：建车频率限制已落地（spec 0002：网页入口两窗口 + 429，计数落库）；验证码/设备指纹与 MCP 侧配额仍未做，后者需要真实凭证体系。
 3. 🔲 **部署实测**：Vercel + Turso 真实跑一次，并用外部 agent 连 MCP 走一遍。
-4. 🔲 **取消订单**：`cancel_deadline` 字段已在模型里，用例未实现。
+4. ✅ **取消订单**：`cancel_deadline` 为唯一窗口依据，领域用例 `src/domain/order-cancel.ts`（状态迁移 + 按 `order_items` 回池 + 幂等），入口 `POST /api/handoffs/[token]/cancel`，页面在收据态；不产生退款记录（模拟付款）。
 5. 🔲 **README / AI_WORKFLOW / SHARE**：交付文档尚未动笔。

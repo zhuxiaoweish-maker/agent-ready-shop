@@ -22,6 +22,7 @@ import {
   ProductNotReservableError,
   ReservationExpiredError,
 } from '../domain/cart-service';
+import { OrderCancelWindowClosedError } from '../domain/order-cancel';
 
 const DEFAULT_STATUS: Record<ApiErrorCode, number> = {
   INVALID_INPUT: 400,
@@ -35,6 +36,7 @@ const DEFAULT_STATUS: Record<ApiErrorCode, number> = {
   CART_NOT_CONVERTIBLE: 409,
   PRODUCT_NOT_RESERVABLE: 409,
   IDEMPOTENCY_CONFLICT: 409,
+  CANCEL_WINDOW_CLOSED: 409,
   RATE_LIMITED: 429,
   INTERNAL: 500,
 };
@@ -103,6 +105,11 @@ export function normalizeError(error: unknown): ApiError {
     // 预留过期与报价过期是两件事：前者是 24h 库存占用到点，后者是 30min
     // 报价失效（D-02 / D-03）。这里不合并，避免调用方误以为还能原价成交。
     return new ApiError('RESERVATION_EXPIRED', error.message);
+  }
+  if (error instanceof OrderCancelWindowClosedError) {
+    // 与 CART_NOT_CONVERTIBLE 分开：这张订单曾经可以取消，只是窗口关了，
+    // 调用方不该据此判断「车不能成交」（story 39）。
+    return new ApiError('CANCEL_WINDOW_CLOSED', error.message);
   }
 
   return new ApiError('INTERNAL', '服务器内部错误');

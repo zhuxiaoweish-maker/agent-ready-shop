@@ -21,6 +21,11 @@
  * 以及改车失败的错误码文案。编辑能力的判定集中在这里，客户端组件只按模型
  * 渲染与发 PATCH；数量上限从 availability 派生，页面不重算库存规则。
  *
+ * receipt 态带取消模型（spec 0002「取消 Order」）：`canCancel` 只在订单仍
+ * confirmed 且 `now <= cancel_deadline` 时为真（与领域层共用
+ * `domain/cancellation.ts` 的纯规则），并给出窗口剩余时间、超窗解释与已取消
+ * 说明。取消成功后同一条链接由服务端重渲染成「已取消」的收据，金额快照不变。
+ *
  * 刻意不渲染每行小计：Cart / Order 的 DTO 都没有行小计字段，而「单价 × 数量」
  * 属于金额运算，与「页面零金额运算」是硬冲突。行内展示「單價 NT$X・× N」，
  * 逐行核对由五段金额与商品行明细共同承担（不新增 DTO 字段，见 spec Out of Scope）。
@@ -32,6 +37,10 @@ import type { HandoffPreview } from '../../contracts/handoff';
 import type { OrderDto } from '../../contracts/order';
 import type { ProductDto } from '../../contracts/product';
 import type { QuoteDto } from '../../contracts/quote';
+import {
+  cancelWindowRemainingMinutes,
+  isWithinCancelWindow,
+} from '../../domain/cancellation';
 import { PRICING_THRESHOLDS } from '../../domain/pricing';
 import { formatTWD } from '../../lib/money';
 import { CATALOG_COPY } from './catalog';
@@ -133,6 +142,31 @@ export interface HandoffReceiptItem {
   quantityLabel: string;
 }
 
+/**
+ * 收据态上的取消模型（spec 0002「取消 Order」，页面接入归 spec 0001）。
+ *
+ * 判定只有一条：订单仍 `confirmed` 且 `now <= cancel_deadline`
+ * （`domain/cancellation.ts` 的纯规则，领域用例用的是同一份实现）。
+ * `now` 由页面注入，模型不读系统时钟，所以窗口文案可以单测。
+ *
+ * 已取消是绝对状态：`canCancel === false` 且给 `cancelledLabel`；窗口已关但
+ * 订单仍 confirmed 时给 `closedLabel`，说明为什么没有按钮。
+ */
+export interface HandoffReceiptCancel {
+  /** POST 目标；token 只用于拼路径，不渲染成可见文本。 */
+  endpoint: string;
+  canCancel: boolean;
+  ctaLabel: string;
+  /** 请求进行中的按钮文案。 */
+  busyLabel: string;
+  /** 窗口内：「30 分鐘內可取消（剩 28 分）」；其余为 null。 */
+  windowLabel: string | null;
+  /** 仍 confirmed 但窗口已关：一句解释；其余为 null。 */
+  closedLabel: string | null;
+  /** 已取消：一句状态说明；其余为 null。 */
+  cancelledLabel: string | null;
+}
+
 export interface HandoffMobileBar {
   label: string;
   totalLabel: string;
@@ -175,6 +209,7 @@ export interface HandoffReceiptState {
     title: string;
     declaration: string;
   };
+  cancel: HandoffReceiptCancel;
   back: HandoffCta;
 }
 
@@ -236,7 +271,9 @@ export const HANDOFF_COPY = {
   voidTitle: '這輛購物車已被作廢',
   voidMessage: '無法成交。請重新建立一輛購物車。',
   receiptBadge: '已完成',
+  cancelledBadge: '已取消',
   receiptSubtitle: '訂單已成立・請保存此連結，永久有效',
+  cancelledSubtitle: '訂單已取消・請保存此連結，永久有效',
   receiptItemsTitle: '成交明細',
   receiptAmountsTitle: '金額',
   recipientTitle: '收件資訊',
@@ -247,6 +284,34 @@ export const HANDOFF_COPY = {
   quantity: (value: number) => `× ${value}`,
   count: (value: number) => `共 ${value} 件`,
   announceReceipt: '已完成・此連結永久有效',
+  announceCancelled: '已取消・此連結永久有效',
+  /**
+   * 取消模型（spec 0002）。窗口分鐘數取自订单快照
+   * （`cancel_deadline − created_at`），不在文案里写死 30；权威值始终是
+   * 每张订单自己的 `cancel_deadline`。
+   */
+  cancel: {
+    cta: '取消訂單',
+    busy: '取消中…',
+    window: (windowMinutes: number, remainingMinutes: number) =>
+      `${windowMinutes} 分鐘內可取消（剩 ${remainingMinutes} 分）`,
+    /** 订单快照的截止时刻不可解析时的退路：只说能取消，不编造分钟数。 */
+    windowUnknown: '在取消期限內可取消',
+    closed: (windowMinutes: number) =>
+      `已超過 ${windowMinutes} 分鐘的取消期限，這張訂單不能再取消。`,
+    closedUnknown: '已超過取消期限，這張訂單不能再取消。',
+    cancelled: '這張訂單已取消，商品數量已回到可售庫存。',
+    /** POST 取消失败的错误码 → 人话；未列出的码落到 fallback。 */
+    errors: {
+      CANCEL_WINDOW_CLOSED: '已超過取消期限，這張訂單不能取消。庫存沒有變動。',
+      WEB_ONLY: '這個操作只接受來自本商店頁面的請求，請重新整理頁面再試一次。',
+      CART_NOT_CONVERTIBLE: '這輛購物車沒有可取消的訂單。',
+      CART_NOT_FOUND: '找不到這張訂單，請重新開啟交接連結。',
+      INVALID_INPUT: '請求格式不正確，請重新整理後再試一次。',
+      INTERNAL: '取消失敗，請稍後再試一次。',
+      fallback: '取消沒有完成，請重新整理後再試一次。',
+    },
+  },
   validityUnknown: '報價有效期資訊不可用',
   validity: (clock: string, minutes: number | null) =>
     minutes === null
@@ -296,6 +361,21 @@ export function updateCartErrorMessage(code: string | null | undefined): string 
   }
   const messages: Readonly<Record<string, string>> = HANDOFF_COPY.editor.errors;
   return messages[code] ?? HANDOFF_COPY.editor.errors.fallback;
+}
+
+/**
+ * 取消失败的错误码 → 人话（收据页的取消岛用）。
+ *
+ * 覆盖取消端点当前可能返回的业务码；`CANCEL_WINDOW_CLOSED` 与
+ * `CART_NOT_CONVERTIBLE` 各有独立文案（story 39：过期不该被说成「不能成交」）。
+ * 未知码（契约只增不改）落到显式兜底，不允许渲染空串。
+ */
+export function cancelOrderErrorMessage(code: string | null | undefined): string {
+  if (code === null || code === undefined) {
+    return HANDOFF_COPY.cancel.errors.fallback;
+  }
+  const messages: Readonly<Record<string, string>> = HANDOFF_COPY.cancel.errors;
+  return messages[code] ?? HANDOFF_COPY.cancel.errors.fallback;
 }
 
 /** 同时具备五段金额字段的两种快照：Quote 与 Order.pricing。 */
@@ -602,7 +682,83 @@ function buildReview(
   };
 }
 
-function buildReceipt(order: OrderDto): HandoffReceiptState {
+/** 窗口分钟数：从订单快照的 `cancel_deadline − created_at` 派生（不写死 30）。 */
+function cancelWindowMinutesOf(order: OrderDto): number | null {
+  const deadlineMs = new Date(order.cancel_deadline).getTime();
+  const createdMs = new Date(order.created_at).getTime();
+  if (!Number.isFinite(deadlineMs) || !Number.isFinite(createdMs)) return null;
+  const minutes = Math.round((deadlineMs - createdMs) / 60_000);
+  return minutes > 0 ? minutes : null;
+}
+
+/**
+ * 取消模型：窗口内给剩余时间，超窗给解释，已取消给状态说明。
+ *
+ * 窗口判定与剩余分钟都来自 `domain/cancellation.ts`（与领域用例同一份实现），
+ * `now` 由页面注入——同一个 now 总是得到同一段文案。
+ */
+function buildCancel(
+  token: string,
+  order: OrderDto,
+  now: Date,
+): HandoffReceiptCancel {
+  const base = {
+    endpoint: `/api/handoffs/${encodeURIComponent(token)}/cancel`,
+    ctaLabel: HANDOFF_COPY.cancel.cta,
+    busyLabel: HANDOFF_COPY.cancel.busy,
+  };
+
+  if (order.status === 'cancelled') {
+    return {
+      ...base,
+      canCancel: false,
+      windowLabel: null,
+      closedLabel: null,
+      cancelledLabel: HANDOFF_COPY.cancel.cancelled,
+    };
+  }
+
+  const deadlineMs = new Date(order.cancel_deadline).getTime();
+  const nowMs = now.getTime();
+  const windowMinutes = cancelWindowMinutesOf(order);
+  const canCancel = isWithinCancelWindow(
+    { status: order.status, cancelDeadlineMs: deadlineMs },
+    nowMs,
+  );
+
+  if (canCancel) {
+    return {
+      ...base,
+      canCancel: true,
+      windowLabel:
+        windowMinutes === null
+          ? HANDOFF_COPY.cancel.windowUnknown
+          : HANDOFF_COPY.cancel.window(
+              windowMinutes,
+              cancelWindowRemainingMinutes(deadlineMs, nowMs),
+            ),
+      closedLabel: null,
+      cancelledLabel: null,
+    };
+  }
+
+  return {
+    ...base,
+    canCancel: false,
+    windowLabel: null,
+    closedLabel:
+      windowMinutes === null
+        ? HANDOFF_COPY.cancel.closedUnknown
+        : HANDOFF_COPY.cancel.closed(windowMinutes),
+    cancelledLabel: null,
+  };
+}
+
+function buildReceipt(
+  token: string,
+  order: OrderDto,
+  now: Date,
+): HandoffReceiptState {
   const rows: { label: string; value: string }[] = [
     { label: HANDOFF_COPY.recipientLabels.name, value: order.recipient.name },
     { label: HANDOFF_COPY.recipientLabels.phone, value: order.recipient.phone },
@@ -615,23 +771,30 @@ function buildReceipt(order: OrderDto): HandoffReceiptState {
     });
   }
 
+  const cancelled = order.status === 'cancelled';
+
   return {
     kind: 'receipt',
-    announce: HANDOFF_COPY.announceReceipt,
-    badge: HANDOFF_COPY.receiptBadge,
+    announce: cancelled
+      ? HANDOFF_COPY.announceCancelled
+      : HANDOFF_COPY.announceReceipt,
+    badge: cancelled ? HANDOFF_COPY.cancelledBadge : HANDOFF_COPY.receiptBadge,
     title: order.order_no,
-    subtitle: HANDOFF_COPY.receiptSubtitle,
+    subtitle: cancelled
+      ? HANDOFF_COPY.cancelledSubtitle
+      : HANDOFF_COPY.receiptSubtitle,
     itemsTitle: HANDOFF_COPY.receiptItemsTitle,
     items: buildReceiptItems(order),
     unitPriceLabel: HANDOFF_COPY.unitPrice,
     summary: buildSummary(order.pricing, HANDOFF_COPY.receiptAmountsTitle),
     recipient: { title: HANDOFF_COPY.recipientTitle, rows },
     // 刻意不展示 created_channel / checkout_channel：渠道是内部记账字段。
-    // 也刻意没有取消动作：取消用例本期未实现（story 65）。
     payment: {
       title: HANDOFF_COPY.paymentTitle,
       declaration: HANDOFF_COPY.paymentDeclaration,
     },
+    // 取消模型只在收据上；窗口内才有按钮，已取消 / 超窗只给一句说明。
+    cancel: buildCancel(token, order, now),
     back: {
       label: HANDOFF_COPY.backToProducts,
       href: '/',
@@ -662,7 +825,7 @@ function buildNotice(kind: 'empty_cart' | 'void'): HandoffEmptyState | HandoffVo
 export function buildHandoffView(input: HandoffViewModelInput): HandoffPageState {
   const { cart, order } = input.preview;
 
-  if (order !== null) return buildReceipt(order);
+  if (order !== null) return buildReceipt(input.token, order, input.now);
   if (cart.state === 'void') return buildNotice('void');
   if (cart.items.length === 0) return buildNotice('empty_cart');
   return buildReview(

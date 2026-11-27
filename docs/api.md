@@ -26,6 +26,7 @@
 | PATCH | `/api/carts/[id]` | 改车（绝对清单） | **web** | 预留同步调整；省略的商品即移除；只接受网页来源，跨站 `403 WEB_ONLY` |
 | GET | `/api/handoffs/[token]` | 交接链接预览 | web | 已成交时 `order` 非 null（收据） |
 | POST | `/api/handoffs/[token]/confirm` | **唯一成交入口** | **web** | 必须带 `recipient`；只接受网页来源 |
+| POST | `/api/handoffs/[token]/cancel` | 取消成交（30 分钟窗口） | **web** | 只接受网页来源；按 `order_items` 回池；重复取消幂等 |
 | GET | `/c/[token]` | 人类永久链接页（购物车四态） | web | 页面（可核对 / 空车 / 已作废 / 收据），不是 JSON；安全头见 §1.4 |
 | POST | `/api/mcp` | 远程 MCP | **agent** | 见 §2 |
 
@@ -67,7 +68,7 @@ ADR 0003 要求交接链接**永久可达**。自 ticket #3 起 `/c/<token>` 是
 
 | 状态 | 判定 | 页面内容 |
 | --- | --- | --- |
-| 收据 | `order` 非 null | 订单编号 + 成交快照（五段金额取 `order.pricing`）+ 掩码收件信息 + 模拟付款声明；不显示取消按钮与渠道字段 |
+| 收据 | `order` 非 null | 订单编号 + 成交快照（五段金额取 `order.pricing`）+ 掩码收件信息 + 模拟付款声明；**30 分钟窗口内**多一个「取消訂單」按钮与剩余时间（`cancel_deadline`），超窗只解释期限已过，已取消只给状态说明；不显示渠道字段 |
 | 已作废 | `cart.state === 'void'` | 作废说明 +「回到商品頁」 |
 | 空车 | 没有商品行 | 空车说明 +「回到商品頁」 |
 | 可核对 | 其余 | 商品明细（数量可 −/+、移除）+ 五段金额 + 报价有效期 +「前往結帳」（链接到 `/c/<token>/checkout`）；数量变化后由服务端重新报价并提示「已重新報價」 |
@@ -106,6 +107,14 @@ Cache-Control: no-store
 - 同一个车重复确认返回**同一张订单**（`created: false`，HTTP 200），库存不重复扣。
 - 已成交的车即使报价早已过期，也返回原订单，而不是 `QUOTE_EXPIRED`——否则重复提交会表现为「订单不见了」。
 
+**取消成交**（`POST /api/handoffs/[token]/cancel`）
+
+- 取消是**绝对状态**：重复调用返回同一张已取消的订单（HTTP 200，响应无 `created` 字段），库存只回池一次。
+- 窗口以 `orders.cancel_deadline` 为唯一依据（成交时写死，不重算 30 分钟）：`now <= cancel_deadline` 可取消，超过返回 `409 CANCEL_WINDOW_CLOSED`。
+- 已经取消的订单不再判窗口：窗口过后的重复取消仍幂等返回 200，而不是 `CANCEL_WINDOW_CLOSED`。
+- 回池按 `order_items.quantity` 加回 `products.stock`；`stock = -1`（无限库存）不回池。
+- `pricing` 五段、`order_items`、`cancel_deadline`、收件人都是成交快照，取消只写 `orders.status`；Cart 保持 `converted`（一辆 Cart 只成交一次）。
+
 ### 1.6 报价过期的判定
 
 `GET /api/handoffs/[token]` 与 `GET /api/carts/[id]` 每次读取都会把当前报价落一份到 `quotes` 表，返回的 `cart.quote.id` 就是这份快照。
@@ -120,11 +129,11 @@ Cache-Control: no-store
 
 过期后顾客重新打开链接即得到新报价（新 `quote.id`），再确认即可。这正是 D-02 的「链接永久可达、成交效力受报价有效期约束」。
 
-### 1.7 网页写入口只接受网页来源（确认 / 改车）
+### 1.7 网页写入口只接受网页来源（确认 / 取消 / 改车）
 
-网页写入口共用 `assertWebEntry`（`src/server/rest/http.ts`），在读取请求体与写库之前检查；目前覆盖 `POST /api/handoffs/[token]/confirm`（成交）与 `PATCH /api/carts/[id]`（改车）。以后再有网页写端点，直接复用同一个函数，不要复制第二份来源判定。
+网页写入口共用 `assertWebEntry`（`src/server/rest/http.ts`），在读取请求体与写库之前检查；目前覆盖 `POST /api/handoffs/[token]/confirm`（成交）、`POST /api/handoffs/[token]/cancel`（取消）与 `PATCH /api/carts/[id]`（改车）。以后再有网页写端点，直接复用同一个函数，不要复制第二份来源判定。
 
-判定规则（两个端点一致）：
+判定规则（三个端点一致）：
 
 - `Sec-Fetch-Site: cross-site` / `none` → 拒绝；
 - `Origin`（或退一步的 `Referer`）必须与本服务同 host（兼容 `X-Forwarded-Host`）；
@@ -165,6 +174,10 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/confirm" \
   -H 'content-type: application/json' \
   -H "origin: $BASE" \
   -d '{"recipient":{"name":"王小明","phone":"0912-345-678","address":"台北市某路 1 號"},"quote_id":"qte_xxx"}'
+
+# 取消（30 分钟窗口内；curl 同样必须带 Origin，否则 403 WEB_ONLY）
+curl -sS -X POST "$BASE/api/handoffs/<token>/cancel" \
+  -H "origin: $BASE"
 ```
 
 ### 1.9 契约要点（字段）
@@ -178,6 +191,8 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/confirm" \
 | Order | `id`、`order_no`、`cart_id`、`status`、`created_channel`、`checkout_channel`、`items[]`、`pricing`（五段 + `quote_id`）、`recipient`（**掩码**）、`payment`、`cancel_deadline`、`created_at` |
 | Availability | `product_id`、`price`、`stock`、`reserved`、`available`（无限时为 `null`）、`unlimited`、`reservable`、`sale_starts_at` |
 
+取消端点（`POST /api/handoffs/[token]/cancel`）的响应是 **`{ order, as_of }`**：`order` 与确认端点同一形状，状态位变成 `cancelled`，金额与 `cancel_deadline` 原样保留；不带 `created`（取消不创建资源，也没有「新建 / 命中幂等」的语义差异）。
+
 **刻意不返回**：`margin_rate`、`recommendation_score`。搜索结果的顺序就是唯一的排序线索（D-06「接口零线索」）。
 
 ### 1.10 可直接粘贴到 README 的片段
@@ -187,8 +202,10 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/confirm" \
 
 - REST（网页入口，channel = web）：`/api/products`、`/api/products/[id]`、
   `/api/products/[id]/reviews`、`/api/availability`、`/api/carts`、
-  `/api/carts/[id]`、`/api/handoffs/[token]`、`/api/handoffs/[token]/confirm`
-- 人类交接链接：`/c/<token>`（永久可达；购物车页四态，成交后同一条链接变收据）
+  `/api/carts/[id]`、`/api/handoffs/[token]`、`/api/handoffs/[token]/confirm`、
+  `/api/handoffs/[token]/cancel`
+- 人类交接链接：`/c/<token>`（永久可达；购物车页四态，成交后同一条链接变收据；
+  收据在 30 分钟窗口内可取消，取消后同一条链接变「已取消」收据）
 - 远程 MCP（agent 入口，channel = agent）：`/api/mcp`，七个工具：
   `search_products`、`get_product`、`check_availability`、`get_reviews`、
   `create_cart`、`get_cart`、`update_cart`。没有成交工具：成交只能由人打开
@@ -302,15 +319,16 @@ curl -sS https://<host>/api/mcp \
 | --- | --- | --- |
 | `INVALID_INPUT` | 400 | 请求体 / 查询参数 / 请求头不合法；包含客户端自报 `channel`、缺少 `Idempotency-Key`、缺 `recipient`、未知字段 |
 | `UNAUTHORIZED` | 401 | 配置了 `MCP_API_KEY` 但凭证不对 |
-| `WEB_ONLY` | 403 | 网页写端点（改车 / 确认）被非网页来源调用；车内容与预留均不变 |
+| `WEB_ONLY` | 403 | 网页写端点（改车 / 确认 / 取消）被非网页来源调用；车内容、订单与库存均不变 |
 | `CART_NOT_FOUND` | 404 | 车或交接链接 token 不存在 |
 | `PRODUCT_NOT_FOUND` | 404 | 商品不存在 |
 | `INSUFFICIENT_STOCK` | 409 | 可售量不足；建车/改车整笔回滚，不落库 |
 | `PRODUCT_NOT_RESERVABLE` | 409 | 暂未开售（`price=0`）、售罄或未到开卖时刻 |
 | `QUOTE_EXPIRED` | 409 | 报价超过 30 分钟；重新打开链接取新报价后再确认 |
 | `RESERVATION_EXPIRED` | 409 | 24h 预留已到期，无法成交 |
-| `CART_NOT_CONVERTIBLE` | 409 | 车已作废或为空，不能成交 |
+| `CART_NOT_CONVERTIBLE` | 409 | 车已作废或为空，不能成交；取消时表示「这辆车没有可取消的订单」 |
 | `IDEMPOTENCY_CONFLICT` | 409 | 同一把幂等键配了不同内容/渠道 |
+| `CANCEL_WINDOW_CLOSED` | 409 | 超过 30 分钟取消窗口；订单仍 `confirmed`、库存不回池 |
 | `RATE_LIMITED` | 429 | 网页建车超过频率限制（按客户端 IP 的分钟/小时两个窗口）；响应带 `Retry-After`，不产生 Cart 与预留 |
 | `INTERNAL` | 500 | 未预期错误；详情只进服务端日志 |
 
@@ -342,15 +360,16 @@ pnpm dev           # http://localhost:3000
 ## 5. 测试
 
 ```bash
-pnpm test        # vitest：领域层原有 47 个 + 接口层 53 个（共 100）
+pnpm test        # vitest：259 个用例 / 15 个文件
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 ```
 
 接口层测试位置：
 
-- `src/app/api/__tests__/`：REST（建车幂等、库存不足、改车预留同步、报价过期、重复确认、网页来源校验、搜索加权与字段泄漏）；
+- `src/app/api/__tests__/`：REST（建车幂等、库存不足、改车预留同步、报价过期、重复确认、取消窗口与库存回池、网页来源校验、搜索加权与字段泄漏）；
 - `src/mcp/tools.test.ts`：工具清单断言（恰好 7 个、出现 `confirm|place|order|pay|checkout` 即失败）、工具描述、写工具幂等键、MCP 与 REST 同价、跨入口渠道与 95 折不变量。
+- `src/domain/order-cancel.test.ts`：取消用例（窗口内回池数量、无限库存不回池、重复取消只回一次、超窗拒绝、快照不变、Cart 不回退）。
 
 测试使用临时 libSQL 文件与可拨动时钟（`src/server/testing.ts`），不会碰 `data/dev.db`。
 
@@ -367,3 +386,5 @@ pnpm build       # next build
 7. **限流按 IP 不按人**：没有账号体系，同一 NAT / 代理出口后的多个顾客共享一个桶；取不到 IP（无 `X-Forwarded-For` 也没有 `X-Real-IP`）时所有请求退化成一个固定共享桶（宁可更严）。
 8. **`X-Forwarded-For` 需由可信代理注入**：应用不校验来源头真伪。自建反向代理时必须确保外部无法伪造该头，否则限流键可被绕过——这是「按 IP 而不是按身份」的已知边界，不是 bug。
 9. **限流计数落库、固定窗口**：多实例共享同一张表；窗口按 UTC 分钟/小时起点对齐（不是滚动窗口），跨窗口边界可能出现短时双倍突发；过期行在每次读写的同一事务里惰性删除，没有后台作业。远端 Turso 的并发语义与本地文件锁不同，极端并发下计数可能少算——不做分布式锁（spec 0002 Out of Scope）。
+10. **取消窗口以 `cancel_deadline` 为准**：窗口长度只在成交那一刻写一次（现状 30 分钟），取消时不重算；取消不产生退款记录（付款是模拟的），也不回滚 Quote——只改 `orders.status` 并把 `order_items` 的数量加回 `products.stock`。
+11. **取消没有单独的并发保护**：回池与状态迁移在同一个 `BEGIN IMMEDIATE` 事务里，本地 SQLite 上重复/并发取消只会生效一次；远端 Turso 并发下仍以「第二个事务读到 cancelled 后走幂等分支」为准，不做分布式锁（与确认成交同一已知边界）。
