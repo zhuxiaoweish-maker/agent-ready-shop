@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react';
-import { STORE_SHELL_COPY, STORE_SHELL_HREFS } from './copy';
-import { SearchIcon } from './icons';
+import type { HeaderCartSummary } from '../_view-models/header-cart';
+import {
+  HEADER_ACTIONS_COPY,
+  STORE_SHELL_COPY,
+  STORE_SHELL_HREFS,
+} from './copy';
+import { headerIconButtonClass } from './header-actions-style';
+import { HeaderCart } from './header-cart';
+import { MemberIcon, SearchIcon } from './icons';
 
 /**
  * 四个页面共用的一条店铺外壳：公告条 → header → main → footer。
@@ -14,8 +21,16 @@ import { SearchIcon } from './icons';
  * 两种模式都保留橙色公告条（购物车/下单页需要把报价有效期放在这里，见 D-12），
  * 公告内容由页面通过 `announce` 插槽传入 —— 外壳不产生任何金额、时间或状态文案。
  *
- * 刻意没有的东西：会员/购物车图标、分类导航。它们没有对应路由，做成 `href="#"`
- * 就是死链；等对应页面存在后再由设计评审决定是否加回。
+ * 页头右侧动作区（spec 0005 / D-25，视觉唯一来源
+ * `docs/prototypes/header-actions/header-actions.html`）：
+ * - default：搜寻 pill → 会员 → 购物车；
+ * - document：会员 → 购物车（单据页刻意不放搜寻，见原型 §04）；
+ * - 会员是占位 `<button>`：无点击行为、无路由、不做禁用灰（D-25 的已知死控件）；
+ * - 购物车是 `header-cart` 客户端岛：document 页由 `headerCart` 传入已知
+ *   token + 件数，default 页不传，由岛在挂载后读 sessionStorage 解析。
+ *
+ * 仍然刻意没有的东西：分类导航（没有对应路由，加了就是死链）、独立 `/cart`
+ * 路由与会员功能。
  */
 export type StoreShellVariant = 'default' | 'document';
 
@@ -25,6 +40,12 @@ export interface StoreShellProps {
   announce?: ReactNode;
   /** 页尾附加说明（例如「此連結永久有效」），显示在版权行之前。 */
   footerNote?: ReactNode;
+  /**
+   * 页头购物车状态：
+   * - document 页传入服务器已知的 token 与件数（0 = 空车，不可点）；
+   * - default 页省略，由 `header-cart` 客户端岛在挂载后解析。
+   */
+  headerCart?: HeaderCartSummary | null;
   children: ReactNode;
 }
 
@@ -32,6 +53,7 @@ export function StoreShell({
   variant = 'default',
   announce,
   footerNote,
+  headerCart,
   children,
 }: StoreShellProps) {
   const isDocument = variant === 'document';
@@ -74,16 +96,28 @@ export function StoreShell({
             </span>
           </a>
 
-          {showCatalogChrome ? (
-            <a
-              href={STORE_SHELL_HREFS.search}
-              aria-label={STORE_SHELL_COPY.searchAriaLabel}
-              className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-ds bg-pill px-3 text-[12.5px] tracking-[0.02em] text-cocoa transition-colors hover:bg-badge-neutral hover:text-brown-ink max-[379px]:px-2.5"
+          <div className="flex shrink-0 items-center gap-1">
+            {showCatalogChrome ? (
+              <a
+                href={STORE_SHELL_HREFS.search}
+                aria-label={STORE_SHELL_COPY.searchAriaLabel}
+                className="inline-flex h-[34px] shrink-0 items-center gap-1.5 rounded-ds bg-pill px-3 text-[12.5px] tracking-[0.02em] text-cocoa transition-colors hover:bg-badge-neutral hover:text-brown-ink max-[379px]:px-2.5"
+              >
+                <SearchIcon />
+                <span className="max-[379px]:hidden">{STORE_SHELL_COPY.search}</span>
+              </a>
+            ) : null}
+
+            <button
+              type="button"
+              aria-label={HEADER_ACTIONS_COPY.memberAriaLabel}
+              className={headerIconButtonClass(false)}
             >
-              <SearchIcon />
-              <span className="max-[379px]:hidden">{STORE_SHELL_COPY.search}</span>
-            </a>
-          ) : null}
+              <MemberIcon />
+            </button>
+
+            <HeaderCart serverCart={headerCart} />
+          </div>
         </div>
       </header>
 

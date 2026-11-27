@@ -14,6 +14,8 @@
  *   忘掉它并静默新建一辆；其它失败保留当前车、给人话，按钮可重试；
  * - 单件商品在车里的总数量上限 10（与「单次最多 10 件」同一口径）；到上限时
  *   不发请求，明确告知「数量没有变更」；
+ * - 加购成功后派发 `shepherd:cart-changed`（detail = 交接 token + 品项行数），
+ *   页头购物车岛据此即时更新角标；事件不是资料源，派发失败不影响加购；
  * - `Idempotency-Key` 只在建车时使用，且**建车成功后轮换**：双击/失败重试复用
  *   同一把钥匙（不会建出两辆车），旧车失效后再建车用新钥匙（不会拿回旧车）。
  *
@@ -39,11 +41,14 @@ import {
   mergeAddToCartItems,
   type CartMergeLine,
 } from '../../_view-models/cart-merge';
+import {
+  CART_CHANGED_EVENT,
+  HANDOFF_TOKEN_STORAGE_KEY,
+  readCartItemCount,
+  type CartChangedDetail,
+} from '../../_view-models/header-cart';
 
 const COPY = PRODUCT_DETAIL_COPY;
-
-/** 当前标签页的交接链接 token；只存 token（URL 即凭证），不存个资。 */
-const CART_TOKEN_STORAGE_KEY = 'shepherd.handoff_token';
 
 export interface AddToCartProps {
   productId: string;
@@ -108,7 +113,7 @@ function readCartPreview(payload: unknown): CartPreview | null {
 
 function readStoredCartToken(): string | null {
   try {
-    return window.sessionStorage.getItem(CART_TOKEN_STORAGE_KEY);
+    return window.sessionStorage.getItem(HANDOFF_TOKEN_STORAGE_KEY);
   } catch {
     // 隐私模式等禁用存储的环境：退化成「每次都新建一辆车」，不阻塞加购。
     return null;
@@ -117,7 +122,7 @@ function readStoredCartToken(): string | null {
 
 function writeStoredCartToken(token: string): void {
   try {
-    window.sessionStorage.setItem(CART_TOKEN_STORAGE_KEY, token);
+    window.sessionStorage.setItem(HANDOFF_TOKEN_STORAGE_KEY, token);
   } catch {
     // 存不下就退化成一次一件；加购本身已经成功了。
   }
@@ -125,9 +130,26 @@ function writeStoredCartToken(token: string): void {
 
 function clearStoredCartToken(): void {
   try {
-    window.sessionStorage.removeItem(CART_TOKEN_STORAGE_KEY);
+    window.sessionStorage.removeItem(HANDOFF_TOKEN_STORAGE_KEY);
   } catch {
     // 忽略：读回时拿不到就没有车，与清空等价。
+  }
+}
+
+/**
+ * 加購成功後通知頁頭購物車島（spec 0005）：
+ * 事件名與 payload 形狀由 `_view-models/header-cart` 共用，島端會容錯解析；
+ * 派發失敗不影響加購結果（事件只是頁頭的即時更新，不是資料來源）。
+ */
+function announceCartChanged(token: string, count: number): void {
+  try {
+    window.dispatchEvent(
+      new CustomEvent<CartChangedDetail>(CART_CHANGED_EVENT, {
+        detail: { token, count },
+      }),
+    );
+  } catch {
+    // 事件监听器抛错不应把已成功的加购变成错误态：页头顶多慢一拍更新。
   }
 }
 
@@ -237,6 +259,10 @@ export function AddToCart({
       handoffUrl === null
         ? token
         : (tokenFromHandoffUrl(handoffUrl) ?? token);
+    // 頁頭角標口徑是「品項行數」（cart.items.length），不是數量合計；
+    // PATCH 回應是 CartDto，解析不到時退回本次送出的絕對清單行數。
+    const itemCount = readCartItemCount(patchPayload) ?? merged.items.length;
+    announceCartChanged(nextToken, itemCount);
     return {
       kind: 'added',
       notice: cartNotice(nextToken, merged.totalQuantity, merged.capped),
@@ -269,6 +295,8 @@ export function AddToCart({
       return { kind: 'failed' };
     }
 
+    // 新建的车只有本次这一行；响应解析不到时按 1 行处理。
+    announceCartChanged(token, readCartItemCount(payload) ?? 1);
     // 建车成功后轮换幂等键：旧车失效后再建车不会拿回同一辆。
     setIdempotencyKey(crypto.randomUUID());
     return { kind: 'created', token, notice: cartNotice(token, amount, false) };

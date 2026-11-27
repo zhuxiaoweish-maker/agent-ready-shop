@@ -3,11 +3,13 @@ import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import type {
   HandoffEmptyState,
+  HandoffPageState,
   HandoffReceiptState,
   HandoffReviewState,
   HandoffVoidState,
 } from '../../_view-models/handoff';
 import { buildHandoffView, HANDOFF_COPY } from '../../_view-models/handoff';
+import type { HeaderCartSummary } from '../../_view-models/header-cart';
 import { AmountRows } from '../../_components/amount-rows';
 import { StoreShell } from '../../_components/store-shell';
 import { getAvailability } from '../../../server/availability';
@@ -91,22 +93,52 @@ export default async function HandoffPage({ params }: HandoffPageProps) {
     now,
   });
 
+  // 頁頭購物車（spec 0005）：四態都指向同一條交接連結；件數與頁面「共 N 件」
+  // 同源（review = 車的品項行數、receipt = 訂單行數、空車 / 作廢 = 0）。
+  const headerCart = headerCartFor(view, token);
+
   switch (view.kind) {
     case 'receipt':
-      return <ReceiptPage view={view} />;
+      return <ReceiptPage view={view} headerCart={headerCart} />;
     case 'review':
-      return <ReviewPage view={view} />;
+      return <ReviewPage view={view} headerCart={headerCart} />;
     case 'empty_cart':
     case 'void':
-      return <NoticePage view={view} />;
+      return <NoticePage view={view} headerCart={headerCart} />;
+  }
+}
+
+function headerCartFor(
+  view: HandoffPageState,
+  token: string,
+): HeaderCartSummary {
+  switch (view.kind) {
+    case 'review':
+    case 'receipt':
+      return { href: `/c/${token}`, count: view.items.length };
+    case 'empty_cart':
+    case 'void':
+      // 空車不可點、無角標（原型 §04 B1）；仍保留連結資料，未來若要開放
+      // 空車頁可只改渲染規則。
+      return { href: `/c/${token}`, count: 0 };
   }
 }
 
 // ── 可核对态（review） ────────────────────────────────────────────────
 
-function ReviewPage({ view }: { view: HandoffReviewState }) {
+function ReviewPage({
+  view,
+  headerCart,
+}: {
+  view: HandoffReviewState;
+  headerCart: HeaderCartSummary;
+}) {
   return (
-    <StoreShell variant="document" announce={view.announce}>
+    <StoreShell
+      variant="document"
+      announce={view.announce}
+      headerCart={headerCart}
+    >
       <div className="mb-4.5 flex items-baseline justify-between gap-3">
         <h1 className="text-title-lg font-bold tracking-[0.03em] text-brown-ink">
           {view.title}
@@ -179,9 +211,19 @@ function ReviewPage({ view }: { view: HandoffReviewState }) {
 
 // ── 收据态（receipt） ─────────────────────────────────────────────────
 
-function ReceiptPage({ view }: { view: HandoffReceiptState }) {
+function ReceiptPage({
+  view,
+  headerCart,
+}: {
+  view: HandoffReceiptState;
+  headerCart: HeaderCartSummary;
+}) {
   return (
-    <StoreShell variant="document" announce={view.announce}>
+    <StoreShell
+      variant="document"
+      announce={view.announce}
+      headerCart={headerCart}
+    >
       <article
         aria-labelledby="receipt-title"
         className="mx-auto max-w-[720px] rounded-ds border border-line bg-card px-[18px] pt-[26px] pb-6 md:px-10 md:pt-9 md:pb-8"
@@ -315,11 +357,17 @@ function ReceiptSection({
 
 // ── 空车 / 已作废 ─────────────────────────────────────────────────────
 
-function NoticePage({ view }: { view: HandoffEmptyState | HandoffVoidState }) {
+function NoticePage({
+  view,
+  headerCart,
+}: {
+  view: HandoffEmptyState | HandoffVoidState;
+  headerCart: HeaderCartSummary;
+}) {
   const isVoid = view.kind === 'void';
 
   return (
-    <StoreShell variant="document" announce={null}>
+    <StoreShell variant="document" announce={null} headerCart={headerCart}>
       <div
         className={
           isVoid
