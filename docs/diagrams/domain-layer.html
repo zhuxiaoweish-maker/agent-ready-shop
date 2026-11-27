@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#FBFAF7;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+  .wrap{padding:38px 44px 28px}
+  h1{font-size:25px;margin:0 0 4px;color:#212121}
+  .sub{font-size:13.5px;color:#777;margin-bottom:20px}
+  svg{display:block}
+</style>
+<div class="wrap">
+  <h1>領域層：兩個純函數模組 + 一個事務邊界</h1>
+  <div class="sub">規則是純的（可單測、可重放），只有一個模組碰 IO。時間一律由呼叫方注入。</div>
+  <svg width="1190" height="700" viewBox="0 0 1190 700" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="m" markerWidth="9" markerHeight="9" refX="6.5" refY="3" orient="auto"><path d="M0,0 L0,6 L6.5,3 z" fill="#6C5C53"/></marker>
+    </defs>
+
+    <!-- pricing -->
+    <rect x="0" y="0" width="360" height="300" rx="7" fill="#FFF9EE" stroke="#E8C9A0" stroke-width="1.3"/>
+    <text x="18" y="30" font-size="17" fill="#212121">pricing.ts</text><text x="140" y="30" font-size="12" fill="#A08150">194 行 · 純函數</text>
+    <text x="18" y="56" font-size="13" fill="#6C5C53">唯一的金額出口</text>
+    <g font-size="12.5" fill="#444">
+      <text x="18" y="86">quote({ items, channel, now }) → Quote</text>
+      <text x="18" y="110" fill="#7A653D">A 滿千折百 → B 運費 → C 95 折</text>
+      <text x="18" y="130" fill="#7A653D">門檻判定用折前 S；全鏈只取整一次</text>
+      <text x="18" y="158" fill="#7A653D">回傳五段：subtotal / thresholdDiscount</text>
+      <text x="18" y="176" fill="#7A653D">shipping(負數) / agentDiscount / total</text>
+      <text x="18" y="204" fill="#8A5A00">邊界：空車直接回 0，不套 B</text>
+      <text x="18" y="222" fill="#8A5A00">shipping=0 顯式寫 0，避免 -0</text>
+      <text x="18" y="250" fill="#8A5A00">非法輸入丟 TypeError / RangeError</text>
+      <text x="18" y="278" fill="#7C8894">測試 19 個：八個金額向量 + 屬性不變量</text>
+    </g>
+
+    <!-- inventory -->
+    <rect x="400" y="0" width="360" height="300" rx="7" fill="#fff" stroke="#DED7CC" stroke-width="1.3"/>
+    <text x="418" y="30" font-size="17" fill="#212121">inventory.ts</text><text x="556" y="30" font-size="12" fill="#7C8894">153 行 · 純函數</text>
+    <text x="418" y="56" font-size="13" fill="#6C5C53">可售量與預留壽命的唯一定義</text>
+    <g font-size="12.5" fill="#444">
+      <text x="418" y="86">availableQty(product, reservations, now)</text>
+      <text x="418" y="110" fill="#5B6670">= max(0, stock − Σ 未過期且未消耗的預留)</text>
+      <text x="418" y="134" fill="#5B6670">stock = -1 → Infinity（無限庫存）</text>
+      <text x="418" y="162">isReservationActive / activeReservedQty</text>
+      <text x="418" y="186" fill="#5B6670">過期與已消耗都不計入 → 惰性自癒</text>
+      <text x="418" y="214">isReservable(product, now)</text>
+      <text x="418" y="238" fill="#5B6670">price=0（未開賣）／stock=0（售罄）／未到開賣時刻</text>
+      <text x="418" y="262" fill="#8A5A00">reservationExpiry(createdAt, policy)</text><text x="418" y="280" fill="#8A5A00">24h 只存在策略表，函數體不硬編碼</text>
+      <text x="418" y="294" fill="#7C8894">測試 13 個：哨兵值、過期邊界、無限庫存</text>
+    </g>
+
+    <!-- cart-service -->
+    <rect x="800" y="0" width="390" height="300" rx="7" fill="#EFF4FA" stroke="#BBD0E5" stroke-width="1.4"/>
+    <text x="818" y="30" font-size="17" fill="#212121">cart-service.ts</text><text x="992" y="30" font-size="12" fill="#5B7A96">821 行 · 有事務</text>
+    <text x="818" y="56" font-size="13" fill="#3D5A75">唯一允許 IO 的領域模組</text>
+    <g font-size="12.5" fill="#33465A">
+      <text x="818" y="86">createCartWithReservations(input, db)</text>
+      <text x="818" y="108" fill="#5B7086">冪等鍵命中 → 直接回同一個車</text>
+      <text x="818" y="126" fill="#5B7086">校驗 isReservable → 讀預留 → availableQty</text>
+      <text x="818" y="144" fill="#5B7086">不足則整筆失敗（不部分成功）</text>
+      <text x="818" y="172">convertCartToOrder(input, db)</text>
+      <text x="818" y="194" fill="#5B7086">單一事務：驗報價 → 扣庫存 → 建訂單</text>
+      <text x="818" y="212" fill="#5B7086">→ 預留標 consumed → cart = converted</text>
+      <text x="818" y="240" fill="#8A5A00">BEGIN IMMEDIATE：檢查與寫入不分離</text>
+      <text x="818" y="264" fill="#8A5A00">金額一律來自 pricing.quote()，此層不算錢</text>
+      <text x="818" y="288" fill="#7C8894">測試 13 個：冪等、超賣、重複轉單</text>
+    </g>
+
+    <!-- arrows -->
+    <line x1="800" y1="120" x2="766" y2="120" stroke="#6C5C53" stroke-width="1.5" marker-end="url(#m)"/>
+    <line x1="800" y1="170" x2="766" y2="170" stroke="#6C5C53" stroke-width="1.5" marker-end="url(#m)"/>
+    <text x="700" y="150" font-size="11.5" fill="#8A7A6D">呼叫純函數</text>
+
+    <!-- db connection -->
+    <rect x="800" y="316" width="390" height="52" rx="6" fill="#F2F2F0" stroke="#D6D2C8"/>
+    <text x="818" y="340" font-size="13" fill="#2A2A2A">db（Drizzle + libSQL）</text>
+    <text x="818" y="358" font-size="11.5" fill="#5B6670">事務由 cart-service 開；pricing / inventory 完全不知道資料庫存在</text>
+    <line x1="995" y1="300" x2="995" y2="314" stroke="#6C5C53" stroke-width="1.5" marker-end="url(#m)"/>
+
+    <!-- invariants -->
+    <rect x="0" y="336" width="770" height="176" rx="7" fill="#fff" stroke="#DED7CC"/>
+    <text x="18" y="364" font-size="15" fill="#212121">六條不變量（都被測試釘住）</text>
+    <g font-size="12.5" fill="#444">
+      <text x="18" y="392">① 對帳：subtotal = thresholdDiscount + shipping + agentDiscount + total（shipping 以負數記帳）</text>
+      <text x="18" y="416">② 唯一取整點在 C；web 渠道 total = subtotal − thresholdDiscount + shippingFee</text>
+      <text x="18" y="440">③ AI 恆不高於網頁：agent total = floor(web total × 95 ÷ 100)</text>
+      <text x="18" y="464">④ 可售量永不为負；無限庫存永不售罄且不產生預留</text>
+      <text x="18" y="488">⑤ 同一冪等鍵 → 同一個車；同一車重複轉單 → 同一張訂單、庫存只扣一次</text>
+      <text x="18" y="508" fill="#8A5A00">⑥ TTL 只存在策略表：v1 是 24h 一行設定，改分級不必動函數體</text>
+    </g>
+
+    <!-- errors -->
+    <rect x="790" y="384" width="400" height="128" rx="7" fill="#fff" stroke="#DED7CC"/>
+    <text x="808" y="410" font-size="15" fill="#212121">錯誤即契約</text>
+    <g font-size="12" fill="#5B6670">
+      <text x="808" y="434">CartServiceError</text>
+      <text x="824" y="452">├ CartValidationError</text><text x="1000" y="452">├ ProductNotFoundError</text>
+      <text x="824" y="470">├ ProductNotReservableError</text><text x="1000" y="470">├ InsufficientStockError</text>
+      <text x="824" y="488">├ CartNotFoundError</text><text x="1000" y="488">├ CartNotConvertibleError</text>
+      <text x="824" y="506">└ ReservationExpiredError</text>
+    </g>
+
+    <!-- critique -->
+    <rect x="0" y="530" width="1190" height="76" rx="7" fill="#FDECEC" stroke="#E4B4B0"/>
+    <text x="18" y="556" font-size="14" fill="#5A2220">已知的結構債</text>
+    <text x="18" y="578" font-size="12.5" fill="#7A4B47">cart-service.ts 821 行偏大：create / update / convert 三個用例擠在一個檔案。可拆成三個模組，共用同一組錯誤類與 dto。</text>
+    <text x="18" y="598" font-size="12.5" fill="#7A4B47">它同時做了「事務編排」與「一部分用例校驗」，未來若接 Postgres，事務細節需要再抽一層。</text>
+
+    <text x="0" y="640" font-size="12.5" fill="#6C5C53">依賴方向：server → domain → db。domain 不 import server；pricing / inventory 不 import db。</text>
+    <text x="0" y="662" font-size="12.5" fill="#6C5C53">CI 護欄：定價常量（0.95 / 95 / 990 / 1000）只許出現在 pricing.ts，其他檔案出現即建置失敗。</text>
+  </svg>
+</div>
+</html>

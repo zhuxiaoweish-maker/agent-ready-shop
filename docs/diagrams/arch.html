@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#FBFAF7;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+  .wrap{padding:40px 48px 32px}
+  h1{font-size:26px;margin:0 0 6px;color:#212121;letter-spacing:.01em}
+  .sub{font-size:14px;color:#777;margin-bottom:26px}
+  svg{display:block}
+</style>
+<div class="wrap">
+  <h1>分层架构：依赖只允许向下</h1>
+  <div class="sub">同一个 Next.js 工程承载网页、REST 与 MCP；入口层不含业务规则，领域层不碰 IO。</div>
+  <svg width="1180" height="700" viewBox="0 0 1180 700" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="arrow" markerWidth="10" markerHeight="10" refX="7" refY="3.2" orient="auto">
+        <path d="M0,0 L0,6.4 L7,3.2 z" fill="#6C5C53"/>
+      </marker>
+      <marker id="arrowLight" markerWidth="10" markerHeight="10" refX="7" refY="3.2" orient="auto">
+        <path d="M0,0 L0,6.4 L7,3.2 z" fill="#BEBEBE"/>
+      </marker>
+    </defs>
+
+    <!-- entry layer -->
+    <text x="0" y="24" font-size="13" fill="#A08B7E" letter-spacing=".08em">入口層 / app</text>
+    <g>
+      <rect x="0" y="36" width="300" height="86" rx="6" fill="#fff" stroke="#DED7CC"/>
+      <text x="20" y="66" font-size="16" fill="#212121">網頁頁面</text>
+      <text x="20" y="90" font-size="12.5" fill="#777">React Server Components</text>
+      <text x="20" y="108" font-size="12.5" fill="#777">只渲染 quote() 的分項</text>
+
+      <rect x="320" y="36" width="300" height="86" rx="6" fill="#fff" stroke="#DED7CC"/>
+      <text x="340" y="66" font-size="16" fill="#212121">REST · channel = web</text>
+      <text x="340" y="90" font-size="12.5" fill="#777">/api/products · carts · handoffs</text>
+      <text x="340" y="108" font-size="12.5" fill="#777">confirm 是唯一成交入口</text>
+
+      <rect x="640" y="36" width="300" height="86" rx="6" fill="#fff" stroke="#E8C9A0" stroke-width="1.4"/>
+      <text x="660" y="66" font-size="16" fill="#212121">MCP · channel = agent</text>
+      <text x="660" y="90" font-size="12.5" fill="#777">Streamable HTTP · 7 個工具</text>
+      <text x="660" y="108" font-size="12.5" fill="#777">刻意沒有成交工具</text>
+    </g>
+
+    <line x1="150" y1="128" x2="150" y2="176" stroke="#6C5C53" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <line x1="470" y1="128" x2="470" y2="176" stroke="#6C5C53" stroke-width="1.4" marker-end="url(#arrow)"/>
+    <line x1="790" y1="128" x2="790" y2="176" stroke="#6C5C53" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+    <!-- server layer -->
+    <text x="0" y="170" font-size="13" fill="#A08B7E" letter-spacing=".08em">用例層 / server</text>
+    <rect x="0" y="182" width="940" height="86" rx="6" fill="#fff" stroke="#DED7CC"/>
+    <text x="20" y="212" font-size="16" fill="#212121">catalog · carts · quotes · handoff · availability · cart-update</text>
+    <text x="20" y="236" font-size="12.5" fill="#777">編排用例、DTO 映射、錯誤碼映射；不含任何商業常量（沒有 0.95、沒有 990）</text>
+    <text x="20" y="256" font-size="12.5" fill="#777">重複建車 → 同一個車；重複確認 → 同一張訂單</text>
+
+    <line x1="470" y1="274" x2="470" y2="322" stroke="#6C5C53" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+    <!-- domain layer -->
+    <text x="0" y="316" font-size="13" fill="#A08B7E" letter-spacing=".08em">領域層 / domain（純函數）</text>
+    <g>
+      <rect x="0" y="328" width="300" height="104" rx="6" fill="#FFF9EE" stroke="#E8C9A0"/>
+      <text x="20" y="356" font-size="16" fill="#212121">pricing</text>
+      <text x="20" y="380" font-size="12.5" fill="#777">quote()：A → B → C</text>
+      <text x="20" y="398" font-size="12.5" fill="#777">全鏈唯一取整點</text>
+      <text x="20" y="416" font-size="12.5" fill="#A66B00">CI 守衛：常數只許出現在這裡</text>
+
+      <rect x="320" y="328" width="300" height="104" rx="6" fill="#fff" stroke="#DED7CC"/>
+      <text x="340" y="356" font-size="16" fill="#212121">inventory</text>
+      <text x="340" y="380" font-size="12.5" fill="#777">availableQty = 實庫存 − 未過期預留</text>
+      <text x="340" y="398" font-size="12.5" fill="#777">stock = -1 → 無限庫存</text>
+      <text x="340" y="416" font-size="12.5" fill="#777">過期靠惰性判斷，不需清掃任務</text>
+
+      <rect x="640" y="328" width="300" height="104" rx="6" fill="#fff" stroke="#DED7CC"/>
+      <text x="660" y="356" font-size="16" fill="#212121">cart-service</text>
+      <text x="660" y="380" font-size="12.5" fill="#777">事務邊界：建車 + 24h 預留</text>
+      <text x="660" y="398" font-size="12.5" fill="#777">轉單：扣庫存 → 建訂單 → 置 converted</text>
+      <text x="660" y="416" font-size="12.5" fill="#777">BEGIN IMMEDIATE，檢查與寫入不分離</text>
+    </g>
+
+    <line x1="470" y1="440" x2="470" y2="488" stroke="#6C5C53" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+    <!-- db layer -->
+    <text x="0" y="482" font-size="13" fill="#A08B7E" letter-spacing=".08em">資料層 / db</text>
+    <rect x="0" y="494" width="940" height="80" rx="6" fill="#fff" stroke="#DED7CC"/>
+    <text x="20" y="524" font-size="16" fill="#212121">Drizzle schema + libSQL（本地檔案 / 遠端 Turso）</text>
+    <text x="20" y="548" font-size="12.5" fill="#777">8 張表：products · reviews · carts · cart_items · reservations · quotes · orders · order_items</text>
+
+    <!-- contracts column -->
+    <rect x="980" y="36" width="200" height="538" rx="6" fill="#F3F1EA" stroke="#DED7CC"/>
+    <text x="1000" y="66" font-size="15" fill="#212121">contracts/</text>
+    <text x="1000" y="92" font-size="12.5" fill="#6C5C53">zod schema · DTO</text>
+    <text x="1000" y="112" font-size="12.5" fill="#777">信封 items / total /</text>
+    <text x="1000" y="130" font-size="12.5" fill="#777">next_cursor / as_of</text>
+    <text x="1000" y="158" font-size="12.5" fill="#6C5C53">被每一層引用</text>
+    <text x="1000" y="176" font-size="12.5" fill="#6C5C53">自己不引用任何層</text>
+    <line x1="960" y1="120" x2="978" y2="120" stroke="#BEBEBE" stroke-width="1.2" marker-end="url(#arrowLight)"/>
+    <line x1="960" y1="220" x2="978" y2="220" stroke="#BEBEBE" stroke-width="1.2" marker-end="url(#arrowLight)"/>
+    <line x1="960" y1="370" x2="978" y2="370" stroke="#BEBEBE" stroke-width="1.2" marker-end="url(#arrowLight)"/>
+
+    <!-- footline -->
+    <rect x="0" y="606" width="1180" height="64" rx="6" fill="#FDF5E6" stroke="#E8C9A0"/>
+    <text x="20" y="634" font-size="14" fill="#212121">三條已寫成 CI 事實的護欄</text>
+    <text x="20" y="656" font-size="12.5" fill="#6C5C53">① 定價常量守衛　② MCP 工具清單斷言（不得出現 confirm / place / pay）　③ channel 由入口判定，請求體自報即 400</text>
+  </svg>
+</div>
+</html>

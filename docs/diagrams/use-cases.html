@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#FBFAF7;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+  .wrap{padding:38px 44px 28px}
+  h1{font-size:25px;margin:0 0 4px;color:#212121}
+  .sub{font-size:13.5px;color:#777;margin-bottom:20px}
+  svg{display:block}
+</style>
+<div class="wrap">
+  <h1>核心用例地圖</h1>
+  <div class="sub">同一個用例，人走網頁、AI 走 MCP，落到同一份領域邏輯。藍＝人、橙＝AI、灰＝系統內部。</div>
+  <svg width="1190" height="660" viewBox="0 0 1190 660" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ar" markerWidth="9" markerHeight="9" refX="6.5" refY="3" orient="auto"><path d="M0,0 L0,6 L6.5,3 z" fill="#BEBEBE"/></marker>
+    </defs>
+
+    <!-- phase headers -->
+    <g font-size="14" fill="#212121">
+      <rect x="0" y="0" width="270" height="34" rx="5" fill="#F3F1EA" stroke="#DED7CC"/><text x="14" y="23">① 發現</text>
+      <rect x="290" y="0" width="290" height="34" rx="5" fill="#F3F1EA" stroke="#DED7CC"/><text x="304" y="23">② 建車與報價</text>
+      <rect x="600" y="0" width="290" height="34" rx="5" fill="#F3F1EA" stroke="#DED7CC"/><text x="614" y="23">③ 成交</text>
+      <rect x="910" y="0" width="280" height="34" rx="5" fill="#F3F1EA" stroke="#DED7CC"/><text x="924" y="23">④ 事後與營運</text>
+    </g>
+
+    <!-- phase 1 -->
+    <g font-size="12.5">
+      <rect x="0" y="48" width="270" height="72" rx="6" fill="#EFF4FA" stroke="#BBD0E5"/>
+      <text x="14" y="70" fill="#1F2A33">UC-01 顧客瀏覽商品列表</text>
+      <text x="14" y="90" fill="#5B6670" font-size="11.5">搜尋 + 排序（2／4 列網格）</text>
+      <text x="14" y="108" fill="#7C8894" font-size="11">GET /api/products</text>
+
+      <rect x="0" y="132" width="270" height="72" rx="6" fill="#FFF3E0" stroke="#E8C9A0"/>
+      <text x="14" y="154" fill="#3A2B12">UC-02 AI 搜尋商品</text>
+      <text x="14" y="174" fill="#7A653D" font-size="11.5">取得排序結果 + as_of</text>
+      <text x="14" y="192" fill="#A08150" font-size="11">MCP search_products</text>
+
+      <rect x="0" y="216" width="270" height="88" rx="6" fill="#EFF4FA" stroke="#BBD0E5"/>
+      <text x="14" y="238" fill="#1F2A33">UC-03 顧客看商品詳情</text>
+      <text x="14" y="258" fill="#5B6670" font-size="11.5">規格、可售量、全部評論</text>
+      <text x="14" y="276" fill="#7C8894" font-size="11">GET /api/products/[id]</text>
+      <text x="14" y="294" fill="#7C8894" font-size="11">＋ /reviews</text>
+
+      <rect x="0" y="316" width="270" height="88" rx="6" fill="#FFF3E0" stroke="#E8C9A0"/>
+      <text x="14" y="338" fill="#3A2B12">UC-04 AI 查規格與庫存</text>
+      <text x="14" y="358" fill="#7A653D" font-size="11.5">批量查可售量，附查詢時間</text>
+      <text x="14" y="376" fill="#A08150" font-size="11">MCP check_availability</text>
+      <text x="14" y="394" fill="#A08150" font-size="11">＋ get_reviews</text>
+    </g>
+
+    <!-- phase 2 -->
+    <g font-size="12.5">
+      <rect x="290" y="48" width="290" height="88" rx="6" fill="#FFF3E0" stroke="#E8C9A0" stroke-width="1.4"/>
+      <text x="304" y="70" fill="#3A2B12">UC-05 AI 建車並鎖庫存 24 小時</text>
+      <text x="304" y="90" fill="#7A653D" font-size="11.5">冪等鍵；從建車那一刻起硬預留</text>
+      <text x="304" y="108" fill="#A08150" font-size="11">MCP create_cart</text>
+      <text x="304" y="126" fill="#A08150" font-size="11">→ 回傳 handoff_url、報價、預留到期</text>
+
+      <rect x="290" y="148" width="290" height="72" rx="6" fill="#EFF4FA" stroke="#BBD0E5"/>
+      <text x="304" y="170" fill="#1F2A33">UC-06 顧客在網頁建車</text>
+      <text x="304" y="190" fill="#5B6670" font-size="11.5">與 AI 同一套領域邏輯</text>
+      <text x="304" y="208" fill="#7C8894" font-size="11">POST /api/carts</text>
+
+      <rect x="290" y="232" width="290" height="72" rx="6" fill="#F2F2F0" stroke="#D6D2C8"/>
+      <text x="304" y="254" fill="#2A2A2A">UC-07 修改購物車</text>
+      <text x="304" y="274" fill="#5B6670" font-size="11.5">絕對清單語意，預留同步調整</text>
+      <text x="304" y="292" fill="#7C8894" font-size="11">PATCH /api/carts/[id] · MCP update_cart</text>
+
+      <rect x="290" y="316" width="290" height="88" rx="6" fill="#F2F2F0" stroke="#D6D2C8"/>
+      <text x="304" y="338" fill="#2A2A2A">UC-08 取得最新報價</text>
+      <text x="304" y="358" fill="#5B6670" font-size="11.5">30 分鐘有效、全鏈唯一取整點</text>
+      <text x="304" y="376" fill="#7C8894" font-size="11">quote()：A→B→C</text>
+      <text x="304" y="394" fill="#7C8894" font-size="11">GET /api/carts/[id] · MCP get_cart</text>
+    </g>
+
+    <!-- phase 3 -->
+    <g font-size="12.5">
+      <rect x="600" y="48" width="290" height="72" rx="6" fill="#EFF4FA" stroke="#BBD0E5"/>
+      <text x="614" y="70" fill="#1F2A33">UC-09 打開交接連結</text>
+      <text x="614" y="90" fill="#5B6670" font-size="11.5">免登入、永久可達、三態同路由</text>
+      <text x="614" y="108" fill="#7C8894" font-size="11">GET /c/{token}</text>
+
+      <rect x="600" y="132" width="290" height="88" rx="6" fill="#EFF4FA" stroke="#BBD0E5" stroke-width="1.4"/>
+      <text x="614" y="154" fill="#1F2A33">UC-10 確認成交</text>
+      <text x="614" y="174" fill="#5B6670" font-size="11.5">收件資訊 + 驗報價 → 扣庫存 → 建訂單</text>
+      <text x="614" y="192" fill="#7C8894" font-size="11">POST /api/handoffs/{token}/confirm</text>
+      <text x="614" y="210" fill="#8A5A00" font-size="11">全系統唯一成交入口（AI 沒有這個工具）</text>
+
+      <rect x="600" y="232" width="290" height="72" rx="6" fill="#EFF4FA" stroke="#BBD0E5"/>
+      <text x="614" y="254" fill="#1F2A33">UC-11 查看收據</text>
+      <text x="614" y="274" fill="#5B6670" font-size="11.5">同一條永久連結變成訂單頁</text>
+      <text x="614" y="292" fill="#7C8894" font-size="11">GET /c/{token} → order</text>
+
+      <rect x="600" y="316" width="290" height="88" rx="6" fill="#FDECEC" stroke="#E4B4B0"/>
+      <text x="614" y="338" fill="#5A2220">UC-12 取消訂單（未實作 🔲）</text>
+      <text x="614" y="358" fill="#7A4B47" font-size="11.5">30 分鐘內無損取消，庫存回池</text>
+      <text x="614" y="376" fill="#9A6B67" font-size="11">cancel_deadline 已在模型裡</text>
+    </g>
+
+    <!-- phase 4 -->
+    <g font-size="12.5">
+      <rect x="910" y="48" width="280" height="88" rx="6" fill="#F2F2F0" stroke="#D6D2C8"/>
+      <text x="924" y="70" fill="#2A2A2A">UC-13 系統判定可售量</text>
+      <text x="924" y="90" fill="#5B6670" font-size="11.5">實庫存 − 未過期預留（惰性自癒）</text>
+      <text x="924" y="108" fill="#7C8894" font-size="11">availableQty()</text>
+      <text x="924" y="126" fill="#7C8894" font-size="11">stock = -1 → 無限庫存</text>
+
+      <rect x="910" y="148" width="280" height="72" rx="6" fill="#F2F2F0" stroke="#D6D2C8"/>
+      <text x="924" y="170" fill="#2A2A2A">UC-14 預留到期自動回池</text>
+      <text x="924" y="190" fill="#5B6670" font-size="11.5">不刪行、不靠定時任務</text>
+      <text x="924" y="208" fill="#7C8894" font-size="11">expires_at &lt;= now 即失效</text>
+
+      <rect x="910" y="232" width="280" height="88" rx="6" fill="#F2F2F0" stroke="#D6D2C8"/>
+      <text x="924" y="254" fill="#2A2A2A">UC-15 營運看渠道成效</text>
+      <text x="924" y="274" fill="#5B6670" font-size="11.5">AI 建車數 / 成交渠道分開統計</text>
+      <text x="924" y="292" fill="#7C8894" font-size="11">created_channel · checkout_channel</text>
+      <text x="924" y="310" fill="#7C8894" font-size="11">只讀 SQL，不做後台 UI</text>
+
+      <rect x="910" y="332" width="280" height="72" rx="6" fill="#F2F2F0" stroke="#D6D2C8"/>
+      <text x="924" y="354" fill="#2A2A2A">UC-16 客服查單</text>
+      <text x="924" y="374" fill="#5B6670" font-size="11.5">「我沒買這個」時查：誰建車、誰確認</text>
+      <text x="924" y="392" fill="#7C8894" font-size="11">訂單快照 + 兩個渠道欄位</text>
+    </g>
+
+    <!-- exceptions strip -->
+    <rect x="0" y="430" width="1190" height="86" rx="6" fill="#fff" stroke="#DED7CC"/>
+    <text x="16" y="456" font-size="14" fill="#212121">橫向用例（每個主流程都可能遇到）</text>
+    <g font-size="12" fill="#5B6670">
+      <text x="16" y="480">UC-17 庫存不足／售罄 → 拒絕加購並說明原因（INSUFFICIENT_STOCK）</text>
+      <text x="16" y="500">UC-18 報價過期 → 自動重新報價、要求再確認（QUOTE_EXPIRED）</text>
+      <text x="620" y="480">UC-19 重複請求 → 冪等鍵吸收，不重複建車／不重複扣庫存</text>
+      <text x="620" y="500">UC-20 渠道偽造 → 請求體自報 channel 一律 400（由入口判定）</text>
+    </g>
+
+    <!-- legend -->
+    <g font-size="11.5" fill="#777">
+      <rect x="0" y="540" width="12" height="12" rx="2" fill="#EFF4FA" stroke="#BBD0E5"/><text x="20" y="550">人（網頁）</text>
+      <rect x="110" y="540" width="12" height="12" rx="2" fill="#FFF3E0" stroke="#E8C9A0"/><text x="130" y="550">AI 助理（MCP）</text>
+      <rect x="270" y="540" width="12" height="12" rx="2" fill="#F2F2F0" stroke="#D6D2C8"/><text x="290" y="550">共用／系統內部</text>
+      <rect x="400" y="540" width="12" height="12" rx="2" fill="#FDECEC" stroke="#E4B4B0"/><text x="420" y="550">未實作</text>
+      <text x="0" y="580" font-size="12.5" fill="#6C5C53">28 個背景任務（預留回收、對帳、報表）刻意都不做成獨立用例：它們是上述用例的副作用，不靠定時任務。</text>
+      <text x="0" y="604" font-size="12.5" fill="#6C5C53">唯一需要人力介入的是 UC-15／UC-16：以只讀 SQL 交付，不做後台管理介面。</text>
+    </g>
+  </svg>
+</div>
+</html>

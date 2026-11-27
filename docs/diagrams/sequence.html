@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#FBFAF7;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+  .wrap{padding:40px 48px 32px}
+  h1{font-size:26px;margin:0 0 6px;color:#212121}
+  .sub{font-size:14px;color:#777;margin-bottom:24px}
+  svg{display:block}
+</style>
+<div class="wrap">
+  <h1>一次成交：AI 助理把事办到门口，人只按一下</h1>
+  <div class="sub">蓝色 = 只读查询；橙色 = 写操作；灰色 = 顾客侧动作。右侧是本链路生效的约束。</div>
+  <svg width="1180" height="700" viewBox="0 0 1180 700" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="a" markerWidth="9" markerHeight="9" refX="6.4" refY="3" orient="auto"><path d="M0,0 L0,6 L6.4,3 z" fill="#6C5C53"/></marker>
+      <marker id="ab" markerWidth="9" markerHeight="9" refX="6.4" refY="3" orient="auto"><path d="M0,0 L0,6 L6.4,3 z" fill="#3B6EA5"/></marker>
+      <marker id="ao" markerWidth="9" markerHeight="9" refX="6.4" refY="3" orient="auto"><path d="M0,0 L0,6 L6.4,3 z" fill="#C46A00"/></marker>
+      <marker id="ag" markerWidth="9" markerHeight="9" refX="6.4" refY="3" orient="auto"><path d="M0,0 L0,6 L6.4,3 z" fill="#8A8A8A"/></marker>
+    </defs>
+
+    <!-- lifelines -->
+    <g font-size="12.5" fill="#212121" text-anchor="middle">
+      <rect x="20" y="10" width="150" height="40" rx="5" fill="#F3F1EA" stroke="#DED7CC"/><text x="95" y="35">顧客</text>
+      <rect x="210" y="10" width="150" height="40" rx="5" fill="#F3F1EA" stroke="#DED7CC"/><text x="285" y="35">AI 助理</text>
+      <rect x="400" y="10" width="150" height="40" rx="5" fill="#FFF9EE" stroke="#E8C9A0"/><text x="475" y="35">MCP（agent）</text>
+      <rect x="590" y="10" width="170" height="40" rx="5" fill="#fff" stroke="#DED7CC"/><text x="675" y="35">用例層 server</text>
+      <rect x="800" y="10" width="150" height="40" rx="5" fill="#fff" stroke="#DED7CC"/><text x="875" y="35">DB（libSQL）</text>
+      <rect x="990" y="10" width="170" height="40" rx="5" fill="#EFF4FA" stroke="#BBD0E5"/><text x="1075" y="35">交接頁（web）</text>
+    </g>
+    <g stroke="#E2DCD2" stroke-width="1.1" stroke-dasharray="4 4">
+      <line x1="95" y1="50" x2="95" y2="660"/>
+      <line x1="285" y1="50" x2="285" y2="660"/>
+      <line x1="475" y1="50" x2="475" y2="660"/>
+      <line x1="675" y1="50" x2="675" y2="660"/>
+      <line x1="875" y1="50" x2="875" y2="660"/>
+      <line x1="1075" y1="50" x2="1075" y2="660"/>
+    </g>
+
+    <!-- messages -->
+    <g font-size="12.5" fill="#444">
+      <line x1="95" y1="88" x2="283" y2="88" stroke="#8A8A8A" stroke-width="1.4" marker-end="url(#ag)"/>
+      <text x="190" y="82" text-anchor="middle">「這三件幫我放進購物車」</text>
+
+      <line x1="285" y1="124" x2="473" y2="124" stroke="#3B6EA5" stroke-width="1.4" marker-end="url(#ab)"/>
+      <text x="380" y="118" text-anchor="middle">search_products / check_availability</text>
+      <line x1="475" y1="152" x2="673" y2="152" stroke="#3B6EA5" stroke-width="1.4" marker-end="url(#ab)"/>
+      <text x="575" y="146" text-anchor="middle">catalog · availability</text>
+      <line x1="675" y1="180" x2="873" y2="180" stroke="#3B6EA5" stroke-width="1.4" marker-end="url(#ab)"/>
+      <text x="775" y="174" text-anchor="middle">讀商品與可售量（帶 as_of）</text>
+
+      <line x1="285" y1="216" x2="473" y2="216" stroke="#C46A00" stroke-width="1.6" marker-end="url(#ao)"/>
+      <text x="380" y="210" text-anchor="middle">create_cart(items, idempotencyKey)</text>
+      <line x1="475" y1="244" x2="673" y2="244" stroke="#C46A00" stroke-width="1.6" marker-end="url(#ao)"/>
+      <text x="575" y="238" text-anchor="middle">carts.create</text>
+      <rect x="795" y="256" width="162" height="42" rx="4" fill="#FFF3E0" stroke="#E8C9A0"/>
+      <text x="876" y="274" font-size="12" text-anchor="middle" fill="#8A5A00">事務：建車 + 24h 預留</text>
+      <text x="876" y="290" font-size="11.5" text-anchor="middle" fill="#A08150">BEGIN IMMEDIATE</text>
+      <line x1="675" y1="298" x2="873" y2="298" stroke="#C46A00" stroke-width="1.6" marker-end="url(#ao)"/>
+
+      <line x1="475" y1="330" x2="287" y2="330" stroke="#C46A00" stroke-width="1.4" marker-end="url(#ao)"/>
+      <text x="380" y="324" text-anchor="middle">cart_id · quote(NT$2,574) · handoff_url</text>
+      <line x1="285" y1="362" x2="97" y2="362" stroke="#8A8A8A" stroke-width="1.4" marker-end="url(#ag)"/>
+      <text x="190" y="356" text-anchor="middle">「幫你備好了，點這裡確認」</text>
+
+      <line x1="95" y1="398" x2="1073" y2="398" stroke="#8A8A8A" stroke-width="1.4" marker-end="url(#ag)"/>
+      <text x="590" y="392" text-anchor="middle">打開永久連結 /c/{token}</text>
+
+      <line x1="1075" y1="430" x2="677" y2="430" stroke="#3B6EA5" stroke-width="1.4" marker-end="url(#ab)"/>
+      <text x="876" y="424" text-anchor="middle">GET /api/handoffs/{token}（報價 as_of · 30 分鐘）</text>
+
+      <line x1="95" y1="466" x2="1073" y2="466" stroke="#8A8A8A" stroke-width="1.4" marker-end="url(#ag)"/>
+      <text x="590" y="460" text-anchor="middle">填收件人 → 按「確認付款」</text>
+
+      <line x1="1075" y1="500" x2="677" y2="500" stroke="#C46A00" stroke-width="1.6" marker-end="url(#ao)"/>
+      <text x="876" y="494" text-anchor="middle">POST /confirm（冪等）</text>
+
+      <rect x="795" y="514" width="162" height="58" rx="4" fill="#FFF3E0" stroke="#E8C9A0"/>
+      <text x="876" y="532" font-size="11.5" text-anchor="middle" fill="#8A5A00">單一事務：驗報價 → 扣庫存</text>
+      <text x="876" y="548" font-size="11.5" text-anchor="middle" fill="#8A5A00">→ 建訂單 → cart=converted</text>
+      <text x="876" y="564" font-size="11" text-anchor="middle" fill="#A08150">重複呼叫回同一張單</text>
+      <line x1="675" y1="586" x2="873" y2="586" stroke="#C46A00" stroke-width="1.6" marker-end="url(#ao)"/>
+
+      <line x1="677" y1="618" x2="1073" y2="618" stroke="#C46A00" stroke-width="1.4" marker-end="url(#ao)"/>
+      <text x="875" y="612" text-anchor="middle">訂單收據（同一條 URL 變收據頁，永不 404）</text>
+    </g>
+
+    <!-- constraints -->
+    <rect x="0" y="668" width="1180" height="0" fill="none"/>
+  </svg>
+
+  <h1 style="margin-top:8px;font-size:22px">這條鏈上的四個約束</h1>
+  <div class="sub">每一個都能在程式碼裡指出位置。</div>
+  <svg width="1180" height="250" viewBox="0 0 1180 250" xmlns="http://www.w3.org/2000/svg">
+    <g font-size="13">
+      <rect x="0" y="0" width="280" height="108" rx="6" fill="#fff" stroke="#DED7CC"/>
+      <text x="18" y="28" font-size="15" fill="#212121">① AI 沒有成交工具</text>
+      <text x="18" y="52" fill="#777" font-size="12.5">工具清單恰好 7 個，assert 不含</text>
+      <text x="18" y="70" fill="#777" font-size="12.5">confirm / place / order / pay</text>
+      <text x="18" y="92" fill="#A66B00" font-size="12">→ 最後一下只能由人點</text>
+
+      <rect x="300" y="0" width="280" height="108" rx="6" fill="#fff" stroke="#DED7CC"/>
+      <text x="318" y="28" font-size="15" fill="#212121">② 寫操作必須冪等</text>
+      <text x="318" y="52" fill="#777" font-size="12.5">建車帶 idempotencyKey（UNIQUE）</text>
+      <text x="318" y="70" fill="#777" font-size="12.5">重複確認回同一張訂單</text>
+      <text x="318" y="92" fill="#A66B00" font-size="12">→ agent 重試不會扣兩次庫存</text>
+
+      <rect x="600" y="0" width="280" height="108" rx="6" fill="#fff" stroke="#DED7CC"/>
+      <text x="618" y="28" font-size="15" fill="#212121">③ 報價 30 分鐘，預留 24 小時</text>
+      <text x="618" y="52" fill="#777" font-size="12.5">確認時驗 quote.expires_at</text>
+      <text x="618" y="70" fill="#777" font-size="12.5">過期 → QUOTE_EXPIRED，重新報價</text>
+      <text x="618" y="92" fill="#A66B00" font-size="12">→ 不會用舊價成交</text>
+
+      <rect x="900" y="0" width="280" height="108" rx="6" fill="#fff" stroke="#DED7CC"/>
+      <text x="918" y="28" font-size="15" fill="#212121">④ 連結永久可達</text>
+      <text x="918" y="52" fill="#777" font-size="12.5">/c/{token} 不因過期 404</text>
+      <text x="918" y="70" fill="#777" font-size="12.5">成交後同一 URL 變收據</text>
+      <text x="918" y="92" fill="#A66B00" font-size="12">→ 顧客隨時回來查買了什麼</text>
+    </g>
+
+    <!-- state machines -->
+    <text x="0" y="150" font-size="15" fill="#212121">狀態機</text>
+    <g font-size="12.5">
+      <rect x="0" y="164" width="1180" height="1" fill="#DED7CC"/>
+      <text x="0" y="192" fill="#6C5C53">Cart</text>
+      <text x="70" y="192" fill="#444">open ──confirm──▶ converted　　open ──TTL／取消──▶ void</text>
+      <text x="0" y="216" fill="#6C5C53">Reservation</text>
+      <text x="120" y="216" fill="#444">active(expires_at) ──confirm──▶ consumed　　active ──時間到──▶ 失效（不刪行，惰性判斷）</text>
+      <text x="0" y="240" fill="#6C5C53">Quote</text>
+      <text x="70" y="240" fill="#444">fresh(as_of + 30min) ──▶ expired（confirm 時校驗）</text>
+    </g>
+  </svg>
+</div>
+</html>
