@@ -35,24 +35,28 @@ async function countOf(table: typeof products | typeof reviews): Promise<number>
 }
 
 describe('seedDatabase()：data/products.json', () => {
-  it('灌入 31 件商品与 54 条评论，哨兵字段原样落库', async () => {
+  it('灌入 90 件真实商品与 200 条评论，哨兵字段原样落库', async () => {
     const first = await seedDatabase(ctx.handle.db);
 
-    expect(first.insertedProducts).toBe(31);
-    expect(first.insertedReviews).toBe(54);
-    expect(await countOf(products)).toBe(31);
-    expect(await countOf(reviews)).toBe(54);
+    expect(first.insertedProducts).toBe(90);
+    expect(first.insertedReviews).toBe(200);
+    expect(await countOf(products)).toBe(90);
+    expect(await countOf(reviews)).toBe(200);
 
     const rows = await ctx.handle.db.select().from(products);
-    const p008 = rows.find((row) => row.id === 'P008'); // stock = -1
-    const p010 = rows.find((row) => row.id === 'P010'); // price = 0
-    const p031 = rows.find((row) => row.id === 'P031'); // sale_starts_at + limit
+    const p001 = rows.find((row) => row.id === 'P001'); // image_url
+    const p052 = rows.find((row) => row.id === 'P052'); // stock = -1（常賣豆腐砂）
+    const p063 = rows.find((row) => row.id === 'P063'); // stock = 0（站點真的售罄）
+    const p081 = rows.find((row) => row.id === 'P081'); // sale_starts_at + limit
 
-    expect(p008?.stock).toBe(-1);
-    expect(p010?.price).toBe(0);
-    expect(p031?.saleStartsAt?.toISOString()).toBe('2026-11-11T12:00:00.000Z');
-    expect(p031?.limitPerCustomer).toBe(1);
-    expect(p031?.specsJson).toBeTypeOf('object');
+    expect(p001?.imageUrl).toMatch(/^https:\/\/cdn-v2\.dogcatstar\.com\/prod\//);
+    expect(p052?.stock).toBe(-1);
+    expect(p063?.stock).toBe(0);
+    expect(p081?.saleStartsAt?.toISOString()).toBe('2026-12-12T12:00:00.000Z');
+    expect(p081?.limitPerCustomer).toBe(1);
+    expect(p081?.specsJson).toBeTypeOf('object');
+    // price = 0 的哨兵已随真实商品数据移除（D-20）。
+    expect(rows.every((row) => row.price > 0)).toBe(true);
   });
 
   it('重复执行不重复插入（幂等），也不会重置已有库存', async () => {
@@ -68,8 +72,8 @@ describe('seedDatabase()：data/products.json', () => {
 
     expect(second.insertedProducts).toBe(0);
     expect(second.insertedReviews).toBe(0);
-    expect(second.totalProducts).toBe(31);
-    expect(second.totalReviews).toBe(54);
+    expect(second.totalProducts).toBe(90);
+    expect(second.totalReviews).toBe(200);
 
     const rows = await ctx.handle.db.select().from(products);
     expect(rows.find((row) => row.id === 'P001')?.stock).toBe(1);

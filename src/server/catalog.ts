@@ -33,6 +33,7 @@ export function toProductDto(row: ProductRow): ProductDto {
     price: row.price,
     stock: row.stock,
     description: row.description,
+    image_url: row.imageUrl ?? null,
     specs: row.specsJson,
     sale_starts_at: row.saleStartsAt?.toISOString() ?? null,
   };

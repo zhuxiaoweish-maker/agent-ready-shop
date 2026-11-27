@@ -28,6 +28,11 @@ export const productSchema = z.object({
   /** 实库存；-1 = 无限库存。可售量请查 availability。 */
   stock: z.number().int().min(-1),
   description: z.string(),
+  /**
+   * 商品主图：远程 https（演示数据直连 CDN）或本地 `/products/...`；
+   * null = 无图，页面保留原来的类目占位块。
+   */
+  image_url: z.string().nullable(),
   specs: z.record(z.string(), z.string()),
   /** 开卖时刻；null = 无开卖闸门。 */
   sale_starts_at: z.iso.datetime().nullable(),
