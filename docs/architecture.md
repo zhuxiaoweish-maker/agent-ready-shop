@@ -1,6 +1,6 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（91 个测试通过）；标 🔲 的是尚未落地。
+> 状态：已实现的部分与代码一致（100 个测试通过）；标 🔲 的是尚未落地。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -76,7 +76,7 @@ Handoff Link: 永久可达（ADR 0003）
               待确认 / 已成交（同一 URL 变收据） / 已失效，三态同一路由
 ```
 
-## 5. 数据模型（8 张表）
+## 5. 数据模型（9 张表）
 
 ```
 products ──1:n── reviews
@@ -98,8 +98,11 @@ products ──1:n── reviews
 | `quotes` | 五段金额快照 + `as_of` + `expires_at` |
 | `orders` | 五列金额快照、`created_channel` + `checkout_channel`、`cancel_deadline` |
 | `order_items` | 名称与单价**快照**，之后改商品价格不影响历史订单 |
+| `rate_limit_counters` | 建车限流的固定窗口计数：`client_key` + `window_kind` + `window_start` 为主键，`expires_at` 惰性清理；与业务表无外键 |
 
 时间统一存 epoch ms；`review.created_at` 为日期字符串，按 UTC 零点解析，避免机器时区漂移。
+
+`rate_limit_counters` 是独立的护栏表，不参与上面的商品—购物车—订单关系图。
 
 ## 6. 一致性与并发
 
@@ -107,6 +110,7 @@ products ──1:n── reviews
 - **事务**：建车与转单都跑在 `BEGIN IMMEDIATE` 事务里（libSQL 本地默认 write 模式），保证「检查 + 写入」不被插入。
 - **幂等**：`carts.idempotency_key` 唯一约束兜底；重复建车返回同一车、不重复预留；`confirm` 重复调用返回同一订单、不重复扣库存。
 - **超卖**：事务内二次校验可售量；并发测试证明「最多一个预留成功」，但**只证明串行化事务下的正确性**，不证明远端 Turso 的分布式语义——线上还需要条件更新或分布式锁，这一条已写进风险清单。
+- **限流计数**：网页建车在同一个 `BEGIN IMMEDIATE` 事务里对分钟/小时两个固定窗口计数并判定；计数落库，多实例共享（见 `src/server/rate-limit.ts`）。
 - **空购物车**是唯一不套运费规则的例外（否则会给空车加 100 元运费）。
 
 金额符号约定（全系统一致）：
@@ -171,13 +175,13 @@ GitHub ──▶ Vercel（Next.js, nodejs runtime）
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
-## 12. 测试策略（已落地 91 个）
+## 12. 测试策略（已落地 100 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
 | 领域单元 | 定价八个金额向量 + 属性不变量；库存哨兵；24h 过期 | 19 + 13 |
 | 用例集成 | 幂等建车、超卖拒绝、转单幂等、可用量恢复 | 13 + 2 |
-| 接口契约 | REST 与 MCP 同价、工具清单、渠道落库、报价过期 | 44 |
+| 接口契约 | REST 与 MCP 同价、工具清单、渠道落库、报价过期、建车限流 | 53 |
 | 构建守卫 | 定价常量扫描（CI 第一步） | 1 |
 | 冒烟 | `next start` + curl 真服务（REST / MCP / confirm） | 手动 |
 
@@ -194,11 +198,12 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 | D-07 全量返回 | `contracts/envelope.ts` 分页信封 |
 | D-09 无成交工具 | 工具清单断言 |
 | D-10 订单快照 | `orders` 五列金额 + `order_items` 快照 |
+| D-03 v2 建车限流 | `src/server/rate-limit.ts`：网页入口两个固定窗口、计数落库、超限 429 |
 
 ## 14. 未决问题（按优先级）
 
 1. 🔲 **UI 落地**：列表 / 详情 / 交接页三态，视觉基线已定（汪喵风橙色）。
-2. 🔲 **限流与防刷**：24h 硬预留的已知风险（D-03 v2），至少要有建车频率限制。
+2. 🔲 **更高级的防刷**：建车频率限制已落地（spec 0002：网页入口两窗口 + 429，计数落库）；验证码/设备指纹与 MCP 侧配额仍未做，后者需要真实凭证体系。
 3. 🔲 **部署实测**：Vercel + Turso 真实跑一次，并用外部 agent 连 MCP 走一遍。
 4. 🔲 **取消订单**：`cancel_deadline` 字段已在模型里，用例未实现。
 5. 🔲 **README / AI_WORKFLOW / SHARE**：交付文档尚未动笔。

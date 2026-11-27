@@ -235,6 +235,39 @@ export const orders = sqliteTable(
   ],
 );
 
+/**
+ * 建车限流的固定窗口计数（spec 0002「建 Cart 限流」，逻辑在 `src/server/rate-limit.ts`）。
+ *
+ * - 计数落库而不是进程内存：部署目标是 serverless，多实例之间内存桶不共享。
+ * - 一行 = 一个客户端键 × 一种窗口 × 一个窗口起点；窗口按窗口长度对齐，
+ *   同一窗口内的请求只 UPSERT 同一行，行数不随请求数增长。
+ * - `expires_at` 是窗口结束时刻；读写计数时顺手删除 `expires_at <= now` 的行，
+ *   不做后台作业（与 Reservation 的惰性判定同一风格）。
+ * - 过期行被删掉之后，同一窗口若又被访问（理论上只有时钟回拨才会发生），
+ *   计数从 1 重新开始；这是可接受的边界，不为此引入版本号。
+ */
+export const rateLimitCounters = sqliteTable(
+  'rate_limit_counters',
+  {
+    /** 客户端标识：IP（`X-Forwarded-For` 首段 → `X-Real-IP` → 共享桶）。 */
+    clientKey: text('client_key').notNull(),
+    /** 窗口种类；阈值与窗口长度在 rate-limit.ts 的常量表里，不落库。 */
+    windowKind: text('window_kind', { enum: ['minute', 'hour'] }).notNull(),
+    /** 窗口起点（对齐到窗口长度）。 */
+    windowStart: integer('window_start', { mode: 'timestamp_ms' }).notNull(),
+    count: integer('count').notNull(),
+    /** 窗口结束时刻；`<= now` 的行会被惰性清理。 */
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      columns: [table.clientKey, table.windowKind, table.windowStart],
+    }),
+    index('rate_limit_counters_expires_idx').on(table.expiresAt),
+    check('rate_limit_counters_count_positive', sql`${table.count} > 0`),
+  ],
+);
+
 /** Order 行项目：名称、单价、小计都是下单时快照。 */
 export const orderItems = sqliteTable(
   'order_items',
@@ -269,5 +302,6 @@ export type Cart = typeof carts.$inferSelect;
 export type CartItem = typeof cartItems.$inferSelect;
 export type Reservation = typeof reservations.$inferSelect;
 export type QuoteRow = typeof quotes.$inferSelect;
+export type RateLimitCounter = typeof rateLimitCounters.$inferSelect;
 export type Order = typeof orders.$inferSelect;
 export type OrderItem = typeof orderItems.$inferSelect;

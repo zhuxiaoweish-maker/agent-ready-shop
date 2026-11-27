@@ -21,7 +21,7 @@
 | GET | `/api/products/[id]` | 商品详情 | web | `{ product, as_of }`；不存在 → `PRODUCT_NOT_FOUND` |
 | GET | `/api/products/[id]/reviews` | 商品评论 | web | v1 全量（D-07），新的在前 |
 | POST | `/api/availability` | 批量查可售量 | web | body `{ product_ids: string[] }`（1–100） |
-| POST | `/api/carts` | 建车 + 立即 24h 硬预留 | **web** | 必须带 `Idempotency-Key` 头 |
+| POST | `/api/carts` | 建车 + 立即 24h 硬预留 | **web** | 必须带 `Idempotency-Key` 头；按客户端 IP 限流，超限 `429 RATE_LIMITED` + `Retry-After` |
 | GET | `/api/carts/[id]` | 取车 + 重新报价 | web | 每次读取都会落一份 Quote 快照 |
 | PATCH | `/api/carts/[id]` | 改车（绝对清单） | web | 预留同步调整；省略的商品即移除 |
 | GET | `/api/handoffs/[token]` | 交接链接预览 | web | 已成交时 `order` 非 null（收据） |
@@ -78,6 +78,7 @@ Cache-Control: no-store
 - 幂等键只从 `Idempotency-Key` 请求头读取，缺失 → `INVALID_INPUT`。
 - 落库位置：`carts.idempotency_key`，数据库 UNIQUE 约束是最后一道保险。
 - 同一把钥匙重放：返回同一个 `cart.id` / `handoff_url`，**不重复创建预留**。
+- 限流先于幂等查找：**重放同样消耗一次配额**（限流在调用建车服务之前完成，不为了放行重放而先查幂等账本；阈值 5 次/分钟对正常双击无感）。请求校验失败（400）不计数，因为请求没有走到建车路径。
 - 同一把钥匙 + 不同内容（或不同渠道）→ `IDEMPOTENCY_CONFLICT`。判定依据是**当前车内容**（商品 → 数量集合）与 `created_channel`；没有额外的请求指纹列，因此这是「语义幂等」而不是字节级重放。已知边界：如果建车后用 `PATCH` 改过内容，再用原始请求重放建车，会被判为冲突（宁可拒绝，也不静默返回一个已被改过的车）。
 
 **改车**（`PATCH /api/carts/[id]`）
@@ -183,6 +184,7 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/confirm" \
 - Transport：**Streamable HTTP**，无状态（每个 POST 自包含，不返回 `Mcp-Session-Id`），JSON 响应。
 - URL：`https://<host>/api/mcp`（本地：`http://localhost:3000/api/mcp`）。
 - 渠道：`agent`（由入口/凭证判定，工具参数里没有 `channel`）。
+- 限流：本期 MCP **不受建车限流约束**（限流只装在 REST 网页入口，见 §6）；工具调用本身已有必填幂等键。
 - 没有成交工具：`place_order` / `confirm_order` / `pay` / `checkout` 一律不存在（ADR 0007、D-09）。成交只能由人打开 `handoff_url` 点一次。
 
 | 工具 | 类型 | 参数 | 返回 |
@@ -289,6 +291,7 @@ curl -sS https://<host>/api/mcp \
 | `RESERVATION_EXPIRED` | 409 | 24h 预留已到期，无法成交 |
 | `CART_NOT_CONVERTIBLE` | 409 | 车已作废或为空，不能成交 |
 | `IDEMPOTENCY_CONFLICT` | 409 | 同一把幂等键配了不同内容/渠道 |
+| `RATE_LIMITED` | 429 | 网页建车超过频率限制（按客户端 IP 的分钟/小时两个窗口）；响应带 `Retry-After`，不产生 Cart 与预留 |
 | `INTERNAL` | 500 | 未预期错误；详情只进服务端日志 |
 
 ---
@@ -311,13 +314,15 @@ pnpm dev           # http://localhost:3000
 | `RANKING_BOOST_ENABLED` | 搜索加权开关（D-06），`false` 即关闭 | `true` |
 | `RANKING_BOOST_MULTIPLIER` | 加权倍率 | `1.5` |
 | `MCP_API_KEY` | `/api/mcp` 的 Bearer 凭证 | 未设置（开放） |
+| `CART_RATE_LIMIT_PER_MINUTE` | 网页建车限流：每分钟、每 IP 允许的次数（正整数，配错回落默认值） | `5` |
+| `CART_RATE_LIMIT_PER_HOUR` | 网页建车限流：每小时、每 IP 允许的次数（正整数，配错回落默认值） | `30` |
 
 ---
 
 ## 5. 测试
 
 ```bash
-pnpm test        # vitest：领域层原有 47 个 + 接口层 44 个（共 91）
+pnpm test        # vitest：领域层原有 47 个 + 接口层 53 个（共 100）
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 ```
@@ -338,3 +343,7 @@ pnpm build       # next build
 3. **改车的幂等键没有服务端账本**：没有可用的表存请求指纹；`PATCH` 的绝对清单语义本身幂等，`Idempotency-Key` 只做格式校验。建车是真正落库的（`carts.idempotency_key` UNIQUE）。
 4. **读取车会写一条 Quote 快照**：这是确认时判断「顾客看到的报价是否过期」的唯一可靠依据；MCP 的 `get_cart` 不写（agent 不参与成交）。
 5. **MCP 端点默认无鉴权**：配置 `MCP_API_KEY` 后才校验；生产应前置网关/限流（D-03 已登记建车限流属于 v2）。
+6. **建车限流只作用于网页写入口**：`POST /api/carts` 按客户端 IP 计数；MCP 的 `create_cart` 与其它端点本期不限流——演示期误伤 MCP 的代价大，且工具调用已有必填幂等键。
+7. **限流按 IP 不按人**：没有账号体系，同一 NAT / 代理出口后的多个顾客共享一个桶；取不到 IP（无 `X-Forwarded-For` 也没有 `X-Real-IP`）时所有请求退化成一个固定共享桶（宁可更严）。
+8. **`X-Forwarded-For` 需由可信代理注入**：应用不校验来源头真伪。自建反向代理时必须确保外部无法伪造该头，否则限流键可被绕过——这是「按 IP 而不是按身份」的已知边界，不是 bug。
+9. **限流计数落库、固定窗口**：多实例共享同一张表；窗口按 UTC 分钟/小时起点对齐（不是滚动窗口），跨窗口边界可能出现短时双倍突发；过期行在每次读写的同一事务里惰性删除，没有后台作业。远端 Turso 的并发语义与本地文件锁不同，极端并发下计数可能少算——不做分布式锁（spec 0002 Out of Scope）。

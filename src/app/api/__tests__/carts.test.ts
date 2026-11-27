@@ -8,6 +8,7 @@
 
 import { count, eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { apiErrorSchema } from '../../../contracts';
 import { quote } from '../../../domain/pricing';
 import {
   handleCreateCart,
@@ -17,8 +18,13 @@ import {
 import {
   cartItems,
   carts,
+  rateLimitCounters,
   reservations,
 } from '../../../db/schema';
+import {
+  DEFAULT_CART_CREATE_RATE_LIMITS,
+  cartCreateRateLimitsFromEnv,
+} from '../../../server/rate-limit';
 import {
   createTestHarness,
   readJson,
@@ -345,5 +351,221 @@ describe('PATCH /api/carts/[id]：改车同步调整预留', () => {
     );
     expect(response.status).toBe(404);
     expect((await readJson(response)).error.code).toBe('PRODUCT_NOT_FOUND');
+  });
+});
+
+/**
+ * 建车限流（spec 0002）：计数落库、两个固定窗口、超限 429 且不落 Cart / 预留。
+ *
+ * 时钟来自测试夹具（不 sleep）；客户端 IP 由请求头构造。
+ */
+describe('POST /api/carts：建车限流（两个固定窗口）', () => {
+  const INFINITE_ITEMS = [{ product_id: 'P003', quantity: 1 }];
+  const LIMITED_ITEMS = [{ product_id: 'P001', quantity: 1 }];
+  let keySeq = 0;
+
+  function nextKey(): string {
+    keySeq += 1;
+    return `rate-limit-key-${keySeq}`;
+  }
+
+  /**
+   * 用给定 IP 头建车；`ip = null` 表示不带任何 IP 头（落入共享桶）。
+   * 默认用无限库存商品，让 30 次的窗口测试不受真实库存限制。
+   */
+  function createCartAs(
+    ip: string | null,
+    options: {
+      items?: unknown;
+      deps?: typeof h.deps;
+      headers?: Record<string, string>;
+    } = {},
+  ): Promise<Response> {
+    const headers: Record<string, string> = {
+      'idempotency-key': nextKey(),
+      ...options.headers,
+    };
+    if (ip !== null) headers['x-forwarded-for'] = ip;
+    return handleCreateCart(
+      testRequest('/api/carts', {
+        method: 'POST',
+        headers,
+        body: { items: options.items ?? INFINITE_ITEMS },
+      }),
+      options.deps ?? h.deps,
+    );
+  }
+
+  async function countRateLimitRows(): Promise<number> {
+    const [row] = await h.db.select({ value: count() }).from(rateLimitCounters);
+    return Number(row?.value ?? 0);
+  }
+
+  it('阈值内成功；每分钟第 6 次 → 429 RATE_LIMITED + Retry-After，且不产生 Cart / 预留', async () => {
+    const ip = '203.0.113.10';
+    for (let i = 0; i < 5; i += 1) {
+      const response = await createCartAs(ip, { items: LIMITED_ITEMS });
+      expect(response.status).toBe(201);
+    }
+    expect(await countOf(carts)).toBe(5);
+    expect(await countOf(reservations)).toBe(5);
+
+    const blocked = await createCartAs(ip, { items: LIMITED_ITEMS });
+    expect(blocked.status).toBe(429);
+    // 测试时钟固定 03:00:00.000，分钟窗口 60 秒后结束。
+    expect(blocked.headers.get('retry-after')).toBe('60');
+
+    const body = await readJson(blocked);
+    // 统一错误信封：只有 error，error 只有 code / message。
+    expect(Object.keys(body)).toEqual(['error']);
+    expect(Object.keys(body.error)).toEqual(['code', 'message']);
+    expect(body.error).toMatchObject({
+      code: 'RATE_LIMITED',
+      message: expect.any(String),
+    });
+    expect(apiErrorSchema.safeParse(body).success).toBe(true);
+
+    // 本 ticket 最关键的断言：被限流时没有落 Cart、没有占库存。
+    expect(await countOf(carts)).toBe(5);
+    expect(await countOf(cartItems)).toBe(5);
+    expect(await countOf(reservations)).toBe(5);
+  });
+
+  it('分钟窗口滑过后恢复：下一分钟的第一请求成功', async () => {
+    const ip = '203.0.113.11';
+    for (let i = 0; i < 5; i += 1) {
+      expect((await createCartAs(ip)).status).toBe(201);
+    }
+    expect((await createCartAs(ip)).status).toBe(429);
+
+    h.setNow(new Date(h.now().getTime() + 60_000));
+    expect((await createCartAs(ip)).status).toBe(201);
+  });
+
+  it('两个窗口各自独立：分钟窗口恢复，但小时窗口仍拦（第 31 次 429）', async () => {
+    const ip = '203.0.113.12';
+    const startMs = h.now().getTime();
+
+    // 6 个分钟窗口 × 5 次：每个分钟窗口都放行，但用满了小时额度（30 次）。
+    for (let minute = 0; minute < 6; minute += 1) {
+      h.setNow(new Date(startMs + minute * 60_000));
+      for (let i = 0; i < 5; i += 1) {
+        expect((await createCartAs(ip)).status).toBe(201);
+      }
+    }
+
+    // 新的分钟窗口只计第 1 次（没超分钟阈值），但小时窗口第 31 次 → 429。
+    h.setNow(new Date(startMs + 6 * 60_000));
+    const blocked = await createCartAs(ip);
+    expect(blocked.status).toBe(429);
+    // 距小时窗口结束还有 54 分钟：Retry-After 指向真正能放行的那个窗口。
+    expect(blocked.headers.get('retry-after')).toBe(String(54 * 60));
+
+    // 再滑一个分钟窗口仍被小时窗口拦住：证明两个窗口独立判定。
+    h.setNow(new Date(startMs + 7 * 60_000));
+    expect((await createCartAs(ip)).status).toBe(429);
+
+    // 小时窗口也滑过后恢复。
+    h.setNow(new Date(startMs + 60 * 60_000));
+    expect((await createCartAs(ip)).status).toBe(201);
+  });
+
+  it('过期计数行在读写时被惰性清理，表不随窗口无限增长', async () => {
+    const staleStart = new Date(h.now().getTime() - 2 * 60 * 60_000);
+    await h.db.insert(rateLimitCounters).values([
+      {
+        clientKey: '203.0.113.99',
+        windowKind: 'minute',
+        windowStart: staleStart,
+        count: 5,
+        expiresAt: new Date(staleStart.getTime() + 60_000),
+      },
+      {
+        clientKey: '203.0.113.99',
+        windowKind: 'hour',
+        windowStart: staleStart,
+        count: 30,
+        expiresAt: new Date(staleStart.getTime() + 60 * 60_000),
+      },
+    ]);
+    expect(await countRateLimitRows()).toBe(2);
+
+    expect((await createCartAs('203.0.113.13')).status).toBe(201);
+
+    const rows = await h.db.select().from(rateLimitCounters);
+    // 旧行（expires_at <= now）被删掉，只剩本次请求写入的两行。
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.expiresAt.getTime() > h.now().getTime())).toBe(true);
+    expect(rows.map((row) => row.clientKey)).toEqual([
+      '203.0.113.13',
+      '203.0.113.13',
+    ]);
+    expect(rows.map((row) => row.windowKind).sort()).toEqual(['hour', 'minute']);
+  });
+
+  it('没有 IP 头时退化为共享桶；不同 IP 之间互不拖累', async () => {
+    for (let i = 0; i < 5; i += 1) {
+      expect((await createCartAs(null)).status).toBe(201);
+    }
+    // 第 6 个同样没有 IP 的请求（哪怕换了其它请求头）共用同一份额度。
+    expect((await createCartAs(null)).status).toBe(429);
+
+    // 另一位带 IP 的顾客不受共享桶影响。
+    expect((await createCartAs('198.51.100.20')).status).toBe(201);
+  });
+
+  it('键的取法：X-Forwarded-For 首段优先，其次 X-Real-IP', async () => {
+    // 同一个 XFF 首段、不同的代理链后半段，命中同一个桶。
+    for (let i = 0; i < 5; i += 1) {
+      expect((await createCartAs('198.51.100.30, 10.0.0.1')).status).toBe(201);
+    }
+    const replay = await createCartAs('198.51.100.30, 10.0.0.2', {
+      headers: { 'x-real-ip': '192.0.2.99' },
+    });
+    expect(replay.status).toBe(429);
+
+    // 只带 X-Real-IP 的请求走另一条键路径，是另一个桶。
+    const viaRealIp = await createCartAs(null, {
+      headers: { 'x-real-ip': '192.0.2.99' },
+    });
+    expect(viaRealIp.status).toBe(201);
+  });
+
+  it('阈值可配置：环境变量覆盖默认值，配错时回落而不是关掉限流', async () => {
+    const limits = cartCreateRateLimitsFromEnv({
+      CART_RATE_LIMIT_PER_MINUTE: '2',
+      CART_RATE_LIMIT_PER_HOUR: '10',
+    });
+    expect(limits.minute.max).toBe(2);
+    expect(limits.hour.max).toBe(10);
+
+    const fallback = cartCreateRateLimitsFromEnv({
+      CART_RATE_LIMIT_PER_MINUTE: '0',
+      CART_RATE_LIMIT_PER_HOUR: 'abc',
+    });
+    expect(fallback.minute.max).toBe(DEFAULT_CART_CREATE_RATE_LIMITS.minute.max);
+    expect(fallback.hour.max).toBe(DEFAULT_CART_CREATE_RATE_LIMITS.hour.max);
+
+    // 注入覆盖后的 deps，仅 2 次放行。
+    const deps = { ...h.deps, rateLimits: limits };
+    const ip = '203.0.113.40';
+    expect((await createCartAs(ip, { deps })).status).toBe(201);
+    expect((await createCartAs(ip, { deps })).status).toBe(201);
+    expect((await createCartAs(ip, { deps })).status).toBe(429);
+  });
+
+  it('幂等重放也消耗配额：同一把钥匙第 6 次 429，但始终只有一辆车', async () => {
+    const ip = '203.0.113.50';
+    const headers = { 'idempotency-key': 'replayed-key' };
+    for (let i = 0; i < 5; i += 1) {
+      expect((await createCartAs(ip, { headers })).status).toBe(201);
+    }
+    // 前 5 次都是同一辆车的幂等重放，不会产生 5 辆车。
+    expect(await countOf(carts)).toBe(1);
+
+    const blocked = await createCartAs(ip, { headers });
+    expect(blocked.status).toBe(429);
+    expect((await readJson(blocked)).error.code).toBe('RATE_LIMITED');
+    expect(await countOf(carts)).toBe(1);
   });
 });
