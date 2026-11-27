@@ -1,6 +1,6 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（259 个测试通过）；标 🔲 的是尚未落地。
+> 状态：已实现的部分与代码一致（289 个测试通过）；标 🔲 的是尚未落地。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -133,7 +133,7 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。
 
-页面实现约定：读数据用 Server Component 直接调 `server/`，状态判定与文案收在 `src/app/_view-models/` 的纯函数里；写操作共四处，全部由客户端岛调用既有 REST 端点——建车（详情页）、改车（购物车页，web-only）、成交（下单页，唯一的 confirm 端点，D-13）、取消（收据页，web-only）；成交 / 改车 / 取消三处共享同一套 `assertWebEntry` 来源护栏，建车由限流 + 幂等键保护；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/storefront/storefront-v3.html`（橙色只做公告条与主 CTA，token 收在 `src/app/globals.css` 的 `@theme`）；行为原语用浏览器原生语义元素（`<details>`、`<button>`；数量步进是原生按钮 + 文本，不用 `input`），不引入 shadcn/ui 或 Radix（D-15）。
+页面实现约定：读数据用 Server Component 直接调 `server/`，状态判定与文案收在 `src/app/_view-models/` 的纯函数里；写操作共四处，全部由客户端岛调用既有 REST 端点——建车/并车（详情页，建车 + 既有 web-only PATCH 合并）、改车（购物车页，web-only）、成交（下单页，唯一的 confirm 端点，D-13）、取消（收据页，web-only）；成交 / 改车 / 取消三处共享同一套 `assertWebEntry` 来源护栏，建车由限流 + 幂等键保护；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/storefront/storefront-v3.html`（橙色只做公告条与主 CTA，token 收在 `src/app/globals.css` 的 `@theme`）；行为原语用浏览器原生语义元素（`<details>`、`<button>`；数量步进是原生按钮 + 文本，不用 `input`），不引入 shadcn/ui 或 Radix（D-15）。
 
 ## 8. 失败模式
 
