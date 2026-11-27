@@ -38,6 +38,18 @@ export const PRODUCT_DETAIL_COPY = {
   submitting: '加入中…',
   retry: '再試一次',
   /**
+   * 同车累加（推翻 D-14：加购后不再跳购物车页）。
+   * `total` 是车里所有商品的数量合计，`max` 是单件商品上限。
+   */
+  addedToCart: (total: number) => `已加入購物車・車內共 ${total} 件`,
+  addedToCartCapped: (total: number, max: number) =>
+    `已加入購物車・車內共 ${total} 件（已達單品上限 ${max} 件）`,
+  maxReached: (max: number) =>
+    `這件商品已在車內 ${max} 件，達到單品上限，數量沒有變更。`,
+  viewCart: '前往購物車',
+  /** 同一标签页里已经有车时，详情页上常驻的入口。 */
+  openCart: '查看購物車',
+  /**
    * 三种禁用态各有独立文案（暫未開售 / 已售完 / 尚未開賣）。
    * `label` 是按钮上的短状态，`reason` 是按钮下面那句解释。
    */
