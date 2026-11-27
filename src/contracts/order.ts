@@ -21,6 +21,8 @@ export const orderItemSchema = z.object({
   product_id: z.string(),
   /** 下单时的商品名称快照。 */
   name: z.string(),
+  /** 下单时的商品图快照（D-21）；null = 商品无图或历史订单，渲染占位块。 */
+  image_url: z.string().nullable(),
   /** 下单时的单价快照。 */
   unit_price: z.number().int().nonnegative(),
   quantity: z.number().int().positive(),

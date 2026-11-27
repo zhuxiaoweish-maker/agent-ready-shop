@@ -131,13 +131,14 @@ export function closeDatabase(): void {
 /**
  * 默认迁移文件路径（项目根目录下的 drizzle/，按编号顺序执行）。
  *
- * 0000 是幂等建表；之后的编号文件是最小变更（例如 0001 补 products.image_url）。
- * 排序靠文件名，新增迁移直接加下一个编号。
+ * 0000 是幂等建表；之后的编号文件是最小变更（0001 补 products.image_url、
+ * 0002 补 order_items.image_snapshot）。排序靠文件名，新增迁移直接加下一个编号。
  */
 export function defaultMigrationPaths(): string[] {
   return [
     path.resolve(process.cwd(), 'drizzle', '0000_init.sql'),
     path.resolve(process.cwd(), 'drizzle', '0001_product_image.sql'),
+    path.resolve(process.cwd(), 'drizzle', '0002_order_item_image.sql'),
   ];
 }
 
@@ -161,8 +162,9 @@ export interface MigrateOptions {
  *
  * 幂等：建表脚本本身是 `IF NOT EXISTS`；`ALTER TABLE ... ADD COLUMN` 没有
  * IF NOT EXISTS，因此这里容忍 SQLite/libSQL 的「duplicate column name」错误。
- * 全新库的 0000 已带 image_url，0001 会命中这个错误并被跳过；已有本地 dev.db
- * 的 0000 不重建表，0001 真正补列。两条路径都能重复执行。
+ * 全新库的 0000 已带 image_url / image_snapshot，0001、0002 会各自命中这个错误
+ * 并被跳过；已有本地 dev.db 的 0000 不重建表，0001 / 0002 真正补列。
+ * 两条路径都能重复执行。
  *
  * @throws 文件不存在或不可容忍的 SQL 执行失败时抛出原始错误，由 CLI 打印后非零退出。
  */

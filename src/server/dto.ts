@@ -119,6 +119,8 @@ export function toOrderDto(
     items: items.map((item) => ({
       product_id: item.productId,
       name: item.nameSnapshot,
+      // D-21：图片是下单时快照；历史订单为 null，页面用占位块。
+      image_url: item.imageSnapshot ?? null,
       unit_price: item.unitPriceSnapshot,
       quantity: item.quantity,
     })),

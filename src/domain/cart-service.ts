@@ -775,6 +775,8 @@ export async function convertCartToOrder(
           orderId: order.id,
           productId: item.productId,
           nameSnapshot: product.name,
+          // D-21：收据上的图是成交那一刻的快照，之后目录改图不影响订单。
+          imageSnapshot: product.imageUrl ?? null,
           unitPriceSnapshot: item.unitPrice,
           quantity: item.quantity,
           subtotal: item.unitPrice * item.quantity,

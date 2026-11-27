@@ -149,9 +149,9 @@ function orderDto(overrides: Partial<OrderDto> = {}): OrderDto {
     created_channel: 'agent',
     checkout_channel: 'web',
     items: [
-      { product_id: 'P001', name: '亞麻襯衫（成交快照）', unit_price: 1_280, quantity: 1 },
-      { product_id: 'P002', name: '陶瓷馬克杯（成交快照）', unit_price: 420, quantity: 2 },
-      { product_id: 'P003', name: '帆布托特包（成交快照）', unit_price: 690, quantity: 1 },
+      { product_id: 'P001', name: '亞麻襯衫（成交快照）', image_url: null, unit_price: 1_280, quantity: 1 },
+      { product_id: 'P002', name: '陶瓷馬克杯（成交快照）', image_url: null, unit_price: 420, quantity: 2 },
+      { product_id: 'P003', name: '帆布托特包（成交快照）', image_url: null, unit_price: 690, quantity: 1 },
     ],
     pricing: {
       subtotal: 2_810,

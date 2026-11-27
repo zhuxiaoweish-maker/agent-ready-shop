@@ -115,7 +115,7 @@ function orderDto(overrides: Partial<OrderDto> = {}): OrderDto {
     created_channel: 'agent',
     checkout_channel: 'web',
     items: [
-      { product_id: 'P001', name: '亞麻襯衫（成交快照）', unit_price: 1_280, quantity: 1 },
+      { product_id: 'P001', name: '亞麻襯衫（成交快照）', image_url: null, unit_price: 1_280, quantity: 1 },
     ],
     pricing: {
       subtotal: 2_810,
