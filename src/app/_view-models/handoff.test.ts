@@ -17,7 +17,12 @@ import type { OrderDto } from '../../contracts/order';
 import type { ProductDto } from '../../contracts/product';
 import type { QuoteDto } from '../../contracts/quote';
 import { STORE_SHELL_COPY } from '../_components/copy';
-import { buildHandoffView, HANDOFF_COPY, updateCartErrorMessage } from './handoff';
+import {
+  buildHandoffView,
+  cancelOrderErrorMessage,
+  HANDOFF_COPY,
+  updateCartErrorMessage,
+} from './handoff';
 
 const TOKEN = 'KR7mT2qA';
 /** 台北 12:11；报价 12:39 到期 → 剩 28 分。 */
@@ -752,12 +757,30 @@ describe('收据态：成交快照', () => {
     expect(view.payment.declaration).toBe('模擬付款，不會真實扣款');
   });
 
-  it('不显示取消按钮、不承诺取消（本期未实现）', () => {
-    const view = receiptView();
-    const serialized = JSON.stringify(view);
+  it('已取消的收据仍可打开：金额、掩码个资与付款声明与成交时一致', () => {
+    const view = viewOf(
+      previewOf({
+        cart: cartDto({ state: 'converted' }),
+        order: orderDto({ status: 'cancelled' }),
+      }),
+    );
+    if (view.kind !== 'receipt') throw new Error('expected receipt');
 
-    expect(serialized).not.toContain('取消');
-    expect(serialized).not.toContain('cancel');
+    expect(amountValues(view)).toEqual([
+      'NT$2,810',
+      '-NT$100',
+      'NT$0',
+      '-NT$136',
+      'NT$2,574',
+    ]);
+    expect(view.recipient.rows.map((row) => row.value)).toEqual([
+      '王**',
+      '0912***678',
+      '台北市***',
+      'mi***@example.com',
+    ]);
+    expect(view.payment.declaration).toBe('模擬付款，不會真實扣款');
+    expect(view.items).toHaveLength(3);
   });
 
   it('不显示渠道归因字段（created_channel / checkout_channel）', () => {
@@ -777,6 +800,154 @@ describe('收据态：成交快照', () => {
 
     expect(serialized).not.toContain('/checkout');
     expect(serialized).not.toContain('前往結帳');
+  });
+});
+
+describe('收据态：取消模型（30 分钟窗口）', () => {
+  /** orderDto 的 cancel_deadline = 04:41，默认 NOW = 04:11 → 窗口 30 分。 */
+
+  it('窗口内：canCancel 为真，剩余时间由 now 与 cancel_deadline 算出', () => {
+    const view = receiptView();
+    if (view.kind !== 'receipt') throw new Error('expected receipt');
+
+    expect(view.cancel.canCancel).toBe(true);
+    expect(view.cancel.windowLabel).toBe('30 分鐘內可取消（剩 30 分）');
+    expect(view.cancel.ctaLabel).toBe('取消訂單');
+    expect(view.cancel.busyLabel).toBe('取消中…');
+    expect(view.cancel.cancelledLabel).toBeNull();
+    expect(view.cancel.closedLabel).toBeNull();
+    expect(view.cancel.endpoint).toBe(`/api/handoffs/${TOKEN}/cancel`);
+  });
+
+  it('剩余分钟只由传入的 now 决定：04:13 → 剩 28 分，且同一输入总是同一句话', () => {
+    const at = new Date('2026-11-27T04:13:00.000Z');
+    const first = viewOf(
+      previewOf({ cart: cartDto({ state: 'converted' }), order: orderDto() }),
+      { now: at },
+    );
+    const second = viewOf(
+      previewOf({ cart: cartDto({ state: 'converted' }), order: orderDto() }),
+      { now: at },
+    );
+    if (first.kind !== 'receipt') throw new Error('expected receipt');
+
+    expect(first.cancel.windowLabel).toBe('30 分鐘內可取消（剩 28 分）');
+    expect(first).toEqual(second);
+  });
+
+  it('窗口边界：now === cancel_deadline 仍可取消（剩 0 分），晚 1ms 不可取消并解释原因', () => {
+    const base = previewOf({ cart: cartDto({ state: 'converted' }), order: orderDto() });
+
+    const atDeadline = viewOf(base, {
+      now: new Date('2026-11-27T04:41:00.000Z'),
+    });
+    if (atDeadline.kind !== 'receipt') throw new Error('expected receipt');
+    expect(atDeadline.cancel.canCancel).toBe(true);
+    expect(atDeadline.cancel.windowLabel).toBe('30 分鐘內可取消（剩 0 分）');
+
+    const late = viewOf(base, { now: new Date('2026-11-27T04:41:00.001Z') });
+    if (late.kind !== 'receipt') throw new Error('expected receipt');
+    expect(late.cancel.canCancel).toBe(false);
+    expect(late.cancel.windowLabel).toBeNull();
+    expect(late.cancel.cancelledLabel).toBeNull();
+    expect(late.cancel.closedLabel).toBe(
+      '已超過 30 分鐘的取消期限，這張訂單不能再取消。',
+    );
+  });
+
+  it('已取消：角标与说明变成「已取消」，按钮不可用，窗口文案消失', () => {
+    const view = viewOf(
+      previewOf({
+        cart: cartDto({ state: 'converted' }),
+        order: orderDto({ status: 'cancelled' }),
+      }),
+    );
+    if (view.kind !== 'receipt') throw new Error('expected receipt');
+
+    expect(view.badge).toBe('已取消');
+    expect(view.subtitle).toContain('訂單已取消');
+    expect(view.announce).toBe('已取消・此連結永久有效');
+    expect(view.cancel.canCancel).toBe(false);
+    expect(view.cancel.windowLabel).toBeNull();
+    expect(view.cancel.closedLabel).toBeNull();
+    expect(view.cancel.cancelledLabel).toBe(HANDOFF_COPY.cancel.cancelled);
+
+    // 已取消是绝对状态：即使 now 还在窗口内也不再可取消。
+    const withinWindow = viewOf(
+      previewOf({
+        cart: cartDto({ state: 'converted' }),
+        order: orderDto({ status: 'cancelled' }),
+      }),
+      { now: new Date('2026-11-27T04:12:00.000Z') },
+    );
+    if (withinWindow.kind !== 'receipt') throw new Error('expected receipt');
+    expect(withinWindow.cancel.canCancel).toBe(false);
+  });
+
+  it('窗口分钟数从订单快照派生（不写死 30）：15 分钟窗口的订单说 15', () => {
+    const view = viewOf(
+      previewOf({
+        cart: cartDto({ state: 'converted' }),
+        order: orderDto({
+          created_at: '2026-11-27T04:11:00.000Z',
+          cancel_deadline: '2026-11-27T04:26:00.000Z',
+        }),
+      }),
+      { now: new Date('2026-11-27T04:13:00.000Z') },
+    );
+    if (view.kind !== 'receipt') throw new Error('expected receipt');
+
+    expect(view.cancel.windowLabel).toBe('15 分鐘內可取消（剩 13 分）');
+  });
+
+  it('取消模型只在收据态出现：其余三态没有取消端点或取消按钮', () => {
+    for (const view of [reviewView(), emptyView(), voidView()]) {
+      const serialized = JSON.stringify(view);
+      expect(serialized).not.toContain('/cancel');
+      expect(serialized).not.toContain('取消訂單');
+    }
+  });
+});
+
+describe('取消失败：错误码 → 人话', () => {
+  it('窗口关闭 / 跨站被拒 / 车没有订单各有独立文案（过期不等于不能成交）', () => {
+    const windowClosed = cancelOrderErrorMessage('CANCEL_WINDOW_CLOSED');
+    const webOnly = cancelOrderErrorMessage('WEB_ONLY');
+    const notConvertible = cancelOrderErrorMessage('CART_NOT_CONVERTIBLE');
+
+    expect(windowClosed).toBe(HANDOFF_COPY.cancel.errors.CANCEL_WINDOW_CLOSED);
+    expect(webOnly).toBe(HANDOFF_COPY.cancel.errors.WEB_ONLY);
+    expect(notConvertible).toBe(HANDOFF_COPY.cancel.errors.CART_NOT_CONVERTIBLE);
+    expect(new Set([windowClosed, webOnly, notConvertible]).size).toBe(3);
+    expect(windowClosed).toContain('取消期限');
+  });
+
+  it('取消端点可能返回的业务码都有非空文案，未列出的码落到显式兜底', () => {
+    const codes = [
+      'CANCEL_WINDOW_CLOSED',
+      'WEB_ONLY',
+      'CART_NOT_CONVERTIBLE',
+      'CART_NOT_FOUND',
+      'INVALID_INPUT',
+      'INTERNAL',
+    ];
+
+    for (const code of codes) {
+      const message = cancelOrderErrorMessage(code);
+      expect(message).not.toBe('');
+      expect(message).not.toBe(HANDOFF_COPY.cancel.errors.fallback);
+    }
+
+    // 契约只增不改：未来新增码在页面更新前也必须给人话，而不是空串或 undefined。
+    expect(cancelOrderErrorMessage('SOME_FUTURE_CODE')).toBe(
+      HANDOFF_COPY.cancel.errors.fallback,
+    );
+    expect(cancelOrderErrorMessage(undefined)).toBe(
+      HANDOFF_COPY.cancel.errors.fallback,
+    );
+    expect(cancelOrderErrorMessage(null)).toBe(
+      HANDOFF_COPY.cancel.errors.fallback,
+    );
   });
 });
 

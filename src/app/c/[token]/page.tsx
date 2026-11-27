@@ -15,6 +15,7 @@ import { getHandoffPreview } from '../../../server/carts';
 import { getProductsByIds } from '../../../server/catalog';
 import { createServerDeps } from '../../../server/deps';
 import { isApiError } from '../../../server/errors';
+import { CancelOrder } from './cancel-order';
 import { CartEditor } from './cart-editor';
 
 /**
@@ -32,8 +33,12 @@ import { CartEditor } from './cart-editor';
  * 只有 review 态挂一个客户端岛（`CartEditor`）：数量 −/+、移除、重新报价
  * 提示。写路径是既有的 `PATCH /api/carts/[id]`（绝对清单、web-only），
  * 成功后 `router.refresh()` 从服务端拿新报价；页面本身仍零金额运算。
+ *
+ * 收据态挂 `CancelOrder`（仅窗口内）：写路径是 `POST /api/handoffs/<token>/cancel`
+ * （同样 web-only），成功后 `router.refresh()` 让同一条链接渲染成「已取消」的
+ * 收据——金额快照不变、取消按钮消失。窗口外或已取消只给一句说明，不挂岛。
  * 安全响应头（noindex / no-referrer / no-store）在 `next.config.ts` 里按
- * `/c/:path*` 统一设置，未来的 `/checkout` 子路由一并覆盖。
+ * `/c/:path*` 统一设置，`/checkout` 子路由一并覆盖。
  */
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -227,7 +232,31 @@ function ReceiptPage({ view }: { view: HandoffReceiptState }) {
           <p className="mt-2 text-note-lg text-cocoa">{view.payment.declaration}</p>
         </ReceiptSection>
 
-        {/* 本期没有取消用例：这里只有回商品页，不承诺任何取消能力（story 65）。 */}
+        {/*
+          取消：窗口内挂客户端岛（POST 取消端点 → router.refresh 成「已取消」收据）；
+          超窗只解释为什么没有按钮；已取消只给状态说明。金额快照不受影响。
+        */}
+        <div className="mt-[22px] border-t border-dotted border-dot pt-[18px]">
+          {view.cancel.canCancel ? (
+            <CancelOrder
+              endpoint={view.cancel.endpoint}
+              labels={{
+                cta: view.cancel.ctaLabel,
+                busy: view.cancel.busyLabel,
+                windowLabel: view.cancel.windowLabel,
+              }}
+            />
+          ) : view.cancel.cancelledLabel !== null ? (
+            <p className="rounded-ds border border-line bg-paper px-3 py-2.5 text-note leading-[1.6] text-brown-ink">
+              {view.cancel.cancelledLabel}
+            </p>
+          ) : view.cancel.closedLabel !== null ? (
+            <p className="text-note leading-[1.6] text-mut">
+              {view.cancel.closedLabel}
+            </p>
+          ) : null}
+        </div>
+
         <div className="mt-6.5 flex flex-col gap-1.5 border-t border-dotted border-dot pt-4.5">
           <a
             href={view.back.href}
