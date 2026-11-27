@@ -19,6 +19,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition } from 'react';
+import { errorCodeOf } from '../../_components/api-error';
 import { cancelOrderErrorMessage } from '../../_view-models/handoff';
 
 export interface CancelOrderLabels {
@@ -32,15 +33,6 @@ export interface CancelOrderProps {
   /** 取消端点路径；token 只用于拼路径，不渲染成可见文本。 */
   endpoint: string;
   labels: CancelOrderLabels;
-}
-
-/** 从统一错误信封里读稳定的 `code`；形状不对时返回 null → 兜底文案。 */
-function readErrorCode(payload: unknown): string | null {
-  if (typeof payload !== 'object' || payload === null) return null;
-  const error = (payload as { error?: unknown }).error;
-  if (typeof error !== 'object' || error === null) return null;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === 'string' ? code : null;
 }
 
 export function CancelOrder({ endpoint, labels }: CancelOrderProps) {
@@ -63,7 +55,7 @@ export function CancelOrder({ endpoint, labels }: CancelOrderProps) {
       if (!response.ok) {
         // 失败不改变当前收据：订单仍是 confirmed，按钮可以再按一次。
         const payload: unknown = await response.json().catch(() => null);
-        setError(cancelOrderErrorMessage(readErrorCode(payload)));
+        setError(cancelOrderErrorMessage(errorCodeOf(payload)));
         return;
       }
       // 成功：让服务端重渲染同一条链接（收据变「已取消」、按钮消失）。

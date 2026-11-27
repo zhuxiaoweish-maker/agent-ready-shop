@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import type { UpdateCartLine } from '../../../contracts/cart';
 import { formatTWD } from '../../../lib/money';
+import { errorCodeOf } from '../../_components/api-error';
 import {
   HANDOFF_COPY,
   updateCartErrorMessage,
@@ -33,14 +34,6 @@ interface CartEditorProps {
 interface RepricedNotice {
   /** 服务端重新报价后的总额；读不到时为 null（仍提示，但不播报数字）。 */
   totalLabel: string | null;
-}
-
-function errorCodeOf(body: unknown): string | null {
-  if (typeof body !== 'object' || body === null) return null;
-  const error = (body as { error?: unknown }).error;
-  if (typeof error !== 'object' || error === null) return null;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === 'string' ? code : null;
 }
 
 function quoteTotalOf(body: unknown): number | null {

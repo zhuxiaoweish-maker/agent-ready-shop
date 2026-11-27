@@ -29,6 +29,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { CreateCartRequest } from '../../../contracts/cart';
+import { errorCodeOf } from '../../_components/api-error';
 import {
   addToCartErrorMessage,
   PRODUCT_DETAIL_COPY,
@@ -59,15 +60,6 @@ export interface AddToCartProps {
 interface AddNotice {
   message: string;
   cartHref: string;
-}
-
-/** 从统一错误信封里读稳定的 `code`；形状不对时返回 null → 兜底文案。 */
-function readErrorCode(payload: unknown): string | null {
-  if (typeof payload !== 'object' || payload === null) return null;
-  const error = (payload as { error?: unknown }).error;
-  if (typeof error !== 'object' || error === null) return null;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === 'string' ? code : null;
 }
 
 /** 成功响应是 CartDto；只取跳转/链接需要的 `handoff_url`。 */
@@ -200,10 +192,10 @@ export function AddToCart({
     const previewPayload: unknown = await previewResponse.json().catch(() => null);
 
     if (!previewResponse.ok) {
-      if (readErrorCode(previewPayload) === 'CART_NOT_FOUND') {
+      if (errorCodeOf(previewPayload) === 'CART_NOT_FOUND') {
         return { kind: 'unusable' };
       }
-      setErrorMessage(addToCartErrorMessage(readErrorCode(previewPayload)));
+      setErrorMessage(addToCartErrorMessage(errorCodeOf(previewPayload)));
       return { kind: 'failed' };
     }
 
@@ -232,7 +224,7 @@ export function AddToCart({
     const patchPayload: unknown = await patchResponse.json().catch(() => null);
 
     if (!patchResponse.ok) {
-      const code = readErrorCode(patchPayload);
+      const code = errorCodeOf(patchPayload);
       if (code === 'CART_NOT_CONVERTIBLE' || code === 'CART_NOT_FOUND') {
         return { kind: 'unusable' };
       }
@@ -266,7 +258,7 @@ export function AddToCart({
     const payload: unknown = await response.json().catch(() => null);
 
     if (!response.ok) {
-      setErrorMessage(addToCartErrorMessage(readErrorCode(payload)));
+      setErrorMessage(addToCartErrorMessage(errorCodeOf(payload)));
       return { kind: 'failed' };
     }
 

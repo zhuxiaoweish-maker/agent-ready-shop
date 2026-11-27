@@ -20,6 +20,7 @@
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import type { ConfirmHandoffRequest } from '../../../../contracts/handoff';
+import { errorCodeOf } from '../../../_components/api-error';
 import {
   buildRefreshedCheckoutView,
   canSubmitCheckout,
@@ -43,15 +44,6 @@ const EMPTY_VALUES: CheckoutRecipientValues = {
   address: '',
   email: '',
 };
-
-/** 从统一错误信封里读稳定的 `code`；形状不对时返回 null → 兜底文案。 */
-function readErrorCode(payload: unknown): string | null {
-  if (typeof payload !== 'object' || payload === null) return null;
-  const error = (payload as { error?: unknown }).error;
-  if (typeof error !== 'object' || error === null) return null;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === 'string' ? code : null;
-}
 
 export function CheckoutForm({ view }: CheckoutFormProps) {
   const router = useRouter();
@@ -103,7 +95,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
         return;
       }
 
-      const code = readErrorCode(payload);
+      const code = errorCodeOf(payload);
       if (code === 'QUOTE_EXPIRED') {
         // 就地刷新报价：server 用最新快照重渲染，拿到新 quote_id 与金额；
         // 已填内容留在本地 state，refresh 不会把它丢掉。
