@@ -82,7 +82,7 @@ button{cursor:pointer}
 }
 
 /* ---------- page head ---------- */
-.page-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 0 16px}
+.page-head{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:24px 0 16px}
 .page-title{font-size:20px;font-weight:600;color:var(--brown-ink);letter-spacing:.01em}
 .back-link{
   display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 2px;
@@ -127,7 +127,6 @@ button{cursor:pointer}
   flex:none;display:inline-flex;align-items:center;gap:2px;min-height:32px;
   font-size:13px;font-weight:600;color:var(--brown-ink);
 }
-.addr-foot{display:block;font-size:11.5px;color:var(--mut);margin-top:12px}
 .pill{
   display:inline-flex;align-items:center;height:20px;padding:0 8px;
   border-radius:99px;background:var(--pill);color:var(--mut);
@@ -498,11 +497,11 @@ button{cursor:pointer}
 
 <main class="wrap">
   <div class="page-head">
-    <h1 class="page-title">結帳</h1>
     <a class="back-link" href="#">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 12H5"/><path d="m11 6-6 6 6 6"/></svg>
       回到購物車
     </a>
+    <h1 class="page-title">結帳</h1>
   </div>
 
   <div class="checkout-grid">
@@ -793,7 +792,7 @@ button{cursor:pointer}
           '<span class="addr-switch">切換</span>' +
         '</span>';
     }
-    card.innerHTML = body + '<span class="addr-foot">僅儲存在此裝置</span>';
+    card.innerHTML = body;
   }
 
   function itemRow(it){
@@ -930,7 +929,7 @@ button{cursor:pointer}
     confirmRestore = document.activeElement;
 
     var others = store.addresses.filter(function(x){ return x.id !== id; });
-    var html = '<p>刪除後無法復原，且只會影響這台裝置。</p>';
+    var html = '<p>刪除後無法復原。</p>';
     if(a.def && others.length){
       html += '<p class="dlg-note">刪除後，將自動把「' + esc(others[0].name) + '」設為預設。</p>';
     }
@@ -950,12 +949,11 @@ button{cursor:pointer}
     confirmTargetId = null;
     confirmRestore = document.activeElement;
 
-    $('#dlgTitle').textContent = '清除此裝置的地址？';
+    $('#dlgTitle').textContent = '清除所有收貨地址？';
     $('#dlgBody').innerHTML =
-      '<p>這台裝置上的 ' + fmt(n) + ' 筆地址會全部刪除，無法復原。</p>' +
-      '<p class="dlg-note">這些地址僅儲存在此裝置，清除後不影響其他裝置。</p>';
+      '<p>' + fmt(n) + ' 筆地址會全部刪除，無法復原。</p>';
     var btn = $('#dlgConfirm');
-    btn.textContent = '清除';
+    btn.textContent = '清除所有收貨地址';
     btn.className = 'btn-danger-outline';
 
     showConfirm();
@@ -1013,7 +1011,7 @@ button{cursor:pointer}
       html += '<div class="sheet-body">' + listHTML() + '</div>' +
         '<div class="sheet-foot">' +
           '<button type="button" class="btn-outline" data-new style="width:100%">新增收貨地址</button>' +
-          (hasAddr ? '<button type="button" class="clear-all" data-clear-all>清除此裝置的地址</button>' : '') +
+          (hasAddr ? '<button type="button" class="clear-all" data-clear-all>清除所有收貨地址</button>' : '') +
         '</div>';
       sheet.innerHTML = html;
     } else {
@@ -1250,7 +1248,7 @@ button{cursor:pointer}
 
     closeSheet();
     renderAll();
-    toast('已清除此裝置的地址');
+    toast('已清除所有收貨地址');
     announce('已清除所有收貨地址');
   }
 
