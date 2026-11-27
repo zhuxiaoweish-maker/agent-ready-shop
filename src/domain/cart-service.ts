@@ -44,7 +44,7 @@ import {
 } from './inventory';
 import { quote, type Channel, type QuoteItem } from './pricing';
 
-/** D-09：成交后 30 分钟内可无损取消；本层只写截止时刻，取消流程不在本次范围。 */
+/** D-09：成交后 30 分钟内可无损取消；本层只写截止时刻，取消用例在 `order-cancel.ts`。 */
 const ORDER_CANCEL_WINDOW_MS = 30 * 60 * 1_000;
 
 const MAX_NAME_LENGTH = 100;
