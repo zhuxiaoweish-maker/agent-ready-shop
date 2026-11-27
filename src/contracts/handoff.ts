@@ -34,3 +34,16 @@ export const confirmHandoffRequestSchema = z.strictObject({
 });
 
 export type ConfirmHandoffRequest = z.infer<typeof confirmHandoffRequestSchema>;
+
+/**
+ * 取消成交后的返回：**订单本体 + `as_of`**，不新增第三种信封。
+ *
+ * 取消没有「新建 / 命中幂等」的语义差异（同一张订单就是同一张订单），
+ * 所以不带 `created` 字段；重复取消返回的仍是同一个 `order.id`。
+ */
+export const cancelOrderResponseSchema = z.object({
+  order: orderSchema,
+  as_of: z.iso.datetime(),
+});
+
+export type CancelOrderResponse = z.infer<typeof cancelOrderResponseSchema>;
