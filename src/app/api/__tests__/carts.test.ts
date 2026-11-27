@@ -26,7 +26,9 @@ import {
 } from '../../../db/schema';
 import {
   DEFAULT_CART_CREATE_RATE_LIMITS,
+  DEFAULT_CART_UPDATE_RATE_LIMITS,
   cartCreateRateLimitsFromEnv,
+  cartUpdateRateLimitsFromEnv,
 } from '../../../server/rate-limit';
 import {
   TEST_BASE_URL,
@@ -712,9 +714,10 @@ describe('POST /api/carts：建车限流（两个固定窗口）', () => {
     // 旧行（expires_at <= now）被删掉，只剩本次请求写入的两行。
     expect(rows).toHaveLength(2);
     expect(rows.every((row) => row.expiresAt.getTime() > h.now().getTime())).toBe(true);
+    // 桶键带 kind 前缀：建车与改车同一 IP 也各算各的。
     expect(rows.map((row) => row.clientKey)).toEqual([
-      '203.0.113.13',
-      '203.0.113.13',
+      'cart_create:203.0.113.13',
+      'cart_create:203.0.113.13',
     ]);
     expect(rows.map((row) => row.windowKind).sort()).toEqual(['hour', 'minute']);
   });
@@ -763,7 +766,10 @@ describe('POST /api/carts：建车限流（两个固定窗口）', () => {
     expect(fallback.hour.max).toBe(DEFAULT_CART_CREATE_RATE_LIMITS.hour.max);
 
     // 注入覆盖后的 deps，仅 2 次放行。
-    const deps = { ...h.deps, rateLimits: limits };
+    const deps = {
+      ...h.deps,
+      rateLimits: { ...h.deps.rateLimits, cart_create: limits },
+    };
     const ip = '203.0.113.40';
     expect((await createCartAs(ip, { deps })).status).toBe(201);
     expect((await createCartAs(ip, { deps })).status).toBe(201);
@@ -783,5 +789,152 @@ describe('POST /api/carts：建车限流（两个固定窗口）', () => {
     expect(blocked.status).toBe(429);
     expect((await readJson(blocked)).error.code).toBe('RATE_LIMITED');
     expect(await countOf(carts)).toBe(1);
+  });
+});
+
+/**
+ * 改车限流（spec 0002：只作用于网页写入口——建 Cart 与改车）。
+ *
+ * 与建车分桶：同一 IP 的改车额度用满时，建车仍然放行；超限的 PATCH 在写库
+ * 之前被拦下，车内容与 Reservation 都不变。
+ */
+describe('PATCH /api/carts/[id]：改车限流（与建车分桶）', () => {
+  const ONE_LINE = [{ product_id: 'P001', quantity: 1 }];
+
+  /**
+   * 用固定 IP 发一次改车；`ip` 走 `X-Forwarded-For`，让用例彼此不共享桶。
+   * 默认沿用测试夹具的阈值；验证配置覆盖时从第三个参数注入 deps。
+   */
+  function patchCartAs(
+    ip: string,
+    cartId: string,
+    items: unknown,
+    deps: typeof h.deps = h.deps,
+  ): Promise<Response> {
+    return handleUpdateCart(
+      testRequest(`/api/carts/${cartId}`, {
+        method: 'PATCH',
+        headers: { origin: TEST_BASE_URL, 'x-forwarded-for': ip },
+        body: { items },
+      }),
+      { params: Promise.resolve({ id: cartId }) },
+      deps,
+    );
+  }
+
+  it('每分钟第 31 次 → 429 RATE_LIMITED + Retry-After，车内容与预留不变；下一分钟恢复', async () => {
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 1 }]),
+    );
+    const ip = '203.0.113.60';
+
+    // 默认改车额度：30 次/分钟。
+    for (let i = 0; i < 30; i += 1) {
+      expect((await patchCartAs(ip, created.id, ONE_LINE)).status).toBe(200);
+    }
+
+    const blocked = await patchCartAs(ip, created.id, [
+      { product_id: 'P001', quantity: 2 },
+    ]);
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBe('60');
+
+    const body = await readJson(blocked);
+    expect(body.error).toMatchObject({
+      code: 'RATE_LIMITED',
+      message: expect.any(String),
+    });
+    expect(apiErrorSchema.safeParse(body).success).toBe(true);
+
+    // 超限发生在写库之前：数量与预留都还是上一次成功的 1。
+    expect(await cartItemQuantities(created.id)).toEqual([1]);
+    expect(await reservationQuantities(created.id)).toEqual([1]);
+
+    h.setNow(new Date(h.now().getTime() + 60_000));
+    expect(
+      (await patchCartAs(ip, created.id, [{ product_id: 'P001', quantity: 2 }]))
+        .status,
+    ).toBe(200);
+    expect(await cartItemQuantities(created.id)).toEqual([2]);
+    expect(await reservationQuantities(created.id)).toEqual([2]);
+  });
+
+  it('阈值可配置：CART_UPDATE_RATE_LIMIT_* 覆盖默认值，且不占用建车桶', async () => {
+    const limits = cartUpdateRateLimitsFromEnv({
+      CART_UPDATE_RATE_LIMIT_PER_MINUTE: '2',
+      CART_UPDATE_RATE_LIMIT_PER_HOUR: '10',
+    });
+    expect(limits.minute.max).toBe(2);
+    expect(limits.hour.max).toBe(10);
+
+    const fallback = cartUpdateRateLimitsFromEnv({
+      CART_UPDATE_RATE_LIMIT_PER_MINUTE: '0',
+      CART_UPDATE_RATE_LIMIT_PER_HOUR: 'abc',
+    });
+    expect(fallback.minute.max).toBe(DEFAULT_CART_UPDATE_RATE_LIMITS.minute.max);
+    expect(fallback.hour.max).toBe(DEFAULT_CART_UPDATE_RATE_LIMITS.hour.max);
+
+    const deps = {
+      ...h.deps,
+      rateLimits: { ...h.deps.rateLimits, cart_update: limits },
+    };
+    const ip = '203.0.113.61';
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 1 }]),
+    );
+
+    expect((await patchCartAs(ip, created.id, ONE_LINE, deps)).status).toBe(200);
+    expect((await patchCartAs(ip, created.id, ONE_LINE, deps)).status).toBe(200);
+    expect((await patchCartAs(ip, created.id, ONE_LINE, deps)).status).toBe(429);
+
+    // 同一 IP 的建车额度是另一个桶：仍然放行。
+    const createResponse = await handleCreateCart(
+      testRequest('/api/carts', {
+        method: 'POST',
+        headers: {
+          origin: TEST_BASE_URL,
+          'x-forwarded-for': ip,
+          'idempotency-key': 'update-limit-create-separate-bucket',
+        },
+        body: { items: [{ product_id: 'P001', quantity: 1 }] },
+      }),
+      deps,
+    );
+    expect(createResponse.status).toBe(201);
+  });
+
+  it('MCP update_cart 不受 REST 改车限流影响（两条入口边界不同）', async () => {
+    const deps = {
+      ...h.deps,
+      rateLimits: {
+        ...h.deps.rateLimits,
+        cart_update: {
+          minute: { windowMs: 60_000, max: 1 },
+          hour: { windowMs: 60 * 60_000, max: 10 },
+        },
+      },
+    };
+    const ip = '203.0.113.62';
+    const created = await readJson(
+      await createCart([{ product_id: 'P001', quantity: 1 }]),
+    );
+
+    expect((await patchCartAs(ip, created.id, ONE_LINE, deps)).status).toBe(200);
+    expect((await patchCartAs(ip, created.id, ONE_LINE, deps)).status).toBe(429);
+
+    const tool = AGENT_TOOLS.find((candidate) => candidate.name === 'update_cart');
+    if (tool === undefined) throw new Error('update_cart 工具不存在');
+
+    // MCP 在进程内直接调应用服务，不经过 REST handler，因此不消耗这个桶。
+    const updated = (await tool.run(deps, {
+      cartId: created.id,
+      items: [{ productId: 'P001', quantity: 2 }],
+      idempotencyKey: 'mcp-update-cart-after-rest-limit',
+    })) as CartDto;
+
+    expect(updated.items).toEqual([
+      { product_id: 'P001', unit_price: 500, quantity: 2 },
+    ]);
+    expect(await cartItemQuantities(created.id)).toEqual([2]);
   });
 });

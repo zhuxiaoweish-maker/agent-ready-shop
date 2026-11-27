@@ -23,7 +23,7 @@
 | POST | `/api/availability` | 批量查可售量 | web | body `{ product_ids: string[] }`（1–100） |
 | POST | `/api/carts` | 建车 + 立即 24h 硬预留 | **web** | 必须带 `Idempotency-Key` 头；按客户端 IP 限流，超限 `429 RATE_LIMITED` + `Retry-After` |
 | GET | `/api/carts/[id]` | 取车 + 重新报价 | web | 每次读取都会落一份 Quote 快照 |
-| PATCH | `/api/carts/[id]` | 改车（绝对清单） | **web** | 预留同步调整；省略的商品即移除；只接受网页来源，跨站 `403 WEB_ONLY` |
+| PATCH | `/api/carts/[id]` | 改车（绝对清单） | **web** | 预留同步调整；省略的商品即移除；只接受网页来源（跨站 `403 WEB_ONLY`）；按客户端 IP 限流，超限 `429 RATE_LIMITED` + `Retry-After`，车不变 |
 | GET | `/api/handoffs/[token]` | 交接链接预览 | web | 已成交时 `order` 非 null（收据） |
 | POST | `/api/handoffs/[token]/confirm` | **唯一成交入口** | **web** | 必须带 `recipient`；只接受网页来源 |
 | POST | `/api/handoffs/[token]/cancel` | 取消成交（30 分钟窗口） | **web** | 只接受网页来源；按 `order_items` 回池；重复取消幂等 |
@@ -100,7 +100,9 @@ Cache-Control: no-store
 - 语义是**绝对清单**：列出的商品用目标数量，未列出即移除。重复提交同一份内容结果一致，所以幂等由语义本身保证。
 - `Idempotency-Key` 可选；带了只校验格式（没有服务端幂等账本，见 §6）。
 - **只接受网页来源**：与成交端点共用同一套 `assertWebEntry` 判定（§1.7）。跨站 `Origin` / 缺浏览器来源头 → `403 WEB_ONLY`，车内容与 Reservation 均不变。
-- Agent 的改车**不走这个端点**：MCP 的 `update_cart` 在进程内调用同一个改车用例（`replaceCartItems`），因此不受 REST 的 web-only 约束，工具契约也不变。
+- **改车限流**：与建车分桶（`cart_update`），默认 30 次/分钟、300 次/小时，按客户端 IP 计数；超限 `429 RATE_LIMITED` + `Retry-After`，检查发生在写库之前，**车内容与 Reservation 都不变**。请求校验失败（400）与来源被拒（403）不计数。
+- Agent 的改车**不走这个端点**：MCP 的 `update_cart` 在进程内调用同一个改车用例（`replaceCartItems`），因此不受 REST 的 web-only 与限流约束，工具契约也不变。
+- 详情页的「加入購物車」也会在已有车时复用这条 PATCH 合并清单（不新增端点，见 §6 第 12 条）。
 
 **确认成交**（`POST /api/handoffs/[token]/confirm`）
 
@@ -142,7 +144,7 @@ Cache-Control: no-store
 
 任何一条不满足 → `403 WEB_ONLY`。这是 CSRF 方向的最小护栏，不是身份认证——链接 token（或 cart id）本身就是写操作的凭证。
 
-**改车因此是 web-only**：REST `PATCH /api/carts/[id]` 拒绝非网页来源；这不是兼容性破坏，Agent 的改车走 MCP 的 `update_cart`（进程内调用应用服务，不经过 REST 层，工具契约不变）。
+**改车因此是 web-only**：REST `PATCH /api/carts/[id]` 拒绝非网页来源；这不是兼容性破坏，Agent 的改车走 MCP 的 `update_cart`（进程内调用应用服务，不经过 REST 层，工具契约不变）。来源判定在限流之前，被拒的跨站请求不消耗改车额度。
 
 ### 1.8 示例
 
@@ -221,7 +223,7 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/cancel" \
 - Transport：**Streamable HTTP**，无状态（每个 POST 自包含，不返回 `Mcp-Session-Id`），JSON 响应。
 - URL：`https://<host>/api/mcp`（本地：`http://localhost:3000/api/mcp`）。
 - 渠道：`agent`（由入口/凭证判定，工具参数里没有 `channel`）。
-- 限流：本期 MCP **不受建车限流约束**（限流只装在 REST 网页入口，见 §6）；工具调用本身已有必填幂等键。
+- 限流：本期 MCP **不受网页写入口限流约束**（限流只装在 REST 的建车 / 改车端点，见 §6）；工具调用本身已有必填幂等键。
 - 没有成交工具：`place_order` / `confirm_order` / `pay` / `checkout` 一律不存在（ADR 0007、D-09）。成交只能由人打开 `handoff_url` 点一次。
 
 | 工具 | 类型 | 参数 | 返回 |
@@ -329,7 +331,7 @@ curl -sS https://<host>/api/mcp \
 | `CART_NOT_CONVERTIBLE` | 409 | 车已作废或为空，不能成交；取消时表示「这辆车没有可取消的订单」 |
 | `IDEMPOTENCY_CONFLICT` | 409 | 同一把幂等键配了不同内容/渠道 |
 | `CANCEL_WINDOW_CLOSED` | 409 | 超过 30 分钟取消窗口；订单仍 `confirmed`、库存不回池 |
-| `RATE_LIMITED` | 429 | 网页建车超过频率限制（按客户端 IP 的分钟/小时两个窗口）；响应带 `Retry-After`，不产生 Cart 与预留 |
+| `RATE_LIMITED` | 429 | 网页写入口（建车 / 改车）超过频率限制（按客户端 IP 的分钟/小时两个窗口，两个入口分桶）；响应带 `Retry-After`，不产生写入 |
 | `INTERNAL` | 500 | 未预期错误；详情只进服务端日志 |
 
 ---
@@ -354,6 +356,8 @@ pnpm dev           # http://localhost:3000
 | `MCP_API_KEY` | `/api/mcp` 的 Bearer 凭证 | 未设置（开放） |
 | `CART_RATE_LIMIT_PER_MINUTE` | 网页建车限流：每分钟、每 IP 允许的次数（正整数，配错回落默认值） | `5` |
 | `CART_RATE_LIMIT_PER_HOUR` | 网页建车限流：每小时、每 IP 允许的次数（正整数，配错回落默认值） | `30` |
+| `CART_UPDATE_RATE_LIMIT_PER_MINUTE` | 网页改车限流：每分钟、每 IP 允许的次数（正整数，配错回落默认值） | `30` |
+| `CART_UPDATE_RATE_LIMIT_PER_HOUR` | 网页改车限流：每小时、每 IP 允许的次数（正整数，配错回落默认值） | `300` |
 
 ---
 
@@ -382,9 +386,10 @@ pnpm build       # next build
 3. **改车的幂等键没有服务端账本**：没有可用的表存请求指纹；`PATCH` 的绝对清单语义本身幂等，`Idempotency-Key` 只做格式校验。建车是真正落库的（`carts.idempotency_key` UNIQUE）。
 4. **读取车会写一条 Quote 快照**：这是确认时判断「顾客看到的报价是否过期」的唯一可靠依据；MCP 的 `get_cart` 不写（agent 不参与成交）。
 5. **MCP 端点默认无鉴权**：配置 `MCP_API_KEY` 后才校验；生产应前置网关/限流。网页建车限流已落地（见下条），MCP 侧配额仍需真实凭证体系。
-6. **建车限流只作用于网页写入口**：`POST /api/carts` 按客户端 IP 计数；MCP 的 `create_cart` 与其它端点本期不限流——演示期误伤 MCP 的代价大，且工具调用已有必填幂等键。
+6. **限流只作用于网页写入口**：`POST /api/carts` 与 `PATCH /api/carts/[id]` 按客户端 IP 分别计数（`cart_create` / `cart_update` 两个桶，额度互不占用）；MCP 的 `create_cart` / `update_cart` 与其它端点本期不限流——演示期误伤 MCP 的代价大，且工具调用已有必填幂等键。
 7. **限流按 IP 不按人**：没有账号体系，同一 NAT / 代理出口后的多个顾客共享一个桶；取不到 IP（无 `X-Forwarded-For` 也没有 `X-Real-IP`）时所有请求退化成一个固定共享桶（宁可更严）。
 8. **`X-Forwarded-For` 需由可信代理注入**：应用不校验来源头真伪。自建反向代理时必须确保外部无法伪造该头，否则限流键可被绕过——这是「按 IP 而不是按身份」的已知边界，不是 bug。
-9. **限流计数落库、固定窗口**：多实例共享同一张表；窗口按 UTC 分钟/小时起点对齐（不是滚动窗口），跨窗口边界可能出现短时双倍突发；过期行在每次读写的同一事务里惰性删除，没有后台作业。远端 Turso 的并发语义与本地文件锁不同，极端并发下计数可能少算——不做分布式锁（spec 0002 Out of Scope）。
+9. **限流计数落库、固定窗口**：多实例共享同一张表；每个 kind（`cart_create` / `cart_update`）各用 `client_key` 前缀分桶，同一 IP 在两个入口各有一份额度。窗口按 UTC 分钟/小时起点对齐（不是滚动窗口），跨窗口边界可能出现短时双倍突发；过期行在每次读写的同一事务里惰性删除，没有后台作业。远端 Turso 的并发语义与本地文件锁不同，极端并发下计数可能少算——不做分布式锁（spec 0002 Out of Scope）。
 10. **取消窗口以 `cancel_deadline` 为准**：窗口长度只在成交那一刻写一次（现状 30 分钟），取消时不重算；取消不产生退款记录（付款是模拟的），也不回滚 Quote——只改 `orders.status` 并把 `order_items` 的数量加回 `products.stock`。
 11. **取消没有单独的并发保护**：回池与状态迁移在同一个 `BEGIN IMMEDIATE` 事务里，本地 SQLite 上重复/并发取消只会生效一次；远端 Turso 并发下仍以「第二个事务读到 cancelled 后走幂等分支」为准，不做分布式锁（与确认成交同一已知边界）。
+12. **详情页加购会合并进同一辆车**：加购先 `POST /api/carts`，之后把交接 token 记在 `sessionStorage`；再加购时 `GET /api/handoffs/[token]` 读清单，再用既有 web-only `PATCH /api/carts/[id]` 提交「既有 + 本次」的绝对清单。不新增端点；合并请求不带幂等键，响应丢失重试可能多加一次（可在购物车页改回），标签页级状态也意味着新标签页会新建一辆车（D-19）。

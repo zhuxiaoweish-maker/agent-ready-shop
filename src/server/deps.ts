@@ -11,8 +11,9 @@
 
 import { getDb, type Database } from '../db/client';
 import {
-  cartCreateRateLimitsFromEnv,
-  type CartCreateRateLimits,
+  rateLimitsFromEnv,
+  type RateLimitKind,
+  type RateLimitLimits,
 } from './rate-limit';
 
 /**
@@ -56,10 +57,11 @@ export interface ServerDeps {
   /** 交接链接的站点根地址（无尾斜杠）。 */
   baseUrl: string;
   /**
-   * 网页建车限流阈值。默认值集中在 `rate-limit.ts` 的常量表，
-   * 环境变量 `CART_RATE_LIMIT_PER_MINUTE` / `CART_RATE_LIMIT_PER_HOUR` 可覆盖。
+   * 网页写入口限流阈值，按 kind 分桶：`cart_create` 与 `cart_update`。
+   * 默认值集中在 `rate-limit.ts` 的常量表，各自有环境变量可覆盖
+   * （`CART_RATE_LIMIT_*` / `CART_UPDATE_RATE_LIMIT_*`）。
    */
-  rateLimits: CartCreateRateLimits;
+  rateLimits: Record<RateLimitKind, RateLimitLimits>;
   /** 内部审计出口；默认只写 console，测试可注入收集器。 */
   audit: (event: SearchAuditEvent) => void;
 }
@@ -103,7 +105,7 @@ export function createServerDeps(overrides: Partial<ServerDeps> = {}): ServerDep
     now: () => new Date(),
     ranking: rankingConfigFromEnv(),
     baseUrl: baseUrlFromEnv(),
-    rateLimits: cartCreateRateLimitsFromEnv(),
+    rateLimits: rateLimitsFromEnv(),
     audit: defaultAudit,
     ...overrides,
   };

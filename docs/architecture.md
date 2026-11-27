@@ -99,7 +99,7 @@ products ──1:n── reviews
 | `quotes` | 五段金额快照 + `as_of` + `expires_at` |
 | `orders` | 五列金额快照、`created_channel` + `checkout_channel`、`cancel_deadline` |
 | `order_items` | 名称与单价**快照**，之后改商品价格不影响历史订单 |
-| `rate_limit_counters` | 建车限流的固定窗口计数：`client_key` + `window_kind` + `window_start` 为主键，`expires_at` 惰性清理；与业务表无外键 |
+| `rate_limit_counters` | 网页写入口限流的固定窗口计数：`client_key`（含 `cart_create` / `cart_update` 前缀）+ `window_kind` + `window_start` 为主键，`expires_at` 惰性清理；与业务表无外键 |
 
 时间统一存 epoch ms；`review.created_at` 为日期字符串，按 UTC 零点解析，避免机器时区漂移。
 
@@ -111,7 +111,7 @@ products ──1:n── reviews
 - **事务**：建车与转单都跑在 `BEGIN IMMEDIATE` 事务里（libSQL 本地默认 write 模式），保证「检查 + 写入」不被插入。
 - **幂等**：`carts.idempotency_key` 唯一约束兜底；重复建车返回同一车、不重复预留；`confirm` 重复调用返回同一订单、不重复扣库存。
 - **超卖**：事务内二次校验可售量；并发测试证明「最多一个预留成功」，但**只证明串行化事务下的正确性**，不证明远端 Turso 的分布式语义——线上还需要条件更新或分布式锁，这一条已写进风险清单。
-- **限流计数**：网页建车在同一个 `BEGIN IMMEDIATE` 事务里对分钟/小时两个固定窗口计数并判定；计数落库，多实例共享（见 `src/server/rate-limit.ts`）。
+- **限流计数**：网页建车与改车各自在同一个 `BEGIN IMMEDIATE` 事务里对分钟/小时两个固定窗口计数并判定，两个入口分桶互不占用；计数落库，多实例共享（见 `src/server/rate-limit.ts`）。
 - **空购物车**是唯一不套运费规则的例外（否则会给空车加 100 元运费）。
 
 金额符号约定（全系统一致）：
@@ -129,7 +129,7 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 | `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论、加入購物車 | ✅ |
 | `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：核对金额、零个资；review 态可改数量；收据在 30 分钟窗口内可取消 | ✅ |
 | `/c/[token]/checkout` | 下单页：收货信息 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
-| `/api/**` | REST + MCP（含建车限流、改车 web-only、取消端点） | ✅ |
+| `/api/**` | REST + MCP（含建车 / 改车限流、改车 web-only、取消端点） | ✅ |
 
 交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。
 

@@ -236,7 +236,7 @@ export const orders = sqliteTable(
 );
 
 /**
- * 建车限流的固定窗口计数（spec 0002「建 Cart 限流」，逻辑在 `src/server/rate-limit.ts`）。
+ * 网页写入口限流的固定窗口计数（spec 0002；建车与改车分桶，逻辑在 `src/server/rate-limit.ts`）。
  *
  * - 计数落库而不是进程内存：部署目标是 serverless，多实例之间内存桶不共享。
  * - 一行 = 一个客户端键 × 一种窗口 × 一个窗口起点；窗口按窗口长度对齐，
@@ -249,7 +249,7 @@ export const orders = sqliteTable(
 export const rateLimitCounters = sqliteTable(
   'rate_limit_counters',
   {
-    /** 客户端标识：IP（`X-Forwarded-For` 首段 → `X-Real-IP` → 共享桶）。 */
+    /** 桶键：`<kind>:<IP>`（IP 取自 `X-Forwarded-For` 首段 → `X-Real-IP` → 共享桶）。 */
     clientKey: text('client_key').notNull(),
     /** 窗口种类；阈值与窗口长度在 rate-limit.ts 的常量表里，不落库。 */
     windowKind: text('window_kind', { enum: ['minute', 'hour'] }).notNull(),
