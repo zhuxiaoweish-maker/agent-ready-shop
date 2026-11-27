@@ -136,14 +136,6 @@ export type CheckoutPageState =
   | CheckoutRefreshedState
   | CheckoutRejectedState;
 
-/**
- * 收货信息的两种来源：本地地址簿里选中的一条，或手动填写。
- *
- * `manual` 是地址簿不可用（浏览器禁存储）与「我不想存」两条路径的共同出口；
- * 两条路径最终都只经 `toConfirmRecipient()` 产出一个 `recipient`。
- */
-export type CheckoutAddressMode = 'address_book' | 'manual';
-
 export interface CheckoutAddressCardSelected {
   id: string;
   name: string;
@@ -271,15 +263,6 @@ export const CHECKOUT_COPY = {
     selected: {
       switch: '切換',
       defaultPill: '預設',
-    },
-    manual: {
-      title: '手動填寫',
-      note: '這次填寫的收貨資訊不會被儲存。',
-      storageUnavailableNote:
-        '此裝置無法儲存地址，請直接填寫收貨資訊；內容不會被記住。',
-      useSaved: '使用已存地址',
-      useAddressBook: '使用地址簿',
-      switchToManual: '改為手動填寫',
     },
     ctaHint: '請先新增收貨地址',
     sheet: {
@@ -752,25 +735,10 @@ export function hasCheckoutAddressFormErrors(
   return Object.values(errors).some((message) => message !== null);
 }
 
-/**
- * 首屏（地址簿载入后）的默认模式：存储可用 → 地址簿；不可用 → 手动填写。
- *
- * 存储不可用时地址簿读写都会静默失败，继续显示地址卡只会变成一张永远为空
- * 的卡；直接退回现有四字段表单，成交路径不受影响（story 20 / D-23）。
- */
-export function initialCheckoutAddressMode(
-  storageAvailable: boolean,
-): CheckoutAddressMode {
-  return storageAvailable ? 'address_book' : 'manual';
-}
-
 export interface CheckoutSubmissionInput {
   /** false = 首帧尚未读 localStorage：一律不可提交。 */
   hydrated: boolean;
-  storageAvailable: boolean;
-  mode: CheckoutAddressMode;
   book: AddressBook;
-  manualValues: CheckoutRecipientValues;
   /** 请求进行中（含刷新报价）时不可再按。 */
   pending?: boolean;
 }
@@ -778,29 +746,18 @@ export interface CheckoutSubmissionInput {
 /**
  * 成交按钮的唯一谓词 + 请求体来源。
  *
- * - 地址簿模式：只有**选中那一条**转成 `recipient`；空簿 / 无选中 → null，
- *   按钮禁用并给「請先新增收貨地址」。
- * - 手动模式：复用 `canSubmitCheckout`（三个必填 + 长度上限）；不因地址簿为空
- *   而挡成交。
- * - 存储不可用时无论调用方传什么 mode 都按手动模式处理，防止 UI 状态漏改
- *   把成交卡死。
- * - 其他地址条目绝不进入请求体：服务端只看到最终选中的那一份个资。
+ * 收件人只来自地址簿里**选中那一条**；未载入 / 空簿 / 无选中 → null，
+ * 按钮禁用并给「請先新增收貨地址」。其他地址条目绝不进入请求体：服务端
+ * 只看到最终选中的那一份个资。
  */
 export function buildCheckoutSubmission(
   input: CheckoutSubmissionInput,
 ): CheckoutSubmissionViewModel {
   if (!input.hydrated) {
-    return { recipient: null, canSubmit: false, hint: null };
-  }
-
-  const mode = input.storageAvailable ? input.mode : 'manual';
-
-  if (mode === 'manual') {
-    const valid = canSubmitCheckout(input.manualValues);
     return {
-      recipient: valid ? toConfirmRecipient(input.manualValues) : null,
-      canSubmit: valid && input.pending !== true,
-      hint: null,
+      recipient: null,
+      canSubmit: false,
+      hint: CHECKOUT_COPY.address.ctaHint,
     };
   }
 

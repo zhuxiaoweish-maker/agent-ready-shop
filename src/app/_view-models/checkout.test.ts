@@ -41,11 +41,9 @@ import {
   checkoutErrorMessage,
   checkoutFieldLengthError,
   formatAddressPhone,
-  initialCheckoutAddressMode,
   selectedAddressEntry,
   toConfirmRecipient,
   validateCheckoutAddressForm,
-  type CheckoutAddressMode,
   type CheckoutFieldId,
   type CheckoutFormState,
   type CheckoutPageState,
@@ -251,20 +249,11 @@ function addressBookOf(): AddressBook {
 
 function submissionOf(
   book: AddressBook,
-  options: {
-    hydrated?: boolean;
-    storageAvailable?: boolean;
-    mode?: CheckoutAddressMode;
-    manualValues?: CheckoutRecipientValues;
-    pending?: boolean;
-  } = {},
+  options: { hydrated?: boolean; pending?: boolean } = {},
 ) {
   return buildCheckoutSubmission({
     hydrated: options.hydrated ?? true,
-    storageAvailable: options.storageAvailable ?? true,
-    mode: options.mode ?? 'address_book',
     book,
-    manualValues: options.manualValues ?? values(),
     pending: options.pending,
   });
 }
@@ -930,13 +919,14 @@ describe('地址簿操作回饋：toast 与 aria-live 共用同一句（原型 :
   });
 });
 
-describe('成交按钮与请求体：地址簿选中 / 无地址 / 手动 fallback', () => {
+describe('成交按钮与请求体：地址簿选中 / 无地址', () => {
   it('首帧尚未载入地址簿时一律不可提交', () => {
     const submission = submissionOf(addressBookOf(), { hydrated: false });
 
     expect(submission.recipient).toBeNull();
     expect(submission.canSubmit).toBe(false);
-    expect(submission.hint).toBeNull();
+    // 组件在未 hydrated 时把 hint 换成「地址載入中…」；模型本身给地址簿提示。
+    expect(submission.hint).toBe(CHECKOUT_COPY.address.ctaHint);
   });
 
   it('空地址簿 → 禁用 + 「請先新增收貨地址」', () => {
@@ -995,49 +985,6 @@ describe('成交按钮与请求体：地址簿选中 / 无地址 / 手动 fallba
       isDefault: true,
     });
     expect(submissionOf(next).canSubmit).toBe(true);
-  });
-
-  it('存储不可用 → 强制手动填写；三必填 + 长度守好后仍可成交', () => {
-    expect(initialCheckoutAddressMode(false)).toBe('manual');
-    expect(initialCheckoutAddressMode(true)).toBe('address_book');
-
-    const submission = submissionOf(addressBookOf(), {
-      storageAvailable: false,
-      mode: 'address_book',
-      manualValues: values(),
-    });
-
-    expect(submission.canSubmit).toBe(true);
-    expect(submission.recipient).toEqual(toConfirmRecipient(values()));
-  });
-
-  it('存储不可用且手动字段不全时不可提交，但不因地址簿为空而误导提示', () => {
-    const submission = submissionOf(emptyAddressBook(), {
-      storageAvailable: false,
-      mode: 'address_book',
-      manualValues: values({ address: '' }),
-    });
-
-    expect(submission.canSubmit).toBe(false);
-    expect(submission.recipient).toBeNull();
-    expect(submission.hint).toBeNull();
-  });
-
-  it('手动模式同样只做必填 + 长度；超长不可提交', () => {
-    const ok = submissionOf(emptyAddressBook(), {
-      mode: 'manual',
-      manualValues: values(),
-    });
-    expect(ok.canSubmit).toBe(true);
-
-    const tooLong = submissionOf(emptyAddressBook(), {
-      mode: 'manual',
-      manualValues: values({
-        name: '字'.repeat(RECIPIENT_MAX_LENGTHS.name + 1),
-      }),
-    });
-    expect(tooLong.canSubmit).toBe(false);
-    expect(tooLong.recipient).toBeNull();
   });
 
   it('请求进行中禁用按钮，但模型仍保留可提交的 recipient', () => {

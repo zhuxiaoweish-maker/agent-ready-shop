@@ -11,7 +11,8 @@
  * - 列表的「編輯 / 刪除 / 設為預設」在行内就地操作；点行本身 = 选中并回到
  *   结账页。删除默认地址时按 T2 语义提示「将自动把下一条设为默认」，UI 不写
  *   第二套默认转移逻辑。
- * - 存储不可用时由上层切到「手動填寫」，这个组件不会出现。
+ * - 所有收件人输入都发生在本组件的「新增 / 編輯收貨地址」表单里；结账页没有
+ *   内嵌的手动填写表单（D-24）。
  */
 
 import {
@@ -302,16 +303,6 @@ export function CheckoutAddressBookSection({
           </>
         ) : null}
       </button>
-
-      {card.kind !== 'loading' ? (
-        <button
-          type="button"
-          onClick={() => controller.setMode('manual')}
-          className="inline-flex min-h-9 self-start items-center text-note text-cocoa underline decoration-1 underline-offset-4 transition-colors hover:text-brown-ink"
-        >
-          {copy.manual.switchToManual}
-        </button>
-      ) : null}
 
       <AddressSheet
         open={sheetOpen}
