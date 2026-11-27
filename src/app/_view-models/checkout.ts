@@ -1,0 +1,440 @@
+/**
+ * 下单页（`/c/<token>/checkout`）的纯视图模型：HandoffPreview + 商品 + now →
+ * 三态渲染模型（可填写 / 提交后报价过期 / 不可成交）。
+ *
+ * 边界（spec 0001「类型与模块边界」「金额与格式化」）：
+ * - 不读时钟：`now` 由页面传入，报价有效期的剩余分钟才可复现、可单测；
+ * - 不碰数据库、不发网络请求：输入只用契约类型（HandoffPreview / ProductDto）；
+ * - 零金额运算：五段金额不在这里拼，直接复用购物车页的 `buildSummary()`
+ *   （同一份 Quote 快照；运费取 `-shipping`、折扣加负号、格式化只走 `formatTWD`）；
+ * - 报价有效期复用 `buildValidity()`，不在下单页另造一套「还剩多久」的算法。
+ *
+ * 三态（spec 0001 Implementation Decisions）：
+ * - `form`：车可成交，渲染收货信息 + 金额摘要 +「確認付款」；
+ * - `refreshed_after_expiry`：**只在提交后拿到 `QUOTE_EXPIRED` 时出现**。服务端
+ *   首屏恒为 `form`——每次读交接预览都会重新报价，「打开即过期」在结构上不存在。
+ *   这个状态给客户端岛与测试用同一份模型，提示语不散落在 JSX 里；
+ * - `rejected`：车不可成交（已成交 / 已作废 / 空车 / 状态异常），页面层据此
+ *   `redirect('/c/<token>')`，不渲染输入框。
+ *
+ * 表单只做「必填 + 长度」校验（story 47）：三个必填非空、全部字段不超过契约
+ * `RECIPIENT_MAX_LENGTHS`，不猜手机号格式。长度上限从契约派生，不另立规则。
+ *
+ * 文案全部集中产出于 `CHECKOUT_COPY`：页面 JSX 不写死中文字符串，D-12 的
+ * 白名单守卫测试（除折扣行与说明外不得出现 `AI` / `助理`）因此能扫到全部。
+ */
+
+import type { HandoffPreview } from '../../contracts/handoff';
+import type { ProductDto } from '../../contracts/product';
+import type { RecipientDto } from '../../contracts/recipient';
+import { RECIPIENT_MAX_LENGTHS } from '../../contracts/recipient';
+import { formatTWD } from '../../lib/money';
+import {
+  buildSummary,
+  buildValidity,
+  HANDOFF_COPY,
+  specLabelOf,
+  type HandoffCta,
+  type HandoffSummary,
+  type HandoffValidity,
+} from './handoff';
+
+export type CheckoutFieldId = 'name' | 'phone' | 'address' | 'email';
+
+/** 表单字段的渲染模型；输入类型只服务键盘/自动填充，不引入格式校验。 */
+export interface CheckoutFieldViewModel {
+  id: CheckoutFieldId;
+  label: string;
+  /** 「必填」/「選填」。 */
+  requirement: string;
+  required: boolean;
+  type: 'text' | 'tel' | 'email';
+  inputMode: 'text' | 'tel' | 'email';
+  autoComplete: 'name' | 'tel' | 'street-address' | 'email';
+  placeholder: string;
+  /** 与 `RECIPIENT_MAX_LENGTHS` 同源，页面不另立上限。 */
+  maxLength: number;
+}
+
+export interface CheckoutItemViewModel {
+  productId: string;
+  name: string;
+  /** 规格值以「・」连接；没有规格时为 null。 */
+  specLabel: string | null;
+  unitPriceLabel: string;
+  /** 「× 2」；刻意不渲染行小计（单价 × 数量是金额运算）。 */
+  quantityLabel: string;
+}
+
+export interface CheckoutItemsViewModel {
+  title: string;
+  /** 「共 3 件」：明细默认折叠成这一句。 */
+  countLabel: string;
+  expandLabel: string;
+  collapseLabel: string;
+  lines: CheckoutItemViewModel[];
+}
+
+export interface CheckoutCtaViewModel {
+  label: string;
+  /** 请求进行中（含 409 后正在刷新报价）。 */
+  busyLabel: string;
+  /** `QUOTE_EXPIRED` 刷新报价后，再按一次时的文案。 */
+  expiredLabel: string;
+  note: string;
+}
+
+export interface CheckoutFormState {
+  kind: 'form';
+  /** 交接链接 token；只用于拼提交/返回路径，不渲染成可见文本。 */
+  token: string;
+  /**
+   * 页面渲染时那份报价的 id，原样带回确认端点。
+   * `null` 只可能出现在「即时计算、尚未落库」的报价上；提交侧此时省略该字段。
+   */
+  quoteId: string | null;
+  /** 成交成功后回同一条链接（收据态），不新增成功页。 */
+  receiptHref: string;
+  title: string;
+  back: HandoffCta;
+  fieldsTitle: string;
+  fields: CheckoutFieldViewModel[];
+  items: CheckoutItemsViewModel;
+  summary: HandoffSummary;
+  validity: HandoffValidity;
+  /** 公告条：报价有效期（与购物车页同一句）。 */
+  announce: string;
+  cta: CheckoutCtaViewModel;
+  mobileBar: { label: string; totalLabel: string };
+  /** 首屏恒为 null；`QUOTE_EXPIRED` 后由 refreshed 态给出提示。 */
+  notice: null;
+}
+
+/** 提交后 409：报价已就地刷新，顾客需要再确认一次（金额与 quote id 来自新渲染）。 */
+export interface CheckoutRefreshedState
+  extends Omit<CheckoutFormState, 'kind' | 'notice'> {
+  kind: 'refreshed_after_expiry';
+  notice: string;
+}
+
+/** 车不可成交：页面层 302 回购物车页（已成交落地即收据），不渲染输入框。 */
+export interface CheckoutRejectedState {
+  kind: 'rejected';
+  /** 不可成交的人话原因；页面不渲染（直接跳转），但模型与测试需要它。 */
+  reason: string;
+  /** 恒为 `/c/<token>`。 */
+  redirectTo: string;
+}
+
+export type CheckoutPageState =
+  | CheckoutFormState
+  | CheckoutRefreshedState
+  | CheckoutRejectedState;
+
+export interface CheckoutViewModelInput {
+  token: string;
+  preview: HandoffPreview;
+  /** 明细展开后展示的名称/规格；取不到商品时退回 product_id。 */
+  products: readonly ProductDto[];
+  /** 页面请求时刻；用于报价有效期剩余分钟，不读系统时钟。 */
+  now: Date;
+  /**
+   * 提交后收到 `QUOTE_EXPIRED` 才置真；服务端首屏不传（默认 false）。
+   * 这不是 URL 参数：刷新报价后仍由同一个 URL 渲染，见 `checkout-form.tsx`。
+   */
+  refreshedAfterExpiry?: boolean | undefined;
+}
+
+/** 页面可见文案集中在这里产出，D-12 的守卫测试才能扫到全部字符串。 */
+const QUOTE_EXPIRED_NOTICE = '報價已過期，已為你刷新，請再確認一次';
+
+export const CHECKOUT_COPY = {
+  metaTitle: '結帳｜SHEPHERD',
+  title: '結帳',
+  backToCart: '← 回到購物車',
+  fieldsTitle: '收貨資訊',
+  fields: {
+    name: {
+      label: '收件人姓名',
+      requirement: '必填',
+      placeholder: '王小明',
+      autoComplete: 'name',
+      type: 'text',
+      inputMode: 'text',
+    },
+    phone: {
+      label: '手機',
+      requirement: '必填',
+      placeholder: '0912 345 678',
+      autoComplete: 'tel',
+      type: 'tel',
+      inputMode: 'tel',
+    },
+    address: {
+      label: '地址',
+      requirement: '必填',
+      placeholder: '台北市…',
+      autoComplete: 'street-address',
+      type: 'text',
+      inputMode: 'text',
+    },
+    email: {
+      label: 'Email',
+      requirement: '選填',
+      placeholder: 'you@example.com',
+      autoComplete: 'email',
+      type: 'email',
+      inputMode: 'email',
+    },
+  },
+  itemsTitle: '商品明細',
+  count: (value: number) => `共 ${value} 件`,
+  expandItems: '展開明細',
+  collapseItems: '收起明細',
+  amountsTitle: '訂購金額',
+  cta: '確認付款',
+  ctaBusy: '處理中…',
+  ctaExpired: '再次確認付款',
+  ctaNote: '模擬付款，不會真實扣款',
+  mobileBarLabel: '訂購總額',
+  quoteExpiredNotice: QUOTE_EXPIRED_NOTICE,
+  lengthError: (max: number) => `最多 ${max} 字`,
+  /** `rejected` 的原因文案；页面直接 302，不在下单页渲染这些句子。 */
+  rejected: {
+    completed: '這輛購物車已經完成結帳。',
+    void: '這輛購物車已被作廢，無法結帳。',
+    empty: '這輛購物車是空的，無法結帳。',
+    notConvertible: '這輛購物車目前無法結帳。',
+  },
+  errors: {
+    QUOTE_EXPIRED: QUOTE_EXPIRED_NOTICE,
+    RESERVATION_EXPIRED: '這輛購物車的保留期限已過，請重新建立一輛購物車。',
+    INSUFFICIENT_STOCK: '可售量不足，商品剛剛被買走了。請回到購物車重新確認。',
+    CART_NOT_CONVERTIBLE: '這輛購物車已經不能結帳。',
+    CART_NOT_FOUND: '找不到這輛購物車，請重新開啟交接連結。',
+    INVALID_INPUT: '填寫的內容不完整或超過長度上限，請檢查後再試一次。',
+    WEB_ONLY: '這個操作只接受來自本商店頁面的請求，請重新整理頁面再試一次。',
+    INTERNAL: '伺服器暫時無法處理，請稍後再試一次。',
+    /** 契约只增不改：未列出的码也必须有非空人话。 */
+    fallback: '付款沒有完成，請重新整理頁面後再試一次。',
+  },
+} as const;
+
+/**
+ * 成交失败的错误码 → 人话。
+ *
+ * 覆盖确认端点可能返回的全部业务码；`QUOTE_EXPIRED` 的文案同时就是
+ * 「已刷新、请再确认一次」的提示（客户端拿到这个码会先 `router.refresh()`
+ * 再显示）。未列出的码一律落到显式兜底，不允许渲染空串。
+ */
+export function checkoutErrorMessage(code: string | null | undefined): string {
+  if (code === null || code === undefined) {
+    return CHECKOUT_COPY.errors.fallback;
+  }
+  const messages: Readonly<Record<string, string>> = CHECKOUT_COPY.errors;
+  return messages[code] ?? CHECKOUT_COPY.errors.fallback;
+}
+
+/** 与契约同源的长度上限；页面只从这里取，不另立规则。 */
+export const CHECKOUT_FIELD_LIMITS: Readonly<Record<CheckoutFieldId, number>> = {
+  name: RECIPIENT_MAX_LENGTHS.name,
+  phone: RECIPIENT_MAX_LENGTHS.phone,
+  address: RECIPIENT_MAX_LENGTHS.address,
+  email: RECIPIENT_MAX_LENGTHS.email,
+};
+
+/** 四个字段的必填定义：字段渲染与 CTA 谓词共用这一份，避免两处漂移。 */
+const FIELD_DEFINITIONS: readonly { id: CheckoutFieldId; required: boolean }[] = [
+  { id: 'name', required: true },
+  { id: 'phone', required: true },
+  { id: 'address', required: true },
+  { id: 'email', required: false },
+];
+
+/** 三个必填字段；顺序即页面顺序。 */
+const REQUIRED_FIELDS: readonly CheckoutFieldId[] = FIELD_DEFINITIONS.filter(
+  (field) => field.required,
+).map((field) => field.id);
+
+export interface CheckoutRecipientValues {
+  name: string;
+  phone: string;
+  address: string;
+  email: string;
+}
+
+/**
+ * CTA 可用性：三个必填非空（trim 后）、四个字段都不超过契约上限，且不在请求中。
+ *
+ * 刻意不做手机号/Email 的格式判断（story 47）：没有真实物流，格式校验是伪需求；
+ * 服务端的 `recipientSchema` 也只 trim + 限长。
+ */
+export function canSubmitCheckout(
+  values: CheckoutRecipientValues,
+  options: { pending?: boolean } = {},
+): boolean {
+  if (options.pending === true) return false;
+
+  for (const id of REQUIRED_FIELDS) {
+    if (values[id].trim() === '') return false;
+  }
+
+  return (Object.keys(CHECKOUT_FIELD_LIMITS) as CheckoutFieldId[]).every(
+    (id) => values[id].trim().length <= CHECKOUT_FIELD_LIMITS[id],
+  );
+}
+
+/**
+ * 单个字段的长度提示；只有超限才返回文案（留空不打扰，必填态由 CTA 表达）。
+ * 服务端对 trim 后的值限长，这里也按 trim 后的长度算，避免「多打了空格」误报。
+ */
+export function checkoutFieldLengthError(
+  field: Pick<CheckoutFieldViewModel, 'id' | 'maxLength'>,
+  value: string,
+): string | null {
+  return value.trim().length > field.maxLength
+    ? CHECKOUT_COPY.lengthError(field.maxLength)
+    : null;
+}
+
+/**
+ * 构造确认端点的 `recipient` 请求体字段。
+ *
+ * 只做形状整理，不改写个资：值原样发送，服务端负责 trim 与校验；Email 留空
+ * 时省略（契约里它是可选字段，空串没有意义）。
+ */
+export function toConfirmRecipient(
+  values: CheckoutRecipientValues,
+): RecipientDto {
+  const recipient: RecipientDto = {
+    name: values.name,
+    phone: values.phone,
+    address: values.address,
+  };
+  const email = values.email.trim();
+  if (email !== '') recipient.email = email;
+  return recipient;
+}
+
+/** 四个字段的展示定义；必填/选填来自 `FIELD_DEFINITIONS`，不复制到页面。 */
+function buildFields(): CheckoutFieldViewModel[] {
+  return FIELD_DEFINITIONS.map(({ id, required }) => {
+    const copy = CHECKOUT_COPY.fields[id];
+    return {
+      id,
+      label: copy.label,
+      requirement: copy.requirement,
+      required,
+      type: copy.type,
+      inputMode: copy.inputMode,
+      autoComplete: copy.autoComplete,
+      placeholder: copy.placeholder,
+      maxLength: CHECKOUT_FIELD_LIMITS[id],
+    };
+  });
+}
+
+function buildItems(
+  cart: HandoffPreview['cart'],
+  productsById: ReadonlyMap<string, ProductDto>,
+): CheckoutItemsViewModel {
+  return {
+    title: CHECKOUT_COPY.itemsTitle,
+    countLabel: CHECKOUT_COPY.count(cart.items.length),
+    expandLabel: CHECKOUT_COPY.expandItems,
+    collapseLabel: CHECKOUT_COPY.collapseItems,
+    lines: cart.items.map((item) => {
+      const product = productsById.get(item.product_id);
+      return {
+        productId: item.product_id,
+        // 商品被删掉时退回 id：宁可显示得笨，也不要让页面崩掉。
+        name: product?.name ?? item.product_id,
+        specLabel: specLabelOf(product),
+        unitPriceLabel: formatTWD(item.unit_price),
+        quantityLabel: HANDOFF_COPY.quantity(item.quantity),
+      };
+    }),
+  };
+}
+
+function buildForm(
+  token: string,
+  cart: HandoffPreview['cart'],
+  products: readonly ProductDto[],
+  now: Date,
+): CheckoutFormState {
+  const productsById = new Map(products.map((product) => [product.id, product]));
+  const validity = buildValidity(cart.quote, now);
+  const summary = buildSummary(cart.quote, CHECKOUT_COPY.amountsTitle);
+  const totalLine = summary.lines.find((line) => line.id === 'total');
+  const receiptHref = `/c/${token}`;
+
+  return {
+    kind: 'form',
+    token,
+    quoteId: cart.quote.id,
+    receiptHref,
+    title: CHECKOUT_COPY.title,
+    back: { label: CHECKOUT_COPY.backToCart, href: receiptHref },
+    fieldsTitle: CHECKOUT_COPY.fieldsTitle,
+    fields: buildFields(),
+    items: buildItems(cart, productsById),
+    summary,
+    validity,
+    announce: validity.label,
+    cta: {
+      label: CHECKOUT_COPY.cta,
+      busyLabel: CHECKOUT_COPY.ctaBusy,
+      expiredLabel: CHECKOUT_COPY.ctaExpired,
+      note: CHECKOUT_COPY.ctaNote,
+    },
+    mobileBar: {
+      label: CHECKOUT_COPY.mobileBarLabel,
+      // 第五段就是总额；不在页面另算一个数字。
+      totalLabel: totalLine?.valueLabel ?? formatTWD(cart.quote.total),
+    },
+    notice: null,
+  };
+}
+
+function rejected(reason: string, token: string): CheckoutRejectedState {
+  return { kind: 'rejected', reason, redirectTo: `/c/${token}` };
+}
+
+/**
+ * 构建下单页三态。
+ *
+ * 判定顺序照 spec：车可成交 → `form`；否则 → `rejected` 并由页面层 302 回
+ * `/c/<token>`（已成交同样回购物车页，落地即收据）。`refreshed_after_expiry`
+ * 不参与首屏判定：它只表达「提交后拿到 QUOTE_EXPIRED」这一刻。
+ *
+ * token 不存在不在这里处理：那是页面层的 `notFound()`（ADR 0003 只承诺车存在
+ * 的情况下永不 404）。
+ */
+export function buildCheckoutView(input: CheckoutViewModelInput): CheckoutPageState {
+  const { cart, order } = input.preview;
+
+  // 已成交：回购物车页看到的就是收据（story 67 的落地方式）。
+  if (order !== null) {
+    return rejected(CHECKOUT_COPY.rejected.completed, input.token);
+  }
+  if (cart.state === 'void') {
+    return rejected(CHECKOUT_COPY.rejected.void, input.token);
+  }
+  if (cart.state !== 'open') {
+    return rejected(CHECKOUT_COPY.rejected.notConvertible, input.token);
+  }
+  if (cart.items.length === 0) {
+    return rejected(CHECKOUT_COPY.rejected.empty, input.token);
+  }
+
+  const form = buildForm(input.token, cart, input.products, input.now);
+  if (input.refreshedAfterExpiry === true) {
+    return {
+      ...form,
+      kind: 'refreshed_after_expiry',
+      notice: CHECKOUT_COPY.quoteExpiredNotice,
+    };
+  }
+  return form;
+}
