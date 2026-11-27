@@ -23,7 +23,7 @@
 | POST | `/api/availability` | 批量查可售量 | web | body `{ product_ids: string[] }`（1–100） |
 | POST | `/api/carts` | 建车 + 立即 24h 硬预留 | **web** | 必须带 `Idempotency-Key` 头；按客户端 IP 限流，超限 `429 RATE_LIMITED` + `Retry-After` |
 | GET | `/api/carts/[id]` | 取车 + 重新报价 | web | 每次读取都会落一份 Quote 快照 |
-| PATCH | `/api/carts/[id]` | 改车（绝对清单） | web | 预留同步调整；省略的商品即移除 |
+| PATCH | `/api/carts/[id]` | 改车（绝对清单） | **web** | 预留同步调整；省略的商品即移除；只接受网页来源，跨站 `403 WEB_ONLY` |
 | GET | `/api/handoffs/[token]` | 交接链接预览 | web | 已成交时 `order` 非 null（收据） |
 | POST | `/api/handoffs/[token]/confirm` | **唯一成交入口** | **web** | 必须带 `recipient`；只接受网页来源 |
 | GET | `/c/[token]` | 人类永久链接页（购物车四态） | web | 页面（可核对 / 空车 / 已作废 / 收据），不是 JSON；安全头见 §1.4 |
@@ -70,7 +70,7 @@ ADR 0003 要求交接链接**永久可达**。自 ticket #3 起 `/c/<token>` 是
 | 收据 | `order` 非 null | 订单编号 + 成交快照（五段金额取 `order.pricing`）+ 掩码收件信息 + 模拟付款声明；不显示取消按钮与渠道字段 |
 | 已作废 | `cart.state === 'void'` | 作废说明 +「回到商品頁」 |
 | 空车 | 没有商品行 | 空车说明 +「回到商品頁」 |
-| 可核对 | 其余 | 商品明细 + 五段金额 + 报价有效期 +「前往結帳」（链接到 `/c/<token>/checkout`） |
+| 可核对 | 其余 | 商品明细（数量可 −/+、移除）+ 五段金额 + 报价有效期 +「前往結帳」（链接到 `/c/<token>/checkout`）；数量变化后由服务端重新报价并提示「已重新報價」 |
 
 页面读数据**直接调应用服务层**（`getHandoffPreview`：重新报价并落一份 Quote 快照），不经自己的 REST。每次打开都得到最新报价，页面展示的 `expires_at` 永远来自这份快照；页面上不出现任何个资输入框。收据态用成交时的快照，不随商品改名/改价变化。
 
@@ -98,6 +98,8 @@ Cache-Control: no-store
 
 - 语义是**绝对清单**：列出的商品用目标数量，未列出即移除。重复提交同一份内容结果一致，所以幂等由语义本身保证。
 - `Idempotency-Key` 可选；带了只校验格式（没有服务端幂等账本，见 §6）。
+- **只接受网页来源**：与成交端点共用同一套 `assertWebEntry` 判定（§1.7）。跨站 `Origin` / 缺浏览器来源头 → `403 WEB_ONLY`，车内容与 Reservation 均不变。
+- Agent 的改车**不走这个端点**：MCP 的 `update_cart` 在进程内调用同一个改车用例（`replaceCartItems`），因此不受 REST 的 web-only 约束，工具契约也不变。
 
 **确认成交**（`POST /api/handoffs/[token]/confirm`）
 
@@ -118,16 +120,20 @@ Cache-Control: no-store
 
 过期后顾客重新打开链接即得到新报价（新 `quote.id`），再确认即可。这正是 D-02 的「链接永久可达、成交效力受报价有效期约束」。
 
-### 1.7 确认端点只接受网页来源
+### 1.7 网页写入口只接受网页来源（确认 / 改车）
 
-`POST /api/handoffs/[token]/confirm` 在读取请求体之前检查：
+网页写入口共用 `assertWebEntry`（`src/server/rest/http.ts`），在读取请求体与写库之前检查；目前覆盖 `POST /api/handoffs/[token]/confirm`（成交）与 `PATCH /api/carts/[id]`（改车）。以后再有网页写端点，直接复用同一个函数，不要复制第二份来源判定。
+
+判定规则（两个端点一致）：
 
 - `Sec-Fetch-Site: cross-site` / `none` → 拒绝；
 - `Origin`（或退一步的 `Referer`）必须与本服务同 host（兼容 `X-Forwarded-Host`）；
 - 或浏览器写入的 `Sec-Fetch-Site: same-origin`；
 - 请求体必须是 `application/json`（跨站页面无法用简单请求绕过）。
 
-任何一条不满足 → `403 WEB_ONLY`。这是 CSRF 方向的最小护栏，不是身份认证——链接 token 本身就是凭证。
+任何一条不满足 → `403 WEB_ONLY`。这是 CSRF 方向的最小护栏，不是身份认证——链接 token（或 cart id）本身就是写操作的凭证。
+
+**改车因此是 web-only**：REST `PATCH /api/carts/[id]` 拒绝非网页来源；这不是兼容性破坏，Agent 的改车走 MCP 的 `update_cart`（进程内调用应用服务，不经过 REST 层，工具契约不变）。
 
 ### 1.8 示例
 
@@ -148,9 +154,10 @@ curl -sS -X POST "$BASE/api/carts" \
   -H 'Idempotency-Key: 3f2b0c1e-demo' \
   -d '{"items":[{"product_id":"P001","quantity":2}]}'
 
-# 改车（绝对清单）
+# 改车（绝对清单；必须带 Origin，否则 403 WEB_ONLY）
 curl -sS -X PATCH "$BASE/api/carts/cart_xxx" \
   -H 'content-type: application/json' \
+  -H "origin: $BASE" \
   -d '{"items":[{"product_id":"P001","quantity":1},{"product_id":"P003","quantity":2}]}'
 
 # 网页确认（curl 也必须带 Origin，否则 403 WEB_ONLY）
@@ -295,7 +302,7 @@ curl -sS https://<host>/api/mcp \
 | --- | --- | --- |
 | `INVALID_INPUT` | 400 | 请求体 / 查询参数 / 请求头不合法；包含客户端自报 `channel`、缺少 `Idempotency-Key`、缺 `recipient`、未知字段 |
 | `UNAUTHORIZED` | 401 | 配置了 `MCP_API_KEY` 但凭证不对 |
-| `WEB_ONLY` | 403 | 确认端点被非网页来源调用 |
+| `WEB_ONLY` | 403 | 网页写端点（改车 / 确认）被非网页来源调用；车内容与预留均不变 |
 | `CART_NOT_FOUND` | 404 | 车或交接链接 token 不存在 |
 | `PRODUCT_NOT_FOUND` | 404 | 商品不存在 |
 | `INSUFFICIENT_STOCK` | 409 | 可售量不足；建车/改车整笔回滚，不落库 |

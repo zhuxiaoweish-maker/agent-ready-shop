@@ -10,16 +10,18 @@ import type {
 } from '../../_view-models/handoff';
 import { buildHandoffView, HANDOFF_COPY } from '../../_view-models/handoff';
 import { StoreShell } from '../../_components/store-shell';
+import { getAvailability } from '../../../server/availability';
 import { getHandoffPreview } from '../../../server/carts';
 import { getProductsByIds } from '../../../server/catalog';
 import { createServerDeps } from '../../../server/deps';
 import { isApiError } from '../../../server/errors';
+import { CartEditor } from './cart-editor';
 
 /**
  * 购物车页 `/c/<token>`：Handoff Link 的落地页，四态共用这一个 URL。
  *
- * 三步：取数据（`getHandoffPreview` 应用服务，不经自己的 REST）→ 视图模型
- * （纯函数）→ JSX。页面不做状态判定、不算金额、不写死文案。
+ * 三步：取数据（`getHandoffPreview` + `getAvailability`，不经自己的 REST）→
+ * 视图模型（纯函数）→ JSX。页面不做状态判定、不算金额、不写死文案。
  *
  * 链接承诺（ADR 0003）：token 不存在才 404；车存在但空 / 已作废 / 已成交都
  * 照常打开 —— 成交后同一条 URL 变成收据。
@@ -27,7 +29,9 @@ import { isApiError } from '../../../server/errors';
  * `force-dynamic` 是硬要求：worktree 与 CI 里没有 seed 数据，页面读库，
  * 不能在建置阶段被预渲染。
  *
- * 本期零客户端组件：数量编辑属于后续 ticket，本页纯服务端渲染。
+ * 只有 review 态挂一个客户端岛（`CartEditor`）：数量 −/+、移除、重新报价
+ * 提示。写路径是既有的 `PATCH /api/carts/[id]`（绝对清单、web-only），
+ * 成功后 `router.refresh()` 从服务端拿新报价；页面本身仍零金额运算。
  * 安全响应头（noindex / no-referrer / no-store）在 `next.config.ts` 里按
  * `/c/:path*` 统一设置，未来的 `/checkout` 子路由一并覆盖。
  */
@@ -60,12 +64,19 @@ export default async function HandoffPage({ params }: HandoffPageProps) {
     throw error;
   }
 
-  const products = await getProductsByIds(
-    deps,
-    preview.cart.items.map((item) => item.product_id),
-  );
+  const productIds = preview.cart.items.map((item) => item.product_id);
+  const products = await getProductsByIds(deps, productIds);
 
-  const view = buildHandoffView({ token, preview, products, now });
+  // 数量编辑的上限来自 availability（与详情页加购同一口径）；页面不自己算库存。
+  const availability = await getAvailability(deps, productIds);
+
+  const view = buildHandoffView({
+    token,
+    preview,
+    products,
+    availability: availability.items,
+    now,
+  });
 
   switch (view.kind) {
     case 'receipt':
@@ -95,49 +106,15 @@ function ReviewPage({ view }: { view: HandoffReviewState }) {
           className="rounded-ds border border-line bg-card"
           aria-label={view.itemsTitle}
         >
-          <div className="hidden grid-cols-[72px_minmax(0,1fr)_112px_96px] items-center gap-x-3.5 border-b border-dotted border-dot px-panel-lg pt-3 pb-2.5 text-meta tracking-[0.04em] text-mut md:grid">
+          <div className="hidden grid-cols-[72px_minmax(0,1fr)_96px_112px_48px] items-center gap-x-3.5 border-b border-dotted border-dot px-panel-lg pt-3 pb-2.5 text-meta tracking-[0.04em] text-mut md:grid">
             <span className="col-span-2">{view.itemColumns.product}</span>
             <span className="text-right">{view.itemColumns.unitPrice}</span>
             <span className="text-center">{view.itemColumns.quantity}</span>
+            <span aria-hidden="true" />
           </div>
 
-          <ul className="px-panel md:px-panel-lg">
-            {view.items.map((item) => (
-              <li
-                key={item.productId}
-                className="grid grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-t border-dotted border-dot py-4 first:border-t-0 md:grid-cols-[72px_minmax(0,1fr)_112px_96px] md:gap-x-3.5 md:py-[18px]"
-              >
-                <span
-                  aria-hidden="true"
-                  className="grid h-16 w-16 place-items-center border border-brown-ink/[0.06] bg-tile text-label tracking-[0.08em] text-brown-ink md:h-[72px] md:w-[72px]"
-                >
-                  {item.thumbLabel}
-                </span>
-
-                <span className="min-w-0">
-                  <span className="block text-copy-lg leading-[1.4] font-medium tracking-[0.01em] text-brown-ink md:text-[15.5px]">
-                    {item.name}
-                  </span>
-                  {item.specLabel !== null ? (
-                    <span className="mt-0.5 block text-[12.5px] leading-normal text-mut md:text-note-lg">
-                      {item.specLabel}
-                    </span>
-                  ) : null}
-                </span>
-
-                <span className="text-right text-note-lg font-semibold whitespace-nowrap tabular-nums text-brown-ink">
-                  {item.unitPriceLabel}
-                  <span className="mt-0.5 block text-note font-medium text-mut md:hidden">
-                    {item.quantityLabel}
-                  </span>
-                </span>
-
-                <span className="hidden text-center text-note-lg tabular-nums text-cocoa md:block">
-                  {item.quantityLabel}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {/* 数量 −/+、移除与重新报价提示都在这个客户端岛里；写路径仍是 PATCH。 */}
+          <CartEditor cartId={view.cartId} items={view.items} />
         </section>
 
         <aside
