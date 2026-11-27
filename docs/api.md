@@ -75,7 +75,7 @@ ADR 0003 要求交接链接**永久可达**。自 ticket #3 起 `/c/<token>` 是
 
 页面读数据**直接调应用服务层**（`getHandoffPreview`：重新报价并落一份 Quote 快照），不经自己的 REST。每次打开都得到最新报价，页面展示的 `expires_at` 永远来自这份快照；页面上不出现任何个资输入框。收据态用成交时的快照，不随商品改名/改价变化。
 
-响应头由 `next.config.ts` 的 `headers()` 对 `/c/:path*` 统一设置（未来的 `/c/<token>/checkout` 一并覆盖）：
+响应头由 `next.config.ts` 的 `headers()` 对 `/c/:path*` 统一设置（`/c/<token>/checkout` 一并覆盖）：
 
 ```
 X-Robots-Tag: noindex, nofollow

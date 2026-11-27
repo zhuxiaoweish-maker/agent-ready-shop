@@ -74,7 +74,7 @@ Quote:       fresh(expires_at = as_of + 30min) ──▶ expired（confirm 时�
 Order:       confirmed ──▶ cancelled（30 分钟内无损取消，库存回池）
 
 Handoff Link: 永久可达（ADR 0003）
-              待确认 / 已成交（同一 URL 变收据） / 已失效，三态同一路由
+              待确认 / 已成交（同一 URL 变收据） / 已失效（空车 / 作废），四态同一路由
 ```
 
 ## 5. 数据模型（9 张表）
@@ -133,7 +133,7 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。
 
-页面实现约定：读数据用 Server Component 直接调 `server/`，状态判定与文案收在 `src/app/_view-models/` 的纯函数里；写操作共四处，全部由客户端岛调用既有 REST 端点——建车（详情页）、改车（购物车页，web-only）、成交（下单页，唯一的 confirm 端点，D-13）、取消（收据页，web-only），四处共享同一套 `assertWebEntry` 来源护栏；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/storefront/storefront-v3.html`（橙色只做公告条与主 CTA，token 收在 `src/app/globals.css` 的 `@theme`）；行为原语用浏览器原生语义元素（`<details>`、`<button>`、`<input type="number">`），不引入 shadcn/ui 或 Radix（D-15）。
+页面实现约定：读数据用 Server Component 直接调 `server/`，状态判定与文案收在 `src/app/_view-models/` 的纯函数里；写操作共四处，全部由客户端岛调用既有 REST 端点——建车（详情页）、改车（购物车页，web-only）、成交（下单页，唯一的 confirm 端点，D-13）、取消（收据页，web-only）；成交 / 改车 / 取消三处共享同一套 `assertWebEntry` 来源护栏，建车由限流 + 幂等键保护；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/storefront/storefront-v3.html`（橙色只做公告条与主 CTA，token 收在 `src/app/globals.css` 的 `@theme`）；行为原语用浏览器原生语义元素（`<details>`、`<button>`；数量步进是原生按钮 + 文本，不用 `input`），不引入 shadcn/ui 或 Radix（D-15）。
 
 ## 8. 失败模式
 
