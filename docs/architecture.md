@@ -176,7 +176,7 @@ GitHub ──▶ Vercel（Next.js, nodejs runtime）
 本地：pnpm i && pnpm dev ──▶ libSQL 文件 data/dev.db（自动迁移 + 灌种子）
 ```
 
-MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
+MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。生产部署的完整命令、环境变量与验证清单见 [deployment.md](./deployment.md)。
 
 ## 12. 测试策略（已落地 289 个）
 
