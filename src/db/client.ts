@@ -128,31 +128,61 @@ export function closeDatabase(): void {
   defaultHandle = undefined;
 }
 
-/** 默认迁移文件路径（项目根目录下的 drizzle/0000_init.sql）。 */
+/**
+ * 默认迁移文件路径（项目根目录下的 drizzle/，按编号顺序执行）。
+ *
+ * 0000 是幂等建表；之后的编号文件是最小变更（例如 0001 补 products.image_url）。
+ * 排序靠文件名，新增迁移直接加下一个编号。
+ */
+export function defaultMigrationPaths(): string[] {
+  return [
+    path.resolve(process.cwd(), 'drizzle', '0000_init.sql'),
+    path.resolve(process.cwd(), 'drizzle', '0001_product_image.sql'),
+  ];
+}
+
+/** 兼容单文件入口：只返回 0000（多文件请用 defaultMigrationPaths）。 */
 export function defaultMigrationPath(): string {
-  return path.resolve(process.cwd(), 'drizzle', '0000_init.sql');
+  return defaultMigrationPaths()[0] ?? '';
 }
 
 export interface MigrateOptions {
-  /** 覆盖迁移文件路径，测试或未来多文件迁移用。 */
+  /** 覆盖迁移文件路径（单文件），测试或调试用。 */
   migrationPath?: string;
+  /** 覆盖迁移文件列表；不传则按编号执行 drizzle/ 下的默认列表。 */
+  migrationPaths?: readonly string[];
 }
 
 /**
- * 执行幂等建表脚本。
+ * 按编号执行迁移脚本。
  *
  * 用 `executeMultiple` 交给 libSQL 一次执行整份 SQL，避免在应用层按 `;` 切分
- * （CHECK 约束、触发器等含分号的语句会被切坏）。脚本本身是幂等的，可重复调用。
+ * （CHECK 约束、触发器等含分号的语句会被切坏）。
  *
- * @throws 文件不存在或 SQL 执行失败时抛出原始错误，由 CLI 打印后非零退出。
+ * 幂等：建表脚本本身是 `IF NOT EXISTS`；`ALTER TABLE ... ADD COLUMN` 没有
+ * IF NOT EXISTS，因此这里容忍 SQLite/libSQL 的「duplicate column name」错误。
+ * 全新库的 0000 已带 image_url，0001 会命中这个错误并被跳过；已有本地 dev.db
+ * 的 0000 不重建表，0001 真正补列。两条路径都能重复执行。
+ *
+ * @throws 文件不存在或不可容忍的 SQL 执行失败时抛出原始错误，由 CLI 打印后非零退出。
  */
 export async function migrate(
   client: Client = getDatabase().client,
   options: MigrateOptions = {},
 ): Promise<void> {
-  const sqlText = await readFile(
-    options.migrationPath ?? defaultMigrationPath(),
-    'utf8',
-  );
-  await client.executeMultiple(sqlText);
+  const paths =
+    options.migrationPaths ??
+    (options.migrationPath === undefined ? defaultMigrationPaths() : [options.migrationPath]);
+
+  for (const migrationPath of paths) {
+    const sqlText = await readFile(migrationPath, 'utf8');
+    try {
+      await client.executeMultiple(sqlText);
+    } catch (error) {
+      // 只吞「列已存在」：这是 ADD COLUMN 二次执行的唯一预期失败，
+      // 其它 SQL 错误必须原样抛出，否则迁移会静默半途而废。
+      if (/duplicate column name/i.test(String((error as Error).message))) continue;
+      throw error;
+    }
+  }
 }

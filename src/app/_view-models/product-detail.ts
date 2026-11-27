@@ -115,8 +115,10 @@ export interface ProductDetailViewModel {
     name: string;
     brand: string;
     category: string;
-    /** 商品图占位的类目文字。 */
+    /** 无图时的商品图占位类目文字。 */
     thumbLabel: string;
+    /** 商品主图；null = 无图，渲染占位块。 */
+    imageUrl: string | null;
     description: string;
     specs: ProductSpecViewModel[];
     /** 已格式化金额，例如 NT$2,810。 */
@@ -311,6 +313,7 @@ export function buildProductDetailView(
       brand: product.brand,
       category: product.category,
       thumbLabel: product.category,
+      imageUrl: product.image_url,
       description: product.description,
       specs: Object.entries(product.specs).map(([label, value]) => ({ label, value })),
       priceLabel: formatTWD(product.price),

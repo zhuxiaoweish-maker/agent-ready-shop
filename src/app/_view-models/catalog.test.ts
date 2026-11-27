@@ -31,6 +31,7 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     price: 1_890,
     stock: 35,
     description: '測試商品',
+    image_url: null,
     specs: {},
     sale_starts_at: null,
     ...overrides,
@@ -175,8 +176,13 @@ describe('列表顺序与卡片内容', () => {
     expect(view.items.map((item) => item.id)).toEqual(['P003', 'P001', 'P002']);
   });
 
-  it('卡片给出名称、品牌、类目占位、格式化价格与详情链接', () => {
-    const item = product({ id: 'P001', name: 'Aero 無線藍牙耳機', brand: 'Pulso' });
+  it('卡片给出名称、品牌、类目占位、主图、格式化价格与详情链接', () => {
+    const item = product({
+      id: 'P001',
+      name: 'Aero 無線藍牙耳機',
+      brand: 'Pulso',
+      image_url: 'https://cdn-v2.dogcatstar.com/prod/demo-510x510.jpg',
+    });
     const view = viewOf([item], [availabilityFor(item)]);
     const card = view.items[0];
 
@@ -185,9 +191,18 @@ describe('列表顺序与卡片内容', () => {
       name: 'Aero 無線藍牙耳機',
       brand: 'Pulso',
       thumbLabel: '3C 配件',
+      imageUrl: 'https://cdn-v2.dogcatstar.com/prod/demo-510x510.jpg',
       priceLabel: 'NT$1,890',
       href: '/p/P001',
     });
+  });
+
+  it('无图时 imageUrl 为 null，页面保留原来的类目占位块', () => {
+    const item = product({ id: 'P001', image_url: null });
+    const view = viewOf([item], [availabilityFor(item)]);
+
+    expect(view.items[0]?.imageUrl).toBeNull();
+    expect(view.items[0]?.thumbLabel).toBe('3C 配件');
   });
 
   it('金额只经过 formatTWD：千分位与 NT$ 前缀，零金额也照原样展示', () => {
@@ -204,9 +219,9 @@ describe('列表顺序与卡片内容', () => {
 
   it('件数来自信封 total，而不是当前渲染的卡片数（分页后仍然正确）', () => {
     const item = product({ id: 'P001' });
-    const view = viewOf([item], [availabilityFor(item)], { total: 31 });
+    const view = viewOf([item], [availabilityFor(item)], { total: 90 });
 
-    expect(view.countLabel).toBe('共 31 件');
+    expect(view.countLabel).toBe('共 90 件');
   });
 });
 

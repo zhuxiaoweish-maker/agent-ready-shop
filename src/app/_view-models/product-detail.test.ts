@@ -41,6 +41,7 @@ function product(overrides: Partial<ProductDto> = {}): ProductDto {
     price: 2_810,
     stock: 3,
     description: '以歐洲亞麻織成，透氣親膚，洗後自然起皺。',
+    image_url: null,
     specs: {
       材質: '100% 亞麻',
       尺寸: 'M（胸寬 55・衣長 72 cm）',
@@ -113,6 +114,26 @@ describe('商品详情内容', () => {
       { label: '材質', value: '100% 亞麻' },
       { label: '尺寸', value: 'M（胸寬 55・衣長 72 cm）' },
     ]);
+  });
+
+  it('主图原样进入渲染模型；无图时为 null，交给占位块', () => {
+    const withImage = product({
+      image_url: 'https://cdn-v2.dogcatstar.com/prod/demo-510x510.jpg',
+    });
+    const withImageView = viewOf({
+      product: withImage,
+      availability: availabilityFor(withImage),
+    });
+    expect(withImageView.product.imageUrl).toBe(
+      'https://cdn-v2.dogcatstar.com/prod/demo-510x510.jpg',
+    );
+
+    const withoutImage = product({ image_url: null });
+    const withoutImageView = viewOf({
+      product: withoutImage,
+      availability: availabilityFor(withoutImage),
+    });
+    expect(withoutImageView.product.imageUrl).toBeNull();
   });
 
   it('单价只经过 formatTWD（2,810 的已验证锚点），不做任何金额运算', () => {

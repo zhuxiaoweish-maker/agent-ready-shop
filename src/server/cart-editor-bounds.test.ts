@@ -56,6 +56,7 @@ function productOf(
     price: 1_280,
     stock: 10,
     description: '測試商品',
+    image_url: null,
     specs: {},
     sale_starts_at: null,
     ...overrides,

@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS products (
   margin_rate REAL NOT NULL,
   recommendation_score INTEGER NOT NULL,
   description TEXT NOT NULL,
+  image_url TEXT,
   specs_json TEXT NOT NULL,
   sale_starts_at INTEGER,
   limit_per_customer INTEGER

@@ -38,6 +38,8 @@ export const products = sqliteTable('products', {
   marginRate: real('margin_rate').notNull(),
   recommendationScore: integer('recommendation_score').notNull(),
   description: text('description').notNull(),
+  /** 商品主图 URL；null = 无图（页面保留类目占位块）。 */
+  imageUrl: text('image_url'),
   /** 规格原样存 JSON 文本，读出来是对象；排序/检索不依赖它。 */
   specsJson: text('specs_json', { mode: 'json' })
     .$type<Record<string, string>>()

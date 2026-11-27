@@ -37,8 +37,10 @@ export interface CatalogItemViewModel {
   id: string;
   name: string;
   brand: string;
-  /** 直角色块里的类目文字（商品图占位）。 */
+  /** 直角色块里的类目文字（无图时的商品图占位）。 */
   thumbLabel: string;
+  /** 商品主图；null = 无图，渲染占位块。 */
+  imageUrl: string | null;
   /** 已格式化金额，例如 NT$1,890。 */
   priceLabel: string;
   href: string;
@@ -192,6 +194,7 @@ function toItemViewModel(
     name: product.name,
     brand: product.brand,
     thumbLabel: product.category,
+    imageUrl: product.image_url,
     // 页面零金额运算：只调用唯一的整数金额格式化工具。
     priceLabel: formatTWD(product.price),
     href: productHref(product.id),

@@ -93,6 +93,7 @@ function product(overrides: Partial<ProductDto> & { id: string }): ProductDto {
     price: 1_280,
     stock: 10,
     description: '測試商品',
+    image_url: null,
     specs: { 顏色: '米白', 尺寸: 'M' },
     sale_starts_at: null,
   };

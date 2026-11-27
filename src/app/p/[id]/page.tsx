@@ -82,14 +82,22 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
       </nav>
 
       <div className="grid grid-cols-1 gap-grid md:gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start lg:gap-12">
-        {/* 商品图占位：类目直角色块，固定 1:1，不引入原型之外的视觉。 */}
-        <div
-          aria-hidden="true"
-          className="grid aspect-square w-full place-items-center rounded-ds border border-line bg-tile"
-        >
-          <span className="text-title tracking-[0.12em] text-brown-ink">
-            {view.product.thumbLabel}
-          </span>
+        {/* 商品图位：有图时填满既有 1:1 图位，无图时保留类目占位块。 */}
+        <div className="relative grid aspect-square w-full place-items-center overflow-hidden rounded-ds border border-line bg-tile">
+          {view.product.imageUrl !== null ? (
+            <img
+              src={view.product.imageUrl}
+              alt=""
+              referrerPolicy="no-referrer"
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          ) : (
+            <span className="text-title tracking-[0.12em] text-brown-ink">
+              {view.product.thumbLabel}
+            </span>
+          )}
         </div>
 
         <div className="min-w-0">
