@@ -128,10 +128,10 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 | `/` | 商品列表（URL 搜索、2 列 / 4 列网格；排序由服务端决定，页面无排序控件） | ✅ |
 | `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论、加入購物車 | ✅ |
 | `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：核对金额、零个资；review 态可改数量；收据商品行带下单快照图、收件信息为掩码地址卡，30 分钟窗口内可取消 | ✅ |
-| `/c/[token]/checkout` | 下单页：收货地址卡（本机地址簿切换 / 管理，D-23）+ 商品明细常显带图 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
+| `/c/[token]/checkout` | 下单页：「← 回到購物車」在「結帳」標題上方（D-24）+ 收货地址卡（本机地址簿切换 / 管理，D-23；地址输入只在管理 sheet，无手动填写，D-24）+ 商品明细常显带图 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
 | `/api/**` | REST + MCP（含建车 / 改车限流、改车 web-only、取消端点） | ✅ |
 
-交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。地址簿只存在浏览器（D-23）：不新增服务端表或接口，只有被选中的那条 Recipient 随 confirm 提交。
+交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。地址簿只存在浏览器（D-23）：不新增服务端表或接口，只有被选中的那条 Recipient 随 confirm 提交；自 D-24 起页面不再揭露存储位置、也不再提供「改為手動填寫」退路，存储不可用时地址簿留在内存（不挡成交），远端化/跨装置同步暂缓。
 
 页面实现约定：读数据用 Server Component 直接调 `server/`，状态判定与文案收在 `src/app/_view-models/` 的纯函数里；写操作共四处，全部由客户端岛调用既有 REST 端点——建车/并车（详情页，建车 + 既有 web-only PATCH 合并）、改车（购物车页，web-only）、成交（下单页，唯一的 confirm 端点，D-13）、取消（收据页，web-only）；成交 / 改车 / 取消三处共享同一套 `assertWebEntry` 来源护栏，建车由限流 + 幂等键保护；**前端不出现任何金额运算**，只渲染 `quote()` 返回的分项。视觉基线是 `docs/prototypes/storefront/storefront-v3.html`（橙色只做公告条与主 CTA，token 收在 `src/app/globals.css` 的 `@theme`）；行为原语用浏览器原生语义元素（`<details>`、`<button>`；数量步进是原生按钮 + 文本，不用 `input`），不引入 shadcn/ui 或 Radix（D-15）。
 
@@ -206,6 +206,7 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 | D-21 订单行图片快照 | `order_items.image_snapshot` + `OrderItemDto.image_url`；收据渲染快照 |
 | D-22 明细常显 | 下单页 `CheckoutItems` 无折叠状态；收据同样逐行带图 |
 | D-23 地址簿只存本机 | `src/lib/address-book*.ts` + `localStorage`；不新增服务端表 / 接口 |
+| D-24 地址簿不揭露本机存储 | 结账页移除「僅儲存在此裝置」与「改為手動填寫」；`localStorage` 与上限 10 不变，远端化/跨装置同步暂缓 |
 | D-03 v2 网页写入口限流 | `src/server/rate-limit.ts`：建车 / 改车两个桶、各两固定窗口、计数落库、超限 429 |
 
 ## 14. 未决问题（按优先级）

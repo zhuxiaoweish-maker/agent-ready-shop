@@ -54,5 +54,5 @@ _Avoid_: throttle、quota
 **Recipient**: 一次 Order 的收货信息（姓名、手机、地址、可选 email），只在下单页采集；成交后写进 Order 快照，回显时只给掩码。
 _Avoid_: receiver、shipping info、contact
 
-**Address Book**: 顾客在本机保存的收货地址集合，用于结账时切换与复用；不属于服务端数据，只有被选中的那条 Recipient 会随成交进入 Order。
+**Address Book**: 顾客在本机保存的收货地址集合，用于结账时切换与复用；不属于服务端数据，只有被选中的那条 Recipient 会随成交进入 Order。v1 仍只存在浏览器本机（`localStorage`，上限 10 条）；但结账页自 D-24 起不再在 UI 揭露存储位置，远端化/跨装置同步（需要账号体系）暂缓。
 _Avoid_: address list、contacts、profile、saved addresses
