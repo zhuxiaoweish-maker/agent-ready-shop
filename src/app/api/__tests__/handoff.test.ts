@@ -35,11 +35,20 @@ const RECIPIENT = {
   email: 'ming@example.com',
 };
 
+const PRODUCT_IMAGE_URL = 'https://cdn-v2.dogcatstar.com/prod/demo-510x510.jpg';
+const PRODUCT_IMAGE_URL_AFTER = 'https://cdn-v2.dogcatstar.com/prod/demo-alt-510x510.jpg';
+
 let h: TestHarness;
 
 beforeEach(async () => {
   h = await createTestHarness();
-  await h.insertProduct({ id: 'P001', name: '耳機', price: 500, stock: 5 });
+  await h.insertProduct({
+    id: 'P001',
+    name: '耳機',
+    price: 500,
+    stock: 5,
+    imageUrl: PRODUCT_IMAGE_URL,
+  });
 });
 
 afterEach(async () => {
@@ -193,6 +202,9 @@ describe('POST /api/handoffs/[token]/confirm：成交与幂等', () => {
     expect(body.order.pricing.subtotal).toBe(expected.subtotal);
     expect(body.order.pricing.shipping).toBe(expected.shipping);
 
+    // D-21：收据行带下单时的商品图快照（只增不改）。
+    expect(body.order.items[0].image_url).toBe(PRODUCT_IMAGE_URL);
+
     expect(await countOrders()).toBe(1);
     expect(await stockOf('P001')).toBe(3);
 
@@ -206,6 +218,13 @@ describe('POST /api/handoffs/[token]/confirm：成交与幂等', () => {
     );
     expect(receipt.cart.state).toBe('converted');
     expect(receipt.order.order_no).toBe(body.order.order_no);
+    expect(receipt.order.items[0].image_url).toBe(PRODUCT_IMAGE_URL);
+
+    // 成交后目录换图：收据仍渲染快照，历史订单不会被目录回写。
+    await h.db
+      .update(products)
+      .set({ imageUrl: PRODUCT_IMAGE_URL_AFTER })
+      .where(eq(products.id, 'P001'));
 
     // 重复 confirm：返回同一张订单，库存不重复扣，报价过期也不影响幂等。
     h.setNow(new Date(h.now().getTime() + 31 * 60 * 1000));
@@ -219,6 +238,7 @@ describe('POST /api/handoffs/[token]/confirm：成交与幂等', () => {
     expect(againBody.order.id).toBe(body.order.id);
     expect(againBody.order.order_no).toBe(body.order.order_no);
     expect(againBody.order.recipient.name).toBe('王**');
+    expect(againBody.order.items[0].image_url).toBe(PRODUCT_IMAGE_URL);
     expect(await countOrders()).toBe(1);
     expect(await stockOf('P001')).toBe(3);
   });
