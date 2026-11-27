@@ -16,6 +16,7 @@ import type { HandoffPreview } from '../../contracts/handoff';
 import type { OrderDto } from '../../contracts/order';
 import type { ProductDto } from '../../contracts/product';
 import type { QuoteDto } from '../../contracts/quote';
+import { cartEditorBounds } from '../../server/cart-editor-bounds';
 import { STORE_SHELL_COPY } from '../_components/copy';
 import {
   buildHandoffView,
@@ -178,14 +179,21 @@ function viewOf(
   options: {
     products?: readonly ProductDto[];
     availability?: readonly AvailabilityItemDto[];
+    /** 覆盖页面算好的上限；缺省用 server 纯函数按同一份输入算。 */
+    editorBounds?: Readonly<Record<string, number>>;
     now?: Date;
   } = {},
 ) {
+  const products = options.products ?? PRODUCTS;
+  const availability = options.availability ?? defaultAvailability();
   return buildHandoffView({
     token: TOKEN,
     preview,
-    products: options.products ?? PRODUCTS,
-    availability: options.availability ?? defaultAvailability(),
+    products,
+    availability,
+    editorBounds:
+      options.editorBounds ??
+      cartEditorBounds({ cart: preview.cart, products, availability }),
     now: options.now ?? NOW,
   });
 }
@@ -474,6 +482,28 @@ describe('可核对态：数量编辑模型', () => {
     expect(editorLineOf(view, 'P001')).toMatchObject({
       maxQuantity: 5,
       canIncrease: true,
+    });
+  });
+
+  it('数量上限只消费页面算好的 editorBounds，视图模型不再重算库存', () => {
+    const view = viewOf(previewOf(), {
+      // 故意给比 availability 更小的上限：模型必须照用，不能自己再算一次。
+      editorBounds: { P001: 2, P002: 5, P003: 1 },
+    });
+
+    expect(editorLineOf(view, 'P001')).toMatchObject({
+      maxQuantity: 2,
+      canIncrease: true,
+    });
+    expect(editorLineOf(view, 'P002')).toMatchObject({
+      maxQuantity: 5,
+      canIncrease: true,
+    });
+    // 当前数量 1、上限 1：到顶但商品可售，不给误导原因。
+    expect(editorLineOf(view, 'P003')).toMatchObject({
+      maxQuantity: 1,
+      canIncrease: false,
+      unavailableReason: null,
     });
   });
 

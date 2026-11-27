@@ -11,6 +11,7 @@ import type {
 import { buildHandoffView, HANDOFF_COPY } from '../../_view-models/handoff';
 import { StoreShell } from '../../_components/store-shell';
 import { getAvailability } from '../../../server/availability';
+import { cartEditorBounds } from '../../../server/cart-editor-bounds';
 import { getHandoffPreview } from '../../../server/carts';
 import { getProductsByIds } from '../../../server/catalog';
 import { createServerDeps } from '../../../server/deps';
@@ -72,14 +73,20 @@ export default async function HandoffPage({ params }: HandoffPageProps) {
   const productIds = preview.cart.items.map((item) => item.product_id);
   const products = await getProductsByIds(deps, productIds);
 
-  // 数量编辑的上限来自 availability（与详情页加购同一口径）；页面不自己算库存。
+  // 每行可改到的上限由 server 的纯函数算（唯一实现）；页面不自己算库存。
   const availability = await getAvailability(deps, productIds);
+  const editorBounds = cartEditorBounds({
+    cart: preview.cart,
+    products,
+    availability: availability.items,
+  });
 
   const view = buildHandoffView({
     token,
     preview,
     products,
     availability: availability.items,
+    editorBounds,
     now,
   });
 

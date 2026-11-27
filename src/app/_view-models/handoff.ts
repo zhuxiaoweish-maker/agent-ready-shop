@@ -19,7 +19,8 @@
  *
  * review 态额外产出每行的编辑模型（上下限、可加购状态与禁用原因、移除语义）
  * 以及改车失败的错误码文案。编辑能力的判定集中在这里，客户端组件只按模型
- * 渲染与发 PATCH；数量上限从 availability 派生，页面不重算库存规则。
+ * 渲染与发 PATCH；**数量上限由页面调服务端纯函数 `cartEditorBounds()` 算好
+ * 传入**，视图模型只消费 `maxQuantity`，不做「可售量 + 本车预留」的库存运算。
  *
  * receipt 态带取消模型（spec 0002「取消 Order」）：`canCancel` 只在订单仍
  * confirmed 且 `now <= cancel_deadline` 时为真（与领域层共用
@@ -90,13 +91,9 @@ export interface HandoffNotice {
  * 行项目的编辑模型（review 态专用）。
  *
  * 边界：这里只描述「能不能按」与「按了是什么意思」，数量变化的权威判定仍在
- * 服务端（`replaceCartItems` 的绝对清单 + 可售量校验）。上限从 availability
- * 派生，不在这里重算库存规则：
- * - 有限库存：`availability.available + 本车自己的有效预留`。改车是绝对清单，
- *   自己占用的数量会被替换，所以这部分仍算「本车可用的量」；
- * - 无限库存：固定 10，与加购口径一致；
- * - 缺失 availability / 商品已删除：退回商品 DTO 或当前数量，宁可少放行一次，
- *   也不让页面给出一个注定被服务端拒绝的上限。
+ * 服务端（`replaceCartItems` 的绝对清单 + 可售量校验）。`maxQuantity` 由页面
+ * 传入（`server/cart-editor-bounds.ts` 的唯一实现）；视图模型不做任何库存算术，
+ * 只把它与当前数量比较得出 `canIncrease`。
  */
 export interface HandoffEditorLine {
   /** 下限固定为 1；减到 1 再减 = 移除整行（不会出现数量 0）。 */
@@ -240,10 +237,16 @@ export interface HandoffViewModelInput {
   /** 商品行要展示的名称/类目/规格；收据态不依赖它（用成交快照）。 */
   products: readonly ProductDto[];
   /**
-   * 商品行要用的可售量快照（review 态的数量上限）。
-   * 缺省为空：此时退回商品 DTO 的库存哨兵，页面只是更保守，不会自己算库存。
+   * 商品行要用的可售量快照：只用于判定「这行还能不能改」（`reservable`、
+   * 价格/库存哨兵），**不参与数量上限的加法**。
+   * 缺省为空：此时退回商品 DTO 的哨兵，页面只是更保守。
    */
   availability?: readonly AvailabilityItemDto[];
+  /**
+   * 每行可改到的数量上限（`productId → maxQuantity`），由页面调用
+   * `server/cart-editor-bounds.ts` 的纯函数算好；视图模型只消费，不重算。
+   */
+  editorBounds: Readonly<Record<string, number>>;
   /** 页面请求时刻；用于计算报价剩余分钟，不读系统时钟。 */
   now: Date;
 }
@@ -502,19 +505,6 @@ export function specLabelOf(product: ProductDto | undefined): string | null {
   return values.length === 0 ? null : values.join('・');
 }
 
-/** 无限库存商品在改车 UI 里的数量上限（与加购口径一致）。 */
-const UNLIMITED_EDIT_MAX = 10;
-
-/** 本车自己仍有效的预留数量（按商品）；改车时这部分会被绝对清单替换。 */
-function ownReservedQuantities(cart: CartDto): Map<string, number> {
-  const reserved = new Map<string, number>();
-  for (const row of cart.reservations) {
-    if (!row.active) continue;
-    reserved.set(row.product_id, (reserved.get(row.product_id) ?? 0) + row.quantity);
-  }
-  return reserved;
-}
-
 /**
  * 不可售的人话原因；`null` = 这行可以继续加减。
  *
@@ -552,7 +542,7 @@ function unavailableReasonOf(
 }
 
 /**
- * 一行的编辑模型。数量与上限的判断只集中在这里：
+ * 一行的编辑模型。数量上限由调用方算好传入（服务端唯一实现）：
  * - `canIncrease` 由「可售状态」与「上限」两个条件共同决定；
  * - 不可售（暂未开售 / 售罄 / 未到开卖时刻）时给出人话原因；
  * - 数量为 1 时减号 = 移除，文案也要说明这一点。
@@ -561,28 +551,10 @@ function buildEditorLine(
   item: CartDto['items'][number],
   product: ProductDto | undefined,
   availability: AvailabilityItemDto | undefined,
-  ownReserved: number,
+  maxQuantity: number,
 ): HandoffEditorLine {
   const name = product?.name ?? item.product_id;
   const unavailableReason = unavailableReasonOf(product, availability);
-
-  let maxQuantity: number;
-  if (product === undefined) {
-    // 商品已删除：不给任何「能加回去」的错觉，只保留移除动作。
-    maxQuantity = item.quantity;
-  } else if (availability?.unlimited === true || product.stock === -1) {
-    maxQuantity = Math.max(item.quantity, UNLIMITED_EDIT_MAX);
-  } else if (availability !== undefined) {
-    // availability.available 已扣掉本车的预留；绝对清单会替换这部分，
-    // 所以把本车自己的有效预留加回来，才是这一行真正可改到的上限。
-    maxQuantity = Math.max(
-      item.quantity,
-      (availability.available ?? 0) + ownReserved,
-    );
-  } else {
-    // 没有 availability 时退回商品 DTO 的库存；页面只是更保守，不算库存。
-    maxQuantity = Math.max(item.quantity, product.stock);
-  }
 
   return {
     minQuantity: 1,
@@ -605,7 +577,7 @@ function buildReviewItems(
   cart: CartDto,
   productsById: ReadonlyMap<string, ProductDto>,
   availabilityById: ReadonlyMap<string, AvailabilityItemDto>,
-  ownReservedByProduct: ReadonlyMap<string, number>,
+  editorBounds: Readonly<Record<string, number>>,
 ): HandoffCartItem[] {
   return cart.items.map((item) => {
     const product = productsById.get(item.product_id);
@@ -622,7 +594,8 @@ function buildReviewItems(
         item,
         product,
         availabilityById.get(item.product_id),
-        ownReservedByProduct.get(item.product_id) ?? 0,
+        // 页面没给这一行上限（理论上不会发生）：退回当前数量，宁可少放行。
+        editorBounds[item.product_id] ?? item.quantity,
       ),
     };
   });
@@ -644,6 +617,7 @@ function buildReview(
   cart: CartDto,
   products: readonly ProductDto[],
   availability: readonly AvailabilityItemDto[],
+  editorBounds: Readonly<Record<string, number>>,
   now: Date,
 ): HandoffReviewState {
   const productsById = new Map(products.map((product) => [product.id, product]));
@@ -668,7 +642,7 @@ function buildReview(
       cart,
       productsById,
       availabilityById,
-      ownReservedQuantities(cart),
+      editorBounds,
     ),
     summary: buildSummary(cart.quote, HANDOFF_COPY.amountsTitle),
     validity,
@@ -833,6 +807,7 @@ export function buildHandoffView(input: HandoffViewModelInput): HandoffPageState
     cart,
     input.products,
     input.availability ?? [],
+    input.editorBounds,
     input.now,
   );
 }
