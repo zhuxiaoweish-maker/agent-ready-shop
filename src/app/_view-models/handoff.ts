@@ -17,11 +17,16 @@
  *   order !== null → receipt；cart.state === 'void' → void；
  *   items.length === 0 → empty_cart；其余 → review。
  *
+ * review 态额外产出每行的编辑模型（上下限、可加购状态与禁用原因、移除语义）
+ * 以及改车失败的错误码文案。编辑能力的判定集中在这里，客户端组件只按模型
+ * 渲染与发 PATCH；数量上限从 availability 派生，页面不重算库存规则。
+ *
  * 刻意不渲染每行小计：Cart / Order 的 DTO 都没有行小计字段，而「单价 × 数量」
  * 属于金额运算，与「页面零金额运算」是硬冲突。行内展示「單價 NT$X・× N」，
  * 逐行核对由五段金额与商品行明细共同承担（不新增 DTO 字段，见 spec Out of Scope）。
  */
 
+import type { AvailabilityItemDto } from '../../contracts/availability';
 import type { CartDto } from '../../contracts/cart';
 import type { HandoffPreview } from '../../contracts/handoff';
 import type { OrderDto } from '../../contracts/order';
@@ -29,6 +34,7 @@ import type { ProductDto } from '../../contracts/product';
 import type { QuoteDto } from '../../contracts/quote';
 import { PRICING_THRESHOLDS } from '../../domain/pricing';
 import { formatTWD } from '../../lib/money';
+import { CATALOG_COPY } from './catalog';
 
 export type HandoffAmountLineId =
   | 'subtotal'
@@ -71,6 +77,38 @@ export interface HandoffNotice {
   action: HandoffCta;
 }
 
+/**
+ * 行项目的编辑模型（review 态专用）。
+ *
+ * 边界：这里只描述「能不能按」与「按了是什么意思」，数量变化的权威判定仍在
+ * 服务端（`replaceCartItems` 的绝对清单 + 可售量校验）。上限从 availability
+ * 派生，不在这里重算库存规则：
+ * - 有限库存：`availability.available + 本车自己的有效预留`。改车是绝对清单，
+ *   自己占用的数量会被替换，所以这部分仍算「本车可用的量」；
+ * - 无限库存：固定 10，与加购口径一致；
+ * - 缺失 availability / 商品已删除：退回商品 DTO 或当前数量，宁可少放行一次，
+ *   也不让页面给出一个注定被服务端拒绝的上限。
+ */
+export interface HandoffEditorLine {
+  /** 下限固定为 1；减到 1 再减 = 移除整行（不会出现数量 0）。 */
+  minQuantity: number;
+  maxQuantity: number;
+  canIncrease: boolean;
+  /**
+   * 减号是否可用。不可售的行连「减少数量」也会被服务端拒绝——改车是绝对清单，
+   * 保留这行就会触发 PRODUCT_NOT_RESERVABLE；这种行只能整行移除。
+   */
+  canDecrease: boolean;
+  /** 不可售时禁用加/减的人话原因；单纯到上限时为 null。 */
+  unavailableReason: string | null;
+  /** true = 数量为 1，再按一次减号会把这行移出购物车。 */
+  decreaseRemovesItem: boolean;
+  quantityGroupLabel: string;
+  decreaseAriaLabel: string;
+  increaseAriaLabel: string;
+  removeAriaLabel: string;
+}
+
 export interface HandoffCartItem {
   productId: string;
   name: string;
@@ -82,6 +120,7 @@ export interface HandoffCartItem {
   quantity: number;
   /** 「× 2」；不渲染成小计金额。 */
   quantityLabel: string;
+  editor: HandoffEditorLine;
 }
 
 export interface HandoffReceiptItem {
@@ -103,6 +142,8 @@ export interface HandoffMobileBar {
 export interface HandoffReviewState {
   kind: 'review';
   announce: string;
+  /** PATCH /api/carts/[id] 的目标；内部 id，不渲染成可见文本。 */
+  cartId: string;
   title: string;
   countLabel: string;
   itemsTitle: string;
@@ -163,6 +204,11 @@ export interface HandoffViewModelInput {
   preview: HandoffPreview;
   /** 商品行要展示的名称/类目/规格；收据态不依赖它（用成交快照）。 */
   products: readonly ProductDto[];
+  /**
+   * 商品行要用的可售量快照（review 态的数量上限）。
+   * 缺省为空：此时退回商品 DTO 的库存哨兵，页面只是更保守，不会自己算库存。
+   */
+  availability?: readonly AvailabilityItemDto[];
   /** 页面请求时刻；用于计算报价剩余分钟，不读系统时钟。 */
   now: Date;
 }
@@ -209,7 +255,48 @@ export const HANDOFF_COPY = {
   freeShippingReached: (threshold: string) => `已達免運門檻 ${threshold}`,
   freeShippingMissing: (threshold: string, fee: string) =>
     `未達免運門檻 ${threshold}・運費 ${fee}`,
+  editor: {
+    repriced: '已重新報價',
+    /** aria-live 播报：让读屏的人听到新总额。 */
+    repricedAnnounce: (totalLabel: string) => `已重新報價・訂購總額 ${totalLabel}`,
+    updating: '更新中…',
+    quantityGroup: (name: string) => `${name} 數量`,
+    decrease: (name: string) => `減少 ${name} 的數量`,
+    decreaseToRemove: (name: string) => `減少 ${name} 的數量並移出購物車`,
+    increase: (name: string) => `增加 ${name} 的數量`,
+    remove: '移除',
+    removeProduct: (name: string) => `移除 ${name}`,
+    unavailable: (statusLabel: string) => `${statusLabel}，無法調整數量`,
+    productUnavailable: '商品資訊不可用，無法調整數量',
+    /** PATCH 失败的错误码 → 人话；未知码落到 fallback，不渲染空串。 */
+    errors: {
+      INSUFFICIENT_STOCK: '可售量不足，數量沒有變更。請重新整理後再試。',
+      WEB_ONLY: '這個操作只接受來自本商店頁面的請求。',
+      CART_NOT_FOUND: '找不到這輛購物車。',
+      CART_NOT_CONVERTIBLE: '這輛購物車已經不能修改。',
+      PRODUCT_NOT_FOUND: '有一件商品已不存在，請將它移除。',
+      PRODUCT_NOT_RESERVABLE: '這件商品目前無法購買。',
+      INVALID_INPUT: '數量或請求格式不正確，請重新整理後再試。',
+      RATE_LIMITED: '操作太頻繁，請稍後再試。',
+      INTERNAL: '更新失敗，請稍後再試。',
+      fallback: '操作沒有完成，請重新整理後再試。',
+    },
+  },
 } as const;
+
+/**
+ * 改车失败的错误码 → 人话。
+ *
+ * 覆盖 PATCH 当前可能返回的业务码；未知码（契约只增不改）落到显式兜底，
+ * 不允许渲染空串。映射是纯函数，所以不需要 DOM 就能测。
+ */
+export function updateCartErrorMessage(code: string | null | undefined): string {
+  if (code === null || code === undefined) {
+    return HANDOFF_COPY.editor.errors.fallback;
+  }
+  const messages: Readonly<Record<string, string>> = HANDOFF_COPY.editor.errors;
+  return messages[code] ?? HANDOFF_COPY.editor.errors.fallback;
+}
 
 /** 同时具备五段金额字段的两种快照：Quote 与 Order.pricing。 */
 interface AmountFields {
@@ -330,9 +417,110 @@ function specLabelOf(product: ProductDto | undefined): string | null {
   return values.length === 0 ? null : values.join('・');
 }
 
+/** 无限库存商品在改车 UI 里的数量上限（与加购口径一致）。 */
+const UNLIMITED_EDIT_MAX = 10;
+
+/** 本车自己仍有效的预留数量（按商品）；改车时这部分会被绝对清单替换。 */
+function ownReservedQuantities(cart: CartDto): Map<string, number> {
+  const reserved = new Map<string, number>();
+  for (const row of cart.reservations) {
+    if (!row.active) continue;
+    reserved.set(row.product_id, (reserved.get(row.product_id) ?? 0) + row.quantity);
+  }
+  return reserved;
+}
+
+/**
+ * 不可售的人话原因；`null` = 这行可以继续加减。
+ *
+ * 刻意**不**用目录页的 `classifyProduct`：它会把「可售量被吃满」也判成
+ * 已售完，而在改车场景里那可能正是本车自己的预留——此时用户仍应能减少数量
+ * 或移除。这里只认商品级的不可预留（`availability.reservable`），不看
+ * `available === 0`；是否到上限由 `canIncrease` 表达。
+ */
+function unavailableReasonOf(
+  product: ProductDto | undefined,
+  availability: AvailabilityItemDto | undefined,
+): string | null {
+  if (product === undefined) return HANDOFF_COPY.editor.productUnavailable;
+
+  if (availability === undefined) {
+    // 没有 availability 时退回商品 DTO（价格 / 库存）；开卖闸门不可判定，
+    // 宁可放行一次，也不在页面里另造一套库存规则。
+    if (product.price === 0) {
+      return HANDOFF_COPY.editor.unavailable(CATALOG_COPY.status.upcoming);
+    }
+    if (product.stock === 0) {
+      return HANDOFF_COPY.editor.unavailable(CATALOG_COPY.status.sold_out);
+    }
+    return null;
+  }
+
+  if (availability.reservable) return null;
+  const label =
+    availability.price === 0
+      ? CATALOG_COPY.status.upcoming
+      : availability.stock === 0
+        ? CATALOG_COPY.status.sold_out
+        : CATALOG_COPY.status.upcoming;
+  return HANDOFF_COPY.editor.unavailable(label);
+}
+
+/**
+ * 一行的编辑模型。数量与上限的判断只集中在这里：
+ * - `canIncrease` 由「可售状态」与「上限」两个条件共同决定；
+ * - 不可售（暂未开售 / 售罄 / 未到开卖时刻）时给出人话原因；
+ * - 数量为 1 时减号 = 移除，文案也要说明这一点。
+ */
+function buildEditorLine(
+  item: CartDto['items'][number],
+  product: ProductDto | undefined,
+  availability: AvailabilityItemDto | undefined,
+  ownReserved: number,
+): HandoffEditorLine {
+  const name = product?.name ?? item.product_id;
+  const unavailableReason = unavailableReasonOf(product, availability);
+
+  let maxQuantity: number;
+  if (product === undefined) {
+    // 商品已删除：不给任何「能加回去」的错觉，只保留移除动作。
+    maxQuantity = item.quantity;
+  } else if (availability?.unlimited === true || product.stock === -1) {
+    maxQuantity = Math.max(item.quantity, UNLIMITED_EDIT_MAX);
+  } else if (availability !== undefined) {
+    // availability.available 已扣掉本车的预留；绝对清单会替换这部分，
+    // 所以把本车自己的有效预留加回来，才是这一行真正可改到的上限。
+    maxQuantity = Math.max(
+      item.quantity,
+      (availability.available ?? 0) + ownReserved,
+    );
+  } else {
+    // 没有 availability 时退回商品 DTO 的库存；页面只是更保守，不算库存。
+    maxQuantity = Math.max(item.quantity, product.stock);
+  }
+
+  return {
+    minQuantity: 1,
+    maxQuantity,
+    canIncrease: unavailableReason === null && item.quantity < maxQuantity,
+    canDecrease: unavailableReason === null,
+    unavailableReason,
+    decreaseRemovesItem: item.quantity <= 1,
+    quantityGroupLabel: HANDOFF_COPY.editor.quantityGroup(name),
+    decreaseAriaLabel:
+      item.quantity <= 1
+        ? HANDOFF_COPY.editor.decreaseToRemove(name)
+        : HANDOFF_COPY.editor.decrease(name),
+    increaseAriaLabel: HANDOFF_COPY.editor.increase(name),
+    removeAriaLabel: HANDOFF_COPY.editor.removeProduct(name),
+  };
+}
+
 function buildReviewItems(
   cart: CartDto,
   productsById: ReadonlyMap<string, ProductDto>,
+  availabilityById: ReadonlyMap<string, AvailabilityItemDto>,
+  ownReservedByProduct: ReadonlyMap<string, number>,
 ): HandoffCartItem[] {
   return cart.items.map((item) => {
     const product = productsById.get(item.product_id);
@@ -345,6 +533,12 @@ function buildReviewItems(
       unitPriceLabel: formatTWD(item.unit_price),
       quantity: item.quantity,
       quantityLabel: HANDOFF_COPY.quantity(item.quantity),
+      editor: buildEditorLine(
+        item,
+        product,
+        availabilityById.get(item.product_id),
+        ownReservedByProduct.get(item.product_id) ?? 0,
+      ),
     };
   });
 }
@@ -364,9 +558,13 @@ function buildReview(
   token: string,
   cart: CartDto,
   products: readonly ProductDto[],
+  availability: readonly AvailabilityItemDto[],
   now: Date,
 ): HandoffReviewState {
   const productsById = new Map(products.map((product) => [product.id, product]));
+  const availabilityById = new Map(
+    availability.map((row) => [row.product_id, row]),
+  );
   const validity = buildValidity(cart.quote, now);
   const checkout: HandoffCta = {
     label: HANDOFF_COPY.checkoutCta,
@@ -376,11 +574,17 @@ function buildReview(
   return {
     kind: 'review',
     announce: validity.label,
+    cartId: cart.id,
     title: HANDOFF_COPY.cartTitle,
     countLabel: HANDOFF_COPY.count(cart.items.length),
     itemsTitle: HANDOFF_COPY.itemsTitle,
     itemColumns: HANDOFF_COPY.itemColumns,
-    items: buildReviewItems(cart, productsById),
+    items: buildReviewItems(
+      cart,
+      productsById,
+      availabilityById,
+      ownReservedQuantities(cart),
+    ),
     summary: buildSummary(cart.quote, HANDOFF_COPY.amountsTitle),
     validity,
     cta: checkout,
@@ -456,5 +660,11 @@ export function buildHandoffView(input: HandoffViewModelInput): HandoffPageState
   if (order !== null) return buildReceipt(order);
   if (cart.state === 'void') return buildNotice('void');
   if (cart.items.length === 0) return buildNotice('empty_cart');
-  return buildReview(input.token, cart, input.products, input.now);
+  return buildReview(
+    input.token,
+    cart,
+    input.products,
+    input.availability ?? [],
+    input.now,
+  );
 }

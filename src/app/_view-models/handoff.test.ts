@@ -10,13 +10,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import type { AvailabilityItemDto } from '../../contracts/availability';
 import type { CartDto } from '../../contracts/cart';
 import type { HandoffPreview } from '../../contracts/handoff';
 import type { OrderDto } from '../../contracts/order';
 import type { ProductDto } from '../../contracts/product';
 import type { QuoteDto } from '../../contracts/quote';
 import { STORE_SHELL_COPY } from '../_components/copy';
-import { buildHandoffView, HANDOFF_COPY } from './handoff';
+import { buildHandoffView, HANDOFF_COPY, updateCartErrorMessage } from './handoff';
 
 const TOKEN = 'KR7mT2qA';
 /** 台北 12:11；报价 12:39 到期 → 剩 28 分。 */
@@ -90,6 +91,44 @@ const PRODUCTS: ProductDto[] = [
   product({ id: 'P003', name: '帆布托特包', category: '配件', specs: { 顏色: '原色' } }),
 ];
 
+function availabilityOf(
+  overrides: Partial<AvailabilityItemDto> & { product_id: string },
+): AvailabilityItemDto {
+  return {
+    name: '測試商品',
+    price: 1_280,
+    stock: 10,
+    reserved: 0,
+    available: 10,
+    unlimited: false,
+    reservable: true,
+    sale_starts_at: null,
+    ...overrides,
+  };
+}
+
+/** 默认可售：P001 库存 10、P002 库存 10、P003 无限库存。 */
+function defaultAvailability(): AvailabilityItemDto[] {
+  return [
+    availabilityOf({ product_id: 'P001', stock: 10, available: 10 }),
+    availabilityOf({ product_id: 'P002', stock: 10, available: 10 }),
+    availabilityOf({
+      product_id: 'P003',
+      price: 690,
+      stock: -1,
+      available: null,
+      unlimited: true,
+    }),
+  ];
+}
+
+function editorLineOf(view: ReturnType<typeof buildHandoffView>, productId: string) {
+  if (view.kind !== 'review') throw new Error('expected review');
+  const line = view.items.find((item) => item.productId === productId);
+  if (line === undefined) throw new Error(`没有商品行 ${productId}`);
+  return line.editor;
+}
+
 function orderDto(overrides: Partial<OrderDto> = {}): OrderDto {
   return {
     id: 'ord_1',
@@ -131,12 +170,17 @@ function orderDto(overrides: Partial<OrderDto> = {}): OrderDto {
 
 function viewOf(
   preview: HandoffPreview,
-  options: { products?: readonly ProductDto[]; now?: Date } = {},
+  options: {
+    products?: readonly ProductDto[];
+    availability?: readonly AvailabilityItemDto[];
+    now?: Date;
+  } = {},
 ) {
   return buildHandoffView({
     token: TOKEN,
     preview,
     products: options.products ?? PRODUCTS,
+    availability: options.availability ?? defaultAvailability(),
     now: options.now ?? NOW,
   });
 }
@@ -363,6 +407,270 @@ describe('可核对态：商品行与五段金额', () => {
       totalLabel: 'NT$2,574',
       cta: { label: '前往結帳', href: `/c/${TOKEN}/checkout` },
     });
+  });
+});
+
+describe('可核对态：数量编辑模型', () => {
+  it('每行都有下限 1、上限与移除语义；review 态带上 PATCH 需要的 cartId', () => {
+    const view = reviewView();
+    if (view.kind !== 'review') throw new Error('expected review');
+
+    expect(view.cartId).toBe('cart_1');
+
+    const p001 = editorLineOf(view, 'P001');
+    expect(p001).toMatchObject({
+      minQuantity: 1,
+      // 默认 fixture：库存 10、本车无有效预留 → 上限 10。
+      maxQuantity: 10,
+      canIncrease: true,
+      canDecrease: true,
+      unavailableReason: null,
+      decreaseRemovesItem: true,
+    });
+    // 数量为 1：减号会移除整行，无障碍名称必须说清楚。
+    expect(p001.decreaseAriaLabel).toBe('減少 亞麻襯衫 的數量並移出購物車');
+    expect(p001.increaseAriaLabel).toBe('增加 亞麻襯衫 的數量');
+    expect(p001.removeAriaLabel).toBe('移除 亞麻襯衫');
+
+    const p002 = editorLineOf(view, 'P002');
+    expect(p002.decreaseRemovesItem).toBe(false);
+    expect(p002.decreaseAriaLabel).toBe('減少 陶瓷馬克杯 的數量');
+    expect(p002.quantityGroupLabel).toBe('陶瓷馬克杯 數量');
+  });
+
+  it('有限库存的上限取可售量 + 本车自己的有效预留（绝对清单会替换掉它）', () => {
+    const view = viewOf(
+      previewOf({
+        cart: cartDto({
+          items: [{ product_id: 'P001', unit_price: 1_280, quantity: 1 }],
+          reservations: [
+            {
+              product_id: 'P001',
+              quantity: 1,
+              expires_at: '2026-11-28T03:00:00.000Z',
+              active: true,
+            },
+          ],
+        }),
+      }),
+      {
+        availability: [
+          availabilityOf({
+            product_id: 'P001',
+            stock: 5,
+            reserved: 1,
+            // availability 只算「别人现在能买到的」：5 − 本车 1 = 4。
+            available: 4,
+          }),
+        ],
+      },
+    );
+
+    expect(editorLineOf(view, 'P001')).toMatchObject({
+      maxQuantity: 5,
+      canIncrease: true,
+    });
+  });
+
+  it('无限库存给固定上限 10（与加购口径一致），不渲染 Infinity', () => {
+    const view = reviewView();
+    const p003 = editorLineOf(view, 'P003');
+
+    expect(p003.maxQuantity).toBe(10);
+    expect(p003.canIncrease).toBe(true);
+    expect(JSON.stringify(p003)).not.toContain('Infinity');
+  });
+
+  it('售罄 / 暂未开售的行不可加回：加号禁用 + 各自的禁用原因', () => {
+    const view = viewOf(
+      previewOf({
+        cart: cartDto({
+          items: [
+            { product_id: 'P002', unit_price: 420, quantity: 1 },
+            { product_id: 'P001', unit_price: 1_280, quantity: 1 },
+          ],
+          reservations: [],
+        }),
+      }),
+      {
+        availability: [
+          availabilityOf({
+            product_id: 'P002',
+            stock: 0,
+            available: 0,
+            reservable: false,
+          }),
+          availabilityOf({
+            product_id: 'P001',
+            price: 0,
+            stock: 10,
+            available: 10,
+            reservable: false,
+          }),
+        ],
+      },
+    );
+
+    expect(editorLineOf(view, 'P002')).toMatchObject({
+      canIncrease: false,
+      // 保留这行就会被服务端拒绝（PRODUCT_NOT_RESERVABLE）；只能整行移除。
+      canDecrease: false,
+      unavailableReason: '已售完，無法調整數量',
+    });
+    expect(editorLineOf(view, 'P001')).toMatchObject({
+      canIncrease: false,
+      canDecrease: false,
+      unavailableReason: '尚未開賣，無法調整數量',
+    });
+  });
+
+  it('未到开卖时刻（价格与库存正常但不可预留）同样不可加回', () => {
+    const view = viewOf(
+      previewOf({
+        cart: cartDto({
+          items: [{ product_id: 'P002', unit_price: 420, quantity: 1 }],
+          reservations: [],
+        }),
+      }),
+      {
+        availability: [
+          availabilityOf({
+            product_id: 'P002',
+            stock: 10,
+            available: 10,
+            reservable: false,
+            sale_starts_at: '2026-11-28T04:00:00.000Z',
+          }),
+        ],
+      },
+    );
+
+    expect(editorLineOf(view, 'P002')).toMatchObject({
+      canIncrease: false,
+      canDecrease: false,
+      unavailableReason: '尚未開賣，無法調整數量',
+    });
+  });
+
+  it('可售量被本车自己吃满（available = 0）仍可减少数量，不误判成售罄', () => {
+    const view = viewOf(
+      previewOf({
+        cart: cartDto({
+          items: [{ product_id: 'P002', unit_price: 420, quantity: 3 }],
+          reservations: [
+            {
+              product_id: 'P002',
+              quantity: 3,
+              expires_at: '2026-11-28T03:00:00.000Z',
+              active: true,
+            },
+          ],
+        }),
+      }),
+      {
+        availability: [
+          availabilityOf({
+            product_id: 'P002',
+            stock: 3,
+            reserved: 3,
+            available: 0,
+            reservable: true,
+          }),
+        ],
+      },
+    );
+
+    expect(editorLineOf(view, 'P002')).toMatchObject({
+      maxQuantity: 3,
+      canIncrease: false,
+      canDecrease: true,
+      unavailableReason: null,
+    });
+  });
+
+  it('到上限但商品仍可售：加号禁用，但不给「已售完」这类误导原因', () => {
+    const view = viewOf(
+      previewOf({
+        cart: cartDto({
+          items: [{ product_id: 'P002', unit_price: 420, quantity: 3 }],
+          reservations: [],
+        }),
+      }),
+      {
+        availability: [
+          availabilityOf({ product_id: 'P002', stock: 3, available: 3 }),
+        ],
+      },
+    );
+
+    expect(editorLineOf(view, 'P002')).toMatchObject({
+      maxQuantity: 3,
+      canIncrease: false,
+      canDecrease: true,
+      unavailableReason: null,
+    });
+  });
+
+  it('编辑模型只在 review 态出现：收据 / 空车 / 作废没有数量或移除动作', () => {
+    for (const view of [receiptView(), emptyView(), voidView()]) {
+      const serialized = JSON.stringify(view);
+      expect(serialized).not.toContain('maxQuantity');
+      expect(serialized).not.toContain('移除');
+    }
+  });
+});
+
+describe('改车失败：错误码 → 人话', () => {
+  it('库存不足 / 跨站被拒各有独立文案', () => {
+    expect(updateCartErrorMessage('INSUFFICIENT_STOCK')).toBe(
+      HANDOFF_COPY.editor.errors.INSUFFICIENT_STOCK,
+    );
+    expect(updateCartErrorMessage('WEB_ONLY')).toBe(
+      HANDOFF_COPY.editor.errors.WEB_ONLY,
+    );
+    expect(updateCartErrorMessage('INSUFFICIENT_STOCK')).not.toBe(
+      updateCartErrorMessage('WEB_ONLY'),
+    );
+  });
+
+  it('PATCH 可能出现的业务码都有非空文案，未列出的码落到显式兜底', () => {
+    const codes = [
+      'INSUFFICIENT_STOCK',
+      'WEB_ONLY',
+      'CART_NOT_FOUND',
+      'CART_NOT_CONVERTIBLE',
+      'PRODUCT_NOT_FOUND',
+      'PRODUCT_NOT_RESERVABLE',
+      'INVALID_INPUT',
+      'RATE_LIMITED',
+      'INTERNAL',
+    ];
+
+    for (const code of codes) {
+      const message = updateCartErrorMessage(code);
+      expect(message).not.toBe('');
+      expect(message).not.toBe(HANDOFF_COPY.editor.errors.fallback);
+    }
+
+    // 契约只增不改：未来新增码在页面更新前也必须给人话，而不是空串或 undefined。
+    expect(updateCartErrorMessage('SOME_FUTURE_CODE')).toBe(
+      HANDOFF_COPY.editor.errors.fallback,
+    );
+    expect(updateCartErrorMessage(undefined)).toBe(
+      HANDOFF_COPY.editor.errors.fallback,
+    );
+    expect(updateCartErrorMessage(null)).toBe(
+      HANDOFF_COPY.editor.errors.fallback,
+    );
+  });
+});
+
+describe('重新报价：提示与 aria-live 播报文案', () => {
+  it('页面提示固定是「已重新報價」，播报里带新总额', () => {
+    expect(HANDOFF_COPY.editor.repriced).toBe('已重新報價');
+    expect(HANDOFF_COPY.editor.repricedAnnounce('NT$1,900')).toBe(
+      '已重新報價・訂購總額 NT$1,900',
+    );
   });
 });
 
