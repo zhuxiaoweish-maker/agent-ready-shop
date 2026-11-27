@@ -543,7 +543,7 @@ function AddressSheet({
             )}
           </div>
 
-          <footer className="flex flex-none flex-col gap-1 border-t border-dotted border-dot px-4 py-3 pb-[calc(12px+env(safe-area-inset-bottom))] md:px-6 md:py-4">
+          <footer className="flex flex-none flex-col border-t border-dotted border-dot px-4 py-3 pb-[calc(12px+env(safe-area-inset-bottom))] md:px-6 md:py-4">
             <button
               type="button"
               onClick={onNew}
@@ -555,7 +555,7 @@ function AddressSheet({
               <button
                 type="button"
                 onClick={onClear}
-                className="inline-flex min-h-9 items-center justify-center rounded-ds px-2 text-note text-save transition-colors hover:bg-pill"
+                className="mt-1.5 flex min-h-11 w-full items-center justify-center rounded-ds text-note font-semibold text-brown-ink underline underline-offset-[3px] transition-colors hover:bg-pill"
               >
                 {copy.sheet.clear}
               </button>
