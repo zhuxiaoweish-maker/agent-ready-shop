@@ -293,7 +293,8 @@ function NoticePage({ view }: { view: HandoffEmptyState | HandoffVoidState }) {
             : 'mx-auto max-w-[520px] rounded-ds border border-dashed border-edge-strong bg-card px-5 py-10 text-center'
         }
       >
-        <p className="text-title-sm font-semibold text-brown-ink">{view.notice.title}</p>
+        {/* 空车/已作废没有商品区，说明本身就是这一页的主标题。 */}
+        <h1 className="text-title-sm font-semibold text-brown-ink">{view.notice.title}</h1>
         <p className="mt-1.5 text-copy leading-[1.7] text-body">
           {view.notice.message}
         </p>
