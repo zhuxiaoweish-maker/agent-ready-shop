@@ -1,0 +1,42 @@
+# Agent-Ready Shop
+
+一家虚构的零售商店，同一份商业逻辑同时暴露给两类顾客：人类在自己的浏览器里，AI 助理经由远程 MCP 与 REST 接口。本文件只定义语言，不记录实现与决策。
+
+## 商品与价格
+
+**Product**: 可被浏览、查询与购买的商品。
+_Avoid_: item、SKU（SKU 是 Product 的一个属性，不是 Product 本身）
+
+**Review**: 顾客对某个 Product 留下的评价内容。
+_Avoid_: comment、feedback
+
+**Price**: 某 Product 在某一时刻的单位售价，属于报价快照的一部分，不随页面渲染而重新计算。
+_Avoid_: cost、amount
+
+## 交易
+
+**Cart**: 顾客表达购买意向的集合，尚未成交，不产生履约义务。
+_Avoid_: basket、bag、shopping list
+
+**Order**: Cart 被确认后产生的成交记录，有唯一编号与不可变的内容快照。
+_Avoid_: purchase、transaction、invoice
+
+**Customer**: 下单或意图下单的人；在本商店中通常没有账号，只能由 Cart 与 Order 反推。
+_Avoid_: user、buyer、account、member
+
+**Handoff Link**: 指向某个 Cart 的、免登录且永久可达的 URL。永久指可达性，不指成交效力；成交后同一条 URL 呈现该 Order 的收据。
+_Avoid_: checkout link、magic link、confirm link、deep link
+
+**Quote**: 某一时刻针对某个 Cart 算出的价格与可售量快照，带查询时间与有效期。成交必须基于未过期的 Quote。
+_Avoid_: price、total、estimate
+
+**Reservation**: 为某个 Cart 保留的库存数量及其有效期。有效期内该数量不计入可售量，成交时转为实扣。
+_Avoid_: hold、lock、block
+
+**Shipping Fee**: 依 Cart 商品金额（折扣前）是否达到免运门槛决定的配送费，在金额链的最后一步计入。
+_Avoid_: delivery cost、freight、postage
+
+## 渠道
+
+**Channel**: 一次 Cart 或 Order 是在哪类入口产生的，取值 web 或 agent，由服务端判定并随记录保存。
+_Avoid_: source、platform、client（source 指流量来源，与本词的归因含义不同）
