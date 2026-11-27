@@ -1,0 +1,1415 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>結帳｜SHEPHERD</title>
+<style>
+/* ============================================================
+   SHEPHERD · checkout v2
+   Tokens are locked. Orange = announcement bar + primary CTA only.
+   ============================================================ */
+:root{
+  --brand-orange:#FF9E1B;
+  --orange-deep:#F39800;
+  --paper:#F9F8F4;
+  --card:#FFFFFF;
+  --brown-ink:#42362A;
+  --cocoa:#6C5C53;
+  --body:#6F6F6F;
+  --mut:#7A6F62;
+  --line:#EDE8DF;
+  --dot:#D8D1C5;
+  --tile:#F1EEE8;
+  --pill:#F5F3EE;
+  --edge:#D9D3C8;
+  --save:#D62F2F;
+  --green-ink:#527036;
+  --r:4px;
+  --font:-apple-system,"PingFang TC","Microsoft JhengHei",Helvetica,Arial,sans-serif;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:var(--paper);
+  color:var(--body);
+  font-family:var(--font);
+  font-size:14px;
+  line-height:1.6;
+  font-variant-numeric:tabular-nums;
+}
+h1,h2,h3,p,ul{margin:0;padding:0}
+ul{list-style:none}
+a{color:inherit}
+button,input{font-family:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--brown-ink);outline-offset:2px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.wrap{width:100%;max-width:1200px;margin:0 auto;padding:0 24px}
+@media (max-width:767px){.wrap{padding:0 16px}}
+
+/* ---------- announcement bar ---------- */
+.announce{
+  height:32px;line-height:32px;
+  background:var(--brand-orange);
+  color:#fff;
+  font-size:13px;font-weight:500;letter-spacing:.02em;
+  text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  padding:0 16px;
+}
+
+/* ---------- header ---------- */
+.site-head{background:var(--card);border-bottom:1px solid var(--line)}
+.head-inner{height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.wordmark{
+  font-size:17px;font-weight:600;letter-spacing:.22em;color:var(--brown-ink);
+  text-decoration:none;padding:8px 4px;
+}
+.head-actions{display:flex;align-items:center;gap:4px}
+.icon-btn{
+  width:44px;height:44px;display:grid;place-items:center;
+  border:0;background:none;color:var(--cocoa);border-radius:var(--r);position:relative;
+  transition:color .16s ease-out,background-color .16s ease-out;
+}
+.icon-btn:hover{color:var(--brown-ink);background:var(--pill)}
+.cart-badge{
+  position:absolute;top:7px;right:7px;min-width:16px;height:16px;padding:0 4px;
+  border-radius:99px;background:var(--brown-ink);color:#fff;
+  font-size:10px;font-weight:600;line-height:16px;text-align:center;
+}
+
+/* ---------- page head ---------- */
+.page-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 0 16px}
+.page-title{font-size:20px;font-weight:600;color:var(--brown-ink);letter-spacing:.01em}
+.back-link{
+  display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 2px;
+  font-size:13px;color:var(--cocoa);text-decoration:none;transition:color .16s ease-out;
+}
+.back-link:hover{color:var(--brown-ink);text-decoration:underline}
+
+/* ---------- layout ---------- */
+.checkout-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding-bottom:40px}
+.col-left,.col-right{display:flex;flex-direction:column;gap:16px;min-width:0}
+@media (min-width:1024px){
+  .checkout-grid{grid-template-columns:7fr 5fr;gap:32px;align-items:start;padding-bottom:56px}
+  .col-right{position:sticky;top:24px}
+}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;
+  min-width:0;
+}
+@media (min-width:768px){.card{padding:24px}}
+
+/* ---------- address card ---------- */
+.addr-card{
+  display:block;width:100%;text-align:left;
+  background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+  padding:16px;color:inherit;font:inherit;
+  transition:border-color .16s ease-out,background-color .16s ease-out;
+}
+@media (min-width:768px){.addr-card{padding:24px}}
+.addr-card:hover{border-color:var(--edge)}
+.card-label{
+  display:block;font-size:12px;font-weight:600;color:var(--cocoa);
+  letter-spacing:.04em;margin-bottom:12px;
+}
+.addr-body{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.addr-main{display:block;min-width:0;flex:1 1 auto}
+.addr-l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.addr-name{font-size:16px;font-weight:600;color:var(--brown-ink)}
+.addr-phone{font-size:14px;color:var(--body);white-space:nowrap}
+.addr-l2{display:block;font-size:14px;color:var(--cocoa);margin-top:4px;line-height:1.5;overflow-wrap:anywhere}
+.addr-l3{display:block;font-size:12.5px;color:var(--mut);margin-top:2px;overflow-wrap:anywhere}
+.addr-switch{
+  flex:none;display:inline-flex;align-items:center;gap:2px;min-height:32px;
+  font-size:13px;font-weight:600;color:var(--brown-ink);
+}
+.addr-foot{display:block;font-size:11.5px;color:var(--mut);margin-top:12px}
+.pill{
+  display:inline-flex;align-items:center;height:20px;padding:0 8px;
+  border-radius:99px;background:var(--pill);color:var(--mut);
+  font-size:11px;font-weight:500;letter-spacing:.04em;white-space:nowrap;
+}
+.addr-empty{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.addr-empty-ic{display:inline-flex;color:var(--mut);flex:none}
+.addr-empty-tx{flex:1 1 160px;min-width:0;display:block}
+.addr-empty-t{display:block;font-size:15px;font-weight:600;color:var(--brown-ink)}
+.addr-empty-d{display:block;font-size:13px;color:var(--body);margin-top:2px}
+.btn-outline{
+  display:inline-flex;align-items:center;justify-content:center;
+  height:44px;padding:0 16px;border:1px solid var(--edge);border-radius:var(--r);
+  background:var(--card);color:var(--brown-ink);font-size:14px;font-weight:600;
+  transition:border-color .16s ease-out,background-color .16s ease-out;
+}
+.addr-empty .btn-outline{margin-left:auto}
+.btn-outline:hover{border-color:var(--brown-ink)}
+
+/* ---------- item list ---------- */
+.items-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:4px}
+.items-title{font-size:14px;font-weight:600;color:var(--brown-ink)}
+.items-count{font-size:12.5px;color:var(--mut);white-space:nowrap}
+.item{
+  display:grid;grid-template-columns:64px minmax(0,1fr);
+  gap:4px 12px;align-items:start;
+  padding:16px 0;border-bottom:1px dotted var(--dot);
+}
+.item:first-child{padding-top:8px}
+.item:last-child{border-bottom:0;padding-bottom:4px}
+.thumb{
+  width:64px;height:64px;border-radius:0;background:var(--tile);
+  border:1px solid rgba(66,54,42,.06);
+  display:grid;place-items:center;overflow:hidden;
+}
+.thumb img{width:100%;height:100%;object-fit:cover;border-radius:0;display:block}
+.thumb-tx{display:none;font-size:11px;letter-spacing:.08em;color:var(--cocoa);line-height:1}
+.thumb-tx-1{font-size:15px;font-weight:600;letter-spacing:0}
+.thumb.is-failed .thumb-tx{display:block}
+.item-main{display:block;min-width:0}
+.item-name{
+  font-size:15px;font-weight:600;color:var(--brown-ink);line-height:1.4;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+}
+.item-spec{
+  font-size:13px;color:var(--cocoa);margin-top:2px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;
+}
+.item-money{
+  grid-column:2;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin-top:6px;
+}
+.money-cell{display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap}
+.m-lbl{font-size:11px;color:var(--mut);letter-spacing:.04em}
+.m-val{font-size:14px;color:var(--brown-ink)}
+@media (min-width:640px){
+  .item{grid-template-columns:72px minmax(0,1fr) 128px;gap:16px}
+  .thumb{width:72px;height:72px}
+  .item-money{grid-column:3;flex-direction:column;align-items:flex-end;margin-top:0;gap:4px}
+}
+
+/* ---------- summary ---------- */
+.sum-card{padding:16px}
+@media (min-width:768px){.sum-card{padding:24px}}
+.sum-title{font-size:14px;font-weight:600;color:var(--brown-ink);margin-bottom:4px}
+.sum-rows{padding-top:4px}
+.sum-row{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+  padding:12px 0;border-bottom:1px dotted var(--dot);
+}
+.sum-lbl{display:block;font-size:14px;color:var(--cocoa);min-width:0}
+.sum-sub{display:block;font-size:11.5px;color:var(--mut);margin-top:2px;line-height:1.5}
+.sum-val{font-size:14px;color:var(--brown-ink);white-space:nowrap;flex:none}
+.sum-val.save{color:var(--save)}
+.sum-total{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:16px 0 4px}
+.sum-total-l{font-size:15px;font-weight:600;color:var(--brown-ink);line-height:1.4}
+.sum-total-r{display:flex;flex-direction:column;align-items:flex-end;flex:none}
+.sum-total-v{font-size:22px;font-weight:700;color:var(--brown-ink);letter-spacing:-.01em;line-height:1.3}
+.cta{
+  display:flex;align-items:center;justify-content:center;width:100%;height:48px;
+  margin-top:12px;border:0;border-radius:var(--r);
+  background:var(--brand-orange);color:#fff;font-size:15px;font-weight:600;letter-spacing:.02em;
+  transition:background-color .16s ease-out,transform .16s ease-out;
+}
+.cta:hover{background:var(--brand-orange);transform:translateY(-1px)}
+.cta:active{transform:translateY(1px)}
+.cta[disabled]{background:var(--pill);color:var(--mut);cursor:not-allowed}
+.cta[disabled]:hover{background:var(--pill);transform:none}
+.cta[disabled]:active{transform:none}
+.cta-hint{font-size:12px;color:var(--cocoa);margin-top:8px;text-align:center}
+.sim-note{font-size:12px;color:var(--mut);margin-top:8px;text-align:center}
+
+/* ---------- expired notice ---------- */
+.notice{
+  display:flex;align-items:flex-start;gap:8px;
+  background:#FBF4E2;border-radius:var(--r);padding:12px 16px;
+  color:#6B5A2E;font-size:13px;line-height:1.6;
+}
+.notice-ic{display:inline-flex;flex:none;margin-top:2px;color:#8A6D2B}
+
+/* ---------- mobile bottom bar ---------- */
+.mobile-bar{display:none}
+@media (max-width:1023px){
+  body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+  .mobile-bar{
+    position:fixed;left:0;right:0;bottom:0;z-index:50;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    background:var(--card);border-top:1px solid var(--line);
+    padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+  }
+}
+.mb-left{display:flex;flex-direction:column;gap:0;min-width:0}
+.mb-lbl{font-size:11px;color:var(--mut);letter-spacing:.04em}
+.mb-val{font-size:18px;font-weight:700;color:var(--brown-ink);line-height:1.3}
+.mb-hint{font-size:11px;color:var(--cocoa);margin-top:1px}
+.mb-cta{width:auto;flex:none;min-width:136px;margin-top:0;padding:0 18px}
+
+/* ---------- footer ---------- */
+.site-foot{background:var(--card);border-top:1px solid var(--line);padding:40px 0 32px}
+.foot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px}
+@media (min-width:768px){.foot-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:32px}}
+.foot-h{font-size:12px;font-weight:600;color:var(--mut);letter-spacing:.06em;margin-bottom:4px}
+.foot-list a{
+  display:inline-flex;align-items:center;min-height:32px;
+  font-size:13.5px;color:var(--cocoa);text-decoration:none;
+  transition:color .16s ease-out;
+}
+.foot-list a:hover{color:var(--brown-ink);text-decoration:underline}
+.foot-bottom{
+  border-top:1px solid var(--line);margin-top:24px;padding-top:16px;
+  font-size:12px;color:var(--mut);
+}
+
+/* ---------- scrim / sheet ---------- */
+.scrim{
+  position:fixed;inset:0;z-index:110;background:rgba(66,54,42,.38);
+  opacity:0;transition:opacity .18s ease-out;
+}
+.scrim.is-open{opacity:1}
+.sheet{
+  position:fixed;z-index:120;background:var(--card);
+  border:1px solid var(--line);
+  display:flex;flex-direction:column;overflow:hidden;
+  left:0;right:0;bottom:0;max-height:90vh;max-height:90dvh;
+  border-radius:4px 4px 0 0;
+  opacity:0;transform:translateY(16px);
+  transition:opacity .16s ease-out,transform .2s ease-out;
+}
+.sheet.is-open{opacity:1;transform:translateY(0)}
+@media (min-width:768px){
+  .sheet{
+    left:50%;top:50%;right:auto;bottom:auto;width:560px;max-height:80vh;max-height:80dvh;
+    border-radius:4px;transform:translate(-50%,-48%);
+  }
+  .sheet.is-open{transform:translate(-50%,-50%)}
+}
+.sheet-head{
+  display:flex;align-items:center;gap:4px;flex:none;
+  padding:8px 8px 8px 16px;border-bottom:1px solid var(--line);background:var(--card);
+}
+.sheet-title{flex:1 1 auto;min-width:0;font-size:16px;font-weight:600;color:var(--brown-ink)}
+.sheet-close{
+  flex:none;width:44px;height:44px;display:grid;place-items:center;
+  border:0;background:none;color:var(--cocoa);border-radius:var(--r);
+  transition:color .16s ease-out,background-color .16s ease-out;
+}
+.sheet-close:hover{color:var(--brown-ink);background:var(--pill)}
+.sheet-back{
+  flex:none;width:44px;height:44px;display:grid;place-items:center;
+  border:0;background:none;color:var(--cocoa);border-radius:var(--r);
+}
+.sheet-back:hover{color:var(--brown-ink);background:var(--pill)}
+.sheet-body{
+  flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:4px 16px;
+}
+@media (min-width:768px){.sheet-body{padding:4px 24px}}
+.sheet-foot{
+  flex:none;background:var(--card);border-top:1px dotted var(--dot);
+  padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+@media (min-width:768px){.sheet-foot{padding:16px 24px}}
+.sheet-empty{padding:32px 12px;text-align:center;font-size:13px;color:var(--mut)}
+.clear-all{
+  display:block;width:100%;min-height:44px;margin-top:6px;padding:0;
+  border:0;background:none;border-radius:var(--r);
+  font-size:13px;font-weight:600;color:var(--brown-ink);
+  text-decoration:underline;text-underline-offset:3px;
+  transition:color .16s ease-out,background-color .16s ease-out;
+}
+.clear-all:hover{color:var(--brown-ink);background:var(--pill)}
+
+/* ---------- address list ---------- */
+.addr-row{position:relative;border-bottom:1px dotted var(--dot)}
+.addr-row:last-child{border-bottom:0}
+.addr-row.is-selected::before{
+  content:"";position:absolute;left:0;top:10px;bottom:10px;width:2px;background:var(--brown-ink);
+}
+.addr-pick{
+  display:block;width:100%;text-align:left;background:none;border:0;
+  padding:14px 40px 6px 12px;color:inherit;font:inherit;
+  transition:background-color .16s ease-out;
+}
+.addr-pick:hover{background:var(--paper)}
+.pick-l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pick-name{font-size:15px;font-weight:600;color:var(--brown-ink)}
+.pick-phone{font-size:13px;color:var(--body);white-space:nowrap}
+.pick-l2{display:block;font-size:13px;color:var(--cocoa);margin-top:2px;overflow-wrap:anywhere}
+.pick-l3{display:block;font-size:12px;color:var(--mut);margin-top:1px;overflow-wrap:anywhere}
+.pick-check{
+  position:absolute;top:16px;right:14px;display:inline-flex;color:var(--brown-ink);
+}
+.addr-acts{display:flex;justify-content:flex-end;gap:2px;padding:0 12px 8px}
+.link-btn{
+  min-height:36px;padding:0 8px;border:0;background:none;border-radius:var(--r);
+  font-size:13px;color:var(--cocoa);transition:color .16s ease-out,background-color .16s ease-out;
+}
+.link-btn:hover{color:var(--brown-ink);text-decoration:underline}
+.link-btn.danger{color:var(--save)}
+
+/* ---------- form ---------- */
+#addrForm{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.form-grid{display:flex;flex-direction:column;gap:16px;padding-top:12px;padding-bottom:16px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.field-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.field label{font-size:12px;font-weight:600;color:var(--cocoa);letter-spacing:.02em}
+.req{font-size:10.5px;color:var(--mut);letter-spacing:.04em;white-space:nowrap}
+.field input{
+  width:100%;height:44px;padding:0 12px;
+  border:1px solid var(--edge);border-radius:var(--r);
+  background:var(--card);color:var(--brown-ink);font-size:14px;
+  transition:border-color .16s ease-out;
+}
+@media (max-width:767px){.field input{font-size:16px}}
+.field input[aria-invalid="true"]{border-color:var(--save)}
+.field input:focus{outline:none;border-color:var(--brand-orange)}
+.field input:focus-visible{outline:2px solid var(--brown-ink);outline-offset:2px}
+.field-err{display:none;font-size:12px;color:var(--save)}
+.field-err.is-on{display:block}
+.check-row{display:flex;align-items:center;gap:8px;min-height:44px;flex-wrap:wrap}
+.check-row input{width:18px;height:18px;accent-color:var(--brown-ink);margin:0}
+.check-row label{font-size:14px;color:var(--cocoa)}
+.check-note{font-size:11.5px;color:var(--mut)}
+.form-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+.form-actions .btn-danger-outline{margin-right:auto}
+.btn-save{
+  height:44px;padding:0 20px;border:1px solid var(--brown-ink);border-radius:var(--r);
+  background:var(--card);color:var(--brown-ink);font-size:14px;font-weight:600;
+  transition:background-color .16s ease-out;
+}
+.btn-save:hover{background:var(--pill)}
+.btn-text{
+  height:44px;padding:0 12px;border:0;background:none;border-radius:var(--r);
+  font-size:14px;color:var(--cocoa);transition:color .16s ease-out;
+}
+.btn-text:hover{color:var(--brown-ink)}
+
+/* ---------- confirm dialog ---------- */
+.dialog-layer{
+  position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;
+  padding:16px;background:rgba(66,54,42,.46);opacity:0;transition:opacity .16s ease-out;
+}
+.dialog-layer.is-open{opacity:1}
+.dialog{
+  width:min(420px,100%);background:var(--card);border:1px solid var(--line);
+  border-radius:var(--r);padding:20px;
+  transform:translateY(8px);transition:transform .18s ease-out;
+}
+.dialog-layer.is-open .dialog{transform:none}
+.dialog h2{font-size:16px;font-weight:600;color:var(--brown-ink);margin-bottom:8px}
+.dialog p{font-size:13.5px;color:var(--body);margin-bottom:6px}
+.dialog .dlg-note{color:var(--cocoa)}
+.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.btn-neutral{
+  height:44px;padding:0 16px;border:1px solid var(--edge);border-radius:var(--r);
+  background:var(--card);color:var(--brown-ink);font-size:14px;font-weight:600;
+  transition:border-color .16s ease-out;
+}
+.btn-neutral:hover{border-color:var(--brown-ink)}
+.btn-danger-outline{
+  height:44px;padding:0 16px;border:1px solid var(--save);border-radius:var(--r);
+  background:transparent;color:var(--save);font-size:14px;font-weight:600;
+  transition:background-color .16s ease-out;
+}
+.btn-danger-outline:hover{background:var(--pill)}
+
+/* ---------- prototype state panel ---------- */
+.proto{position:fixed;left:16px;bottom:16px;z-index:105}
+@media (max-width:1023px){.proto{bottom:calc(84px + env(safe-area-inset-bottom) + 8px)}}
+.proto-toggle{
+  height:40px;padding:0 16px;border-radius:99px;
+  border:1px solid var(--edge);background:var(--card);color:var(--cocoa);
+  font-size:12.5px;font-weight:600;letter-spacing:.02em;
+  transition:border-color .16s ease-out,color .16s ease-out;
+}
+.proto-toggle:hover{border-color:var(--brown-ink);color:var(--brown-ink)}
+.proto-panel{
+  width:300px;max-width:calc(100vw - 32px);max-height:min(72vh,520px);overflow:auto;
+  background:var(--card);border:1px solid var(--edge);border-radius:var(--r);padding:12px;
+}
+.proto-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.proto-title{font-size:12.5px;font-weight:600;color:var(--brown-ink);letter-spacing:.02em}
+.proto-sub{font-size:11px;color:var(--mut);margin:2px 0 8px}
+.proto-close{
+  width:32px;height:32px;display:grid;place-items:center;
+  border:0;background:none;color:var(--cocoa);border-radius:var(--r);
+}
+.proto-close:hover{background:var(--pill);color:var(--brown-ink)}
+.proto-list{display:flex;flex-direction:column;border-top:1px dotted var(--dot)}
+.proto-item{
+  display:flex;align-items:center;gap:8px;min-height:36px;padding:0 4px;
+  border:0;border-bottom:1px dotted var(--dot);background:none;
+  font-size:12px;color:var(--body);text-align:left;
+  transition:background-color .16s ease-out,color .16s ease-out;
+}
+.proto-item:hover{background:var(--pill);color:var(--brown-ink)}
+.proto-item.is-active{color:var(--brown-ink);font-weight:600}
+.proto-item .n{width:14px;flex:none;font-size:11px;color:var(--mut)}
+.proto-reset{
+  min-height:36px;margin-top:8px;padding:0;border:0;background:none;
+  font-size:12px;color:var(--mut);text-decoration:underline;
+}
+.proto-reset:hover{color:var(--brown-ink)}
+
+/* ---------- toast ---------- */
+.toast{
+  position:fixed;left:50%;bottom:24px;z-index:140;
+  background:var(--card);border:1px solid var(--edge);border-radius:var(--r);
+  padding:10px 16px;font-size:13px;color:var(--brown-ink);white-space:nowrap;
+  opacity:0;transform:translateX(-50%) translateY(8px);pointer-events:none;
+  transition:opacity .16s ease-out,transform .16s ease-out;
+}
+.toast.is-on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (max-width:1023px){.toast{bottom:calc(100px + env(safe-area-inset-bottom))}}
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    transition-duration:.01ms!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    scroll-behavior:auto!important;
+  }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="announce" role="status" aria-live="polite"><span id="announceText">報價有效至 12:39（剩 28 分）</span></div>
+  <div class="site-head">
+    <div class="wrap head-inner">
+      <a class="wordmark" href="#" aria-label="SHEPHERD">SHEPHERD</a>
+      <div class="head-actions">
+        <button type="button" class="icon-btn" aria-label="搜尋">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+        </button>
+        <button type="button" class="icon-btn" aria-label="會員">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></svg>
+        </button>
+        <button type="button" class="icon-btn" aria-label="購物車，3 件商品">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8h12l-1 11.5a1.5 1.5 0 0 1-1.5 1.4h-7A1.5 1.5 0 0 1 7 19.5L6 8Z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg>
+          <span class="cart-badge" aria-hidden="true">3</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="page-head">
+    <h1 class="page-title">結帳</h1>
+    <a class="back-link" href="#">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 12H5"/><path d="m11 6-6 6 6 6"/></svg>
+      回到購物車
+    </a>
+  </div>
+
+  <div class="checkout-grid">
+    <div class="col-left">
+      <button type="button" class="addr-card" id="addrCard" aria-haspopup="dialog" aria-controls="sheet"></button>
+
+      <section class="card items-card" aria-labelledby="itemsTitle">
+        <div class="items-head">
+          <h2 class="items-title" id="itemsTitle">商品明細</h2>
+          <span class="items-count" id="itemsCount">共 3 件</span>
+        </div>
+        <ul class="item-list" id="itemList"></ul>
+      </section>
+    </div>
+
+    <aside class="col-right">
+      <div class="notice" id="expiredNotice" hidden>
+        <span class="notice-ic" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 7.6v.4"/></svg>
+        </span>
+        <p>報價已過期，已為你刷新，請再確認一次</p>
+      </div>
+
+      <section class="card sum-card" aria-labelledby="sumTitle">
+        <h2 class="sum-title" id="sumTitle">訂購金額</h2>
+        <div class="sum-rows">
+          <div class="sum-row">
+            <span class="sum-lbl">商品總計</span>
+            <span class="sum-val" id="amtSubtotal">NT$2,810</span>
+          </div>
+          <div class="sum-row">
+            <span class="sum-lbl">優惠折扣</span>
+            <span class="sum-val save" id="amtDiscount">−NT$100</span>
+          </div>
+          <div class="sum-row">
+            <span class="sum-lbl">運費</span>
+            <span class="sum-val" id="amtShip">NT$0</span>
+          </div>
+          <div class="sum-row">
+            <span class="sum-lbl">AI 助理 95 折<span class="sum-sub">・由 AI 助理建立報價時套用</span></span>
+            <span class="sum-val save" id="amtFifth">−NT$136</span>
+          </div>
+        </div>
+        <div class="sum-total">
+          <span class="sum-total-l">訂購總額</span>
+          <span class="sum-total-r">
+            <span class="sum-total-v" id="amtTotal">NT$2,574</span>
+          </span>
+        </div>
+        <button type="button" class="cta" id="ctaMain"><span id="ctaMainText">確認付款</span></button>
+        <p class="cta-hint" id="ctaHint" hidden>請先新增收貨地址</p>
+        <p class="sim-note">模擬付款，不會真實扣款</p>
+      </section>
+    </aside>
+  </div>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <h3 class="foot-h">購物說明</h3>
+        <ul class="foot-list">
+          <li><a href="#">付款方式</a></li>
+          <li><a href="#">配送方式</a></li>
+          <li><a href="#">退換貨政策</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="foot-h">顧客服務</h3>
+        <ul class="foot-list">
+          <li><a href="#">常見問題</a></li>
+          <li><a href="#">聯絡我們</a></li>
+          <li><a href="#">尺寸指南</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="foot-h">關於 SHEPHERD</h3>
+        <ul class="foot-list">
+          <li><a href="#">品牌故事</a></li>
+          <li><a href="#">門市資訊</a></li>
+          <li><a href="#">隱私權政策</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="foot-h">追蹤我們</h3>
+        <ul class="foot-list">
+          <li><a href="#">Instagram</a></li>
+          <li><a href="#">Facebook</a></li>
+          <li><a href="#">LINE</a></li>
+        </ul>
+      </div>
+    </div>
+    <p class="foot-bottom">© 2026 SHEPHERD</p>
+  </div>
+</footer>
+
+<div class="mobile-bar" id="mobileBar">
+  <div class="mb-left">
+    <span class="mb-lbl">訂購總額</span>
+    <span class="mb-val" id="mbTotal">NT$2,574</span>
+    <span class="mb-hint" id="mbHint" hidden>請先新增收貨地址</span>
+  </div>
+  <button type="button" class="cta mb-cta" id="mbCta"><span id="mbCtaText">確認付款</span></button>
+</div>
+
+<div class="scrim" id="scrim" hidden></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden></div>
+
+<div class="dialog-layer" id="confirmLayer" hidden>
+  <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlgTitle" aria-describedby="dlgBody">
+    <h2 id="dlgTitle">刪除收貨地址？</h2>
+    <div id="dlgBody"></div>
+    <div class="dialog-actions">
+      <button type="button" class="btn-neutral" id="dlgCancel">取消</button>
+      <button type="button" class="btn-danger-outline" id="dlgConfirm">刪除</button>
+    </div>
+  </div>
+</div>
+
+<div class="proto" id="proto">
+  <button type="button" class="proto-toggle" id="protoToggle" aria-expanded="false" aria-controls="protoPanel">原型狀態切換</button>
+  <div class="proto-panel" id="protoPanel" hidden>
+    <div class="proto-head">
+      <span class="proto-title">原型狀態切換</span>
+      <button type="button" class="proto-close" id="protoClose" aria-label="收合面板">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <p class="proto-sub">僅供評審，上線移除</p>
+    <div class="proto-list" id="protoList"></div>
+    <button type="button" class="proto-reset" id="protoReset">重設示範資料</button>
+  </div>
+</div>
+
+<div class="toast" id="toast" aria-hidden="true"></div>
+<div class="sr-only" id="live" aria-live="polite"></div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ============ helpers ============ */
+  var $ = function(sel, root){ return (root || document).querySelector(sel); };
+  var $$ = function(sel, root){ return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  var esc = function(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  };
+  var fmt = function(n){ return Number(n).toLocaleString('en-US'); };
+  var phoneText = function(p){
+    var d = String(p).replace(/\D/g,'');
+    return d.length === 10 ? d.slice(0,4) + ' ' + d.slice(4,7) + ' ' + d.slice(7) : String(p);
+  };
+
+  var ICON = {
+    back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    close: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    check: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    pin: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>'
+  };
+
+  /* ============ fixed data ============ */
+  var KEY = 'shepherd.checkout.addresses.v2';
+
+  var MONEY = {
+    full:   { subtotal:2810, discount:100, ship:0, fifth:136, total:2574 },
+    single: { subtotal:1750, discount:100, ship:0, fifth:83,  total:1567 }
+  };
+
+  var IMG = {
+    litter: 'https://cdn-v2.dogcatstar.com/prod/2022/03/11/1424831/beluga-litterbox-P1-3-510x510.jpg',
+    joint:  'https://cdn-v2.dogcatstar.com/prod/2024/01/31/2077960/MSM_202408-510x510.jpg',
+    snack:  'https://cdn-v2.dogcatstar.com/prod/2016/08/17/17112/snacks210618-510x510.jpg'
+  };
+
+  var ITEMS = {
+    full: [
+      { name:'汪喵星球 專利小白鯨砂盆', spec:'犬貓・1 入組', unit:1750, qty:1, cat:'用品玩具', img:IMG.litter },
+      { name:'汪喵星球 關節保養粉（MSM加強配方）', spec:'犬貓・MSM 強效版 35 顆', unit:880, qty:1, cat:'保健食品', img:IMG.joint },
+      { name:'天然原肉 凍乾零食（海味）', spec:'犬貓・海味 40g', unit:180, qty:1, cat:'零食副食', img:IMG.snack }
+    ]
+  };
+  ITEMS.single = [ ITEMS.full[0] ];
+  ITEMS.fallback = [
+    ITEMS.full[0],
+    ITEMS.full[1],
+    { name:ITEMS.full[2].name, spec:ITEMS.full[2].spec, unit:ITEMS.full[2].unit, qty:ITEMS.full[2].qty, cat:ITEMS.full[2].cat, img:'images/missing-product.jpg' }
+  ];
+
+  var STATES = [
+    { key:'s1', label:'真實三件商品・明細 3 行' },
+    { key:'s2', label:'P054 單行車・1,750／1,567' },
+    { key:'s3', label:'無地址空態' },
+    { key:'s4', label:'地址選擇（3 筆）' },
+    { key:'s5', label:'新建地址・錯誤態' },
+    { key:'s6', label:'編輯地址' },
+    { key:'s7', label:'刪除確認' },
+    { key:'s8', label:'商品圖載入失敗退回品類色塊' },
+    { key:'s9', label:'報價已過期' }
+  ];
+
+  function seedAddresses(){
+    return [
+      { id:'a1', name:'陳品妤', phone:'0912345678', addr:'台北市大安區復興南路二段 168 號 5 樓', mail:'chen.pinyu@example.com', def:true },
+      { id:'a2', name:'許芳瑜', phone:'0933221456', addr:'台北市信義區松高路 11 號 3 樓', mail:'', def:false },
+      { id:'a3', name:'林彥廷', phone:'0987654321', addr:'新北市板橋區文化路一段 266 號 9 樓', mail:'', def:false }
+    ];
+  }
+
+  /* ============ store ============ */
+  var store = { addresses:[], selectedId:null, itemsKey:'full', expired:false };
+
+  var currentState = 's1';
+  var sheetOpen = false;
+  var sheetMode = null;
+  var editingId = null;
+  var lastFocus = null;
+  var confirmOpen = false;
+  var confirmMode = null;
+  var confirmTargetId = null;
+  var confirmRestore = null;
+  var hideTimers = {};
+  var toastTimer = null;
+
+  var reduceMotion = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches:false };
+
+  /* ============ persistence ============ */
+  function loadStored(){
+    try{
+      var raw = localStorage.getItem(KEY);
+      if(!raw) return null;
+      var arr = JSON.parse(raw);
+      if(!Array.isArray(arr)) return null;
+      var clean = arr.filter(function(a){ return a && a.id && a.name && a.phone && a.addr; }).map(function(a){
+        return { id:String(a.id), name:String(a.name), phone:String(a.phone), addr:String(a.addr), mail:String(a.mail || ''), def:!!a.def };
+      });
+      return clean;
+    }catch(e){ return null; }
+  }
+  function persist(){
+    try{ localStorage.setItem(KEY, JSON.stringify(store.addresses)); }catch(e){ /* in-memory only */ }
+  }
+
+  function ensureSelection(){
+    var list = store.addresses;
+    if(!list.length){ store.selectedId = null; return; }
+    var hit = list.filter(function(a){ return a.id === store.selectedId; })[0];
+    if(!hit){
+      var def = list.filter(function(a){ return a.def; })[0] || list[0];
+      store.selectedId = def.id;
+    }
+  }
+  function selectedAddress(){
+    return store.addresses.filter(function(a){ return a.id === store.selectedId; })[0] || null;
+  }
+
+  /* ============ page render ============ */
+  function renderAddress(){
+    var card = $('#addrCard');
+    var a = selectedAddress();
+    var body;
+    if(!a){
+      body =
+        '<span class="card-label">收貨資訊</span>' +
+        '<span class="addr-empty">' +
+          '<span class="addr-empty-ic">' + ICON.pin + '</span>' +
+          '<span class="addr-empty-tx">' +
+            '<span class="addr-empty-t">還沒有收貨地址</span>' +
+            '<span class="addr-empty-d">新增一筆收貨地址，才能確認付款。</span>' +
+          '</span>' +
+          '<span class="btn-outline">新增收貨地址</span>' +
+        '</span>';
+    } else {
+      body =
+        '<span class="card-label">收貨資訊</span>' +
+        '<span class="addr-body">' +
+          '<span class="addr-main">' +
+            '<span class="addr-l1">' +
+              '<span class="addr-name">' + esc(a.name) + '</span>' +
+              '<span class="addr-phone">' + esc(phoneText(a.phone)) + '</span>' +
+              (a.def ? '<span class="pill">預設</span>' : '') +
+            '</span>' +
+            '<span class="addr-l2">' + esc(a.addr) + '</span>' +
+            (a.mail ? '<span class="addr-l3">' + esc(a.mail) + '</span>' : '') +
+          '</span>' +
+          '<span class="addr-switch">切換</span>' +
+        '</span>';
+    }
+    card.innerHTML = body + '<span class="addr-foot">僅儲存在此裝置</span>';
+  }
+
+  function itemRow(it){
+    var hasImg = !!it.img;
+    var catLabel = it.cat ? it.cat.slice(0,2) : it.name.charAt(0);
+    var txClass = it.cat ? 'thumb-tx' : 'thumb-tx thumb-tx-1';
+    var onerr = "this.hidden=true;this.parentNode.classList.add('is-failed')";
+    var img = hasImg
+      ? '<img src="' + esc(it.img) + '" width="72" height="72" alt="' + esc(it.name) + '" loading="lazy" decoding="async" onerror="' + onerr + '">'
+      : '';
+    return '<li class="item">' +
+      '<span class="thumb' + (hasImg ? '' : ' is-failed') + '" aria-hidden="true">' + img +
+        '<span class="' + txClass + '">' + esc(catLabel) + '</span>' +
+      '</span>' +
+      '<span class="item-main">' +
+        '<span class="item-name">' + esc(it.name) + '</span>' +
+        '<span class="item-spec">' + esc(it.spec) + '</span>' +
+      '</span>' +
+      '<span class="item-money">' +
+        '<span class="money-cell"><span class="m-lbl">單價</span><span class="m-val">NT$' + fmt(it.unit) + '</span></span>' +
+        '<span class="money-cell"><span class="m-lbl">數量</span><span class="m-val">×' + fmt(it.qty) + '</span></span>' +
+      '</span>' +
+    '</li>';
+  }
+
+  function renderItems(){
+    var list = ITEMS[store.itemsKey];
+    $('#itemsCount').textContent = '共 ' + fmt(list.length) + ' 件';
+    $('#itemList').innerHTML = list.map(itemRow).join('');
+  }
+
+  function renderSummary(){
+    var money = MONEY[store.itemsKey === 'single' ? 'single' : 'full'];
+    $('#amtSubtotal').textContent = 'NT$' + fmt(money.subtotal);
+    $('#amtDiscount').textContent = '−NT$' + fmt(money.discount);
+    $('#amtShip').textContent = 'NT$' + fmt(money.ship);
+    $('#amtFifth').textContent = '−NT$' + fmt(money.fifth);
+    $('#amtTotal').textContent = 'NT$' + fmt(money.total);
+    $('#mbTotal').textContent = 'NT$' + fmt(money.total);
+
+    $('#expiredNotice').hidden = !store.expired;
+
+    var label = store.expired ? '再次確認付款' : '確認付款';
+    $('#ctaMainText').textContent = label;
+    $('#mbCtaText').textContent = label;
+
+    var noAddr = store.addresses.length === 0;
+    $('#ctaMain').disabled = noAddr;
+    $('#mbCta').disabled = noAddr;
+    $('#ctaHint').hidden = !noAddr;
+    $('#mbHint').hidden = !noAddr;
+  }
+
+  function renderAll(){
+    ensureSelection();
+    renderAddress();
+    renderItems();
+    renderSummary();
+  }
+
+  /* ============ layers ============ */
+  function showLayer(el){
+    clearTimeout(hideTimers[el.id]);
+    el.hidden = false;
+    requestAnimationFrame(function(){ el.classList.add('is-open'); });
+  }
+  function hideLayer(el){
+    el.classList.remove('is-open');
+    clearTimeout(hideTimers[el.id]);
+    hideTimers[el.id] = setTimeout(function(){ el.hidden = true; }, reduceMotion.matches ? 0 : 190);
+  }
+  function forceCloseLayers(){
+    [ $('.scrim'), $('#sheet'), $('#confirmLayer') ].forEach(function(el){
+      if(!el) return;
+      clearTimeout(hideTimers[el.id || 'scrim']);
+      el.classList.remove('is-open');
+      el.hidden = true;
+    });
+    sheetOpen = false;
+    confirmOpen = false;
+    lastFocus = null;
+    confirmMode = null;
+    confirmTargetId = null;
+    confirmRestore = null;
+  }
+
+  function focusSheet(){
+    var el = $('#fName', sheet) || $('.addr-pick[aria-current="true"]', sheet) || $('.addr-pick', sheet) || $('.sheet-close', sheet);
+    if(el){ try{ el.focus(); }catch(e){} }
+  }
+
+  function openSheet(mode, opts){
+    opts = opts || {};
+    sheetMode = mode;
+    editingId = opts.id || null;
+    if(opts.opener) lastFocus = opts.opener;
+    else if(!sheetOpen) lastFocus = document.activeElement;
+
+    renderSheet();
+
+    if(!sheetOpen){
+      sheetOpen = true;
+      showLayer(scrim);
+      showLayer(sheet);
+    }
+    protoCollapse();
+    requestAnimationFrame(focusSheet);
+  }
+
+  function closeSheet(){
+    if(!sheetOpen) return;
+    sheetOpen = false;
+    hideLayer(sheet);
+    hideLayer(scrim);
+    var f = lastFocus;
+    lastFocus = null;
+    if(f && document.contains(f)){ try{ f.focus(); }catch(e){} }
+  }
+
+  function showConfirm(){
+    confirmOpen = true;
+    showLayer(confirmLayer);
+    requestAnimationFrame(function(){
+      var c = $('#dlgCancel');
+      if(c){ try{ c.focus(); }catch(e){} }
+    });
+  }
+
+  function openConfirm(id){
+    var a = store.addresses.filter(function(x){ return x.id === id; })[0];
+    if(!a) return;
+    confirmMode = 'delete';
+    confirmTargetId = id;
+    confirmRestore = document.activeElement;
+
+    var others = store.addresses.filter(function(x){ return x.id !== id; });
+    var html = '<p>刪除後無法復原，且只會影響這台裝置。</p>';
+    if(a.def && others.length){
+      html += '<p class="dlg-note">刪除後，將自動把「' + esc(others[0].name) + '」設為預設。</p>';
+    }
+    $('#dlgTitle').textContent = '刪除收貨地址？';
+    $('#dlgBody').innerHTML = html;
+    var btn = $('#dlgConfirm');
+    btn.textContent = '刪除';
+    btn.className = 'btn-danger-outline';
+
+    showConfirm();
+  }
+
+  function openClearAllConfirm(){
+    var n = store.addresses.length;
+    if(!n) return;
+    confirmMode = 'clearAll';
+    confirmTargetId = null;
+    confirmRestore = document.activeElement;
+
+    $('#dlgTitle').textContent = '清除此裝置的地址？';
+    $('#dlgBody').innerHTML =
+      '<p>這台裝置上的 ' + fmt(n) + ' 筆地址會全部刪除，無法復原。</p>' +
+      '<p class="dlg-note">這些地址僅儲存在此裝置，清除後不影響其他裝置。</p>';
+    var btn = $('#dlgConfirm');
+    btn.textContent = '清除';
+    btn.className = 'btn-danger-outline';
+
+    showConfirm();
+  }
+
+  function closeConfirm(restore){
+    if(!confirmOpen) return;
+    confirmOpen = false;
+    hideLayer(confirmLayer);
+    if(restore !== false){
+      var f = confirmRestore;
+      if(f && document.contains(f)){ try{ f.focus(); }catch(e){} }
+    }
+    confirmMode = null;
+    confirmTargetId = null;
+    confirmRestore = null;
+  }
+
+  function trapFocus(e, root){
+    var items = $$('a[href],button:not([disabled]),input:not([disabled]),select,textarea,[tabindex]:not([tabindex="-1"])', root)
+      .filter(function(el){ return el.getClientRects().length > 0; });
+    if(!items.length) return;
+    var first = items[0];
+    var last = items[items.length - 1];
+    var active = document.activeElement;
+    if(!root.contains(active)){
+      e.preventDefault();
+      first.focus();
+      return;
+    }
+    if(e.shiftKey && active === first){
+      e.preventDefault();
+      last.focus();
+    } else if(!e.shiftKey && active === last){
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  /* ============ sheet render ============ */
+  function renderSheet(){
+    var isList = sheetMode === 'list';
+    var title = isList ? '選擇收貨地址' : (sheetMode === 'new' ? '新增收貨地址' : '編輯收貨地址');
+    var back = (!isList && store.addresses.length)
+      ? '<button type="button" class="sheet-back" data-back aria-label="返回地址列表">' + ICON.back + '</button>'
+      : '';
+
+    var html = '<div class="sheet-head">' + back +
+      '<h2 class="sheet-title" id="sheetTitle">' + title + '</h2>' +
+      '<button type="button" class="sheet-close" data-sheet-close aria-label="關閉">' + ICON.close + '</button>' +
+    '</div>';
+
+    if(isList){
+      var hasAddr = store.addresses.length > 0;
+      html += '<div class="sheet-body">' + listHTML() + '</div>' +
+        '<div class="sheet-foot">' +
+          '<button type="button" class="btn-outline" data-new style="width:100%">新增收貨地址</button>' +
+          (hasAddr ? '<button type="button" class="clear-all" data-clear-all>清除此裝置的地址</button>' : '') +
+        '</div>';
+      sheet.innerHTML = html;
+    } else {
+      sheet.innerHTML = html + formHTML();
+      bindForm();
+    }
+  }
+
+  function listHTML(){
+    if(!store.addresses.length){
+      return '<p class="sheet-empty">尚無收貨地址</p>';
+    }
+    return '<ul class="addr-list">' + store.addresses.map(function(a){
+      var sel = a.id === store.selectedId;
+      return '<li class="addr-row' + (sel ? ' is-selected' : '') + '">' +
+        '<button type="button" class="addr-pick" data-pick="' + esc(a.id) + '"' + (sel ? ' aria-current="true"' : '') + '>' +
+          '<span class="pick-l1">' +
+            '<span class="pick-name">' + esc(a.name) + '</span>' +
+            '<span class="pick-phone">' + esc(phoneText(a.phone)) + '</span>' +
+            (a.def ? '<span class="pill">預設</span>' : '') +
+          '</span>' +
+          '<span class="pick-l2">' + esc(a.addr) + '</span>' +
+          (a.mail ? '<span class="pick-l3">' + esc(a.mail) + '</span>' : '') +
+        '</button>' +
+        (sel ? '<span class="pick-check" aria-hidden="true">' + ICON.check + '</span>' : '') +
+        '<div class="addr-acts">' +
+          '<button type="button" class="link-btn" data-edit="' + esc(a.id) + '">編輯</button>' +
+          '<button type="button" class="link-btn danger" data-del="' + esc(a.id) + '">刪除</button>' +
+          (a.def ? '' : '<button type="button" class="link-btn" data-def="' + esc(a.id) + '">設為預設</button>') +
+        '</div>' +
+      '</li>';
+    }).join('') + '</ul>';
+  }
+
+  function formHTML(){
+    var a = sheetMode === 'edit'
+      ? store.addresses.filter(function(x){ return x.id === editingId; })[0]
+      : null;
+    var v = a || { name:'', phone:'', addr:'', mail:'', def:false };
+    var isDefaultEdit = !!(a && a.def);
+    var defChecked = a ? a.def : (store.addresses.length === 0);
+
+    return '<form id="addrForm" novalidate>' +
+      '<div class="sheet-body form-grid">' +
+        '<div class="field">' +
+          '<div class="field-head"><label for="fName">收件人姓名</label><span class="req">必填</span></div>' +
+          '<input id="fName" name="name" type="text" autocomplete="name" maxlength="100" value="' + esc(v.name) + '" aria-describedby="eName">' +
+          '<p class="field-err" id="eName" role="alert"></p>' +
+        '</div>' +
+        '<div class="field">' +
+          '<div class="field-head"><label for="fPhone">手機</label><span class="req">必填</span></div>' +
+          '<input id="fPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" value="' + esc(a ? phoneText(v.phone) : '') + '" placeholder="0912 345 678" aria-describedby="ePhone">' +
+          '<p class="field-err" id="ePhone" role="alert"></p>' +
+        '</div>' +
+        '<div class="field">' +
+          '<div class="field-head"><label for="fAddr">地址</label><span class="req">必填</span></div>' +
+          '<input id="fAddr" name="addr" type="text" autocomplete="street-address" maxlength="300" value="' + esc(v.addr) + '" placeholder="縣市、區、路街、巷弄、樓層" aria-describedby="eAddr">' +
+          '<p class="field-err" id="eAddr" role="alert"></p>' +
+        '</div>' +
+        '<div class="field">' +
+          '<div class="field-head"><label for="fMail">Email</label><span class="req">選填</span></div>' +
+          '<input id="fMail" name="mail" type="email" autocomplete="email" maxlength="254" value="' + esc(v.mail) + '" aria-describedby="eMail">' +
+          '<p class="field-err" id="eMail" role="alert"></p>' +
+        '</div>' +
+        '<div class="check-row">' +
+          '<input id="fDef" type="checkbox" ' + (defChecked ? 'checked' : '') + ' ' + (isDefaultEdit ? 'disabled' : '') + '>' +
+          '<label for="fDef">設為預設</label>' +
+          (isDefaultEdit ? '<span class="check-note">目前為預設地址</span>' : '') +
+        '</div>' +
+      '</div>' +
+      '<div class="sheet-foot form-actions">' +
+        (sheetMode === 'edit' ? '<button type="button" class="btn-danger-outline" data-del="' + esc(editingId) + '">刪除</button>' : '') +
+        '<button type="button" class="btn-text" data-cancel>取消</button>' +
+        '<button type="submit" class="btn-save">儲存</button>' +
+      '</div>' +
+    '</form>';
+  }
+
+  var ERR_FOR = { fName:'eName', fPhone:'ePhone', fAddr:'eAddr', fMail:'eMail' };
+
+  function bindForm(){
+    var form = $('#addrForm');
+    if(!form) return;
+    form.addEventListener('submit', function(e){
+      e.preventDefault();
+      submitForm();
+    });
+    ['fName','fPhone','fAddr','fMail'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(!el) return;
+      el.addEventListener('input', function(){ clearError(id); });
+    });
+  }
+
+  function clearError(id){
+    var p = document.getElementById(ERR_FOR[id]);
+    if(p){ p.textContent = ''; p.classList.remove('is-on'); }
+    var input = document.getElementById(id);
+    if(input) input.removeAttribute('aria-invalid');
+  }
+
+  function validate(){
+    var out = [];
+    var name = $('#fName') ? $('#fName').value.trim() : '';
+    var phone = $('#fPhone') ? $('#fPhone').value.trim() : '';
+    var addr = $('#fAddr') ? $('#fAddr').value.trim() : '';
+    var mail = $('#fMail') ? $('#fMail').value.trim() : '';
+
+    if(!name) out.push({ id:'fName', msg:'請填寫收件人姓名' });
+    else if(name.length > 100) out.push({ id:'fName', msg:'姓名最多 100 字' });
+    if(!phone) out.push({ id:'fPhone', msg:'請填寫手機號碼' });
+    else if(phone.length > 40) out.push({ id:'fPhone', msg:'手機號碼最多 40 字' });
+    if(!addr) out.push({ id:'fAddr', msg:'請填寫完整收貨地址' });
+    else if(addr.length > 300) out.push({ id:'fAddr', msg:'地址最多 300 字' });
+    if(mail.length > 254) out.push({ id:'fMail', msg:'Email 最多 254 字' });
+    return out;
+  }
+
+  function paintErrors(errors){
+    ['fName','fPhone','fAddr','fMail'].forEach(clearError);
+    errors.forEach(function(er){
+      var p = document.getElementById(ERR_FOR[er.id]);
+      if(p){ p.textContent = er.msg; p.classList.add('is-on'); }
+      var input = document.getElementById(er.id);
+      if(input) input.setAttribute('aria-invalid','true');
+    });
+    if(errors.length){
+      var first = document.getElementById(errors[0].id);
+      if(first){ try{ first.focus(); }catch(e){} }
+    }
+  }
+
+  function submitForm(){
+    var errors = validate();
+    if(errors.length){ paintErrors(errors); return; }
+
+    var name = $('#fName').value.trim();
+    var phoneRaw = $('#fPhone').value.replace(/\s/g,'');
+    var addr = $('#fAddr').value.trim();
+    var mail = $('#fMail').value.trim();
+    var wantDef = $('#fDef') ? $('#fDef').checked : false;
+    var mode = sheetMode;
+
+    if(mode === 'new'){
+      var isFirst = store.addresses.length === 0;
+      var makeDef = wantDef || isFirst;
+      if(makeDef) store.addresses.forEach(function(a){ a.def = false; });
+      var id = 'a' + Date.now();
+      store.addresses.push({ id:id, name:name, phone:phoneRaw, addr:addr, mail:mail, def:makeDef });
+      store.selectedId = id;
+      announce('已新增收貨地址');
+    } else {
+      var target = store.addresses.filter(function(a){ return a.id === editingId; })[0];
+      if(target){
+        target.name = name;
+        target.phone = phoneRaw;
+        target.addr = addr;
+        target.mail = mail;
+        if(wantDef && !target.def){
+          store.addresses.forEach(function(a){ a.def = false; });
+          target.def = true;
+        }
+      }
+      announce('已儲存地址變更');
+    }
+
+    persist();
+    ensureSelection();
+    closeSheet();
+    renderAll();
+    toast(mode === 'new' ? '已新增收貨地址' : '已儲存變更');
+  }
+
+  /* ============ address actions ============ */
+  function pickAddress(id){
+    store.selectedId = id;
+    closeSheet();
+    renderAll();
+  }
+
+  function setDefaultAddress(id){
+    var target = store.addresses.filter(function(a){ return a.id === id; })[0];
+    if(!target) return;
+    store.addresses.forEach(function(a){ a.def = a.id === id; });
+    persist();
+    renderAll();
+    renderSheet();
+    announce('已將「' + target.name + '」設為預設地址');
+    var btn = $('.addr-pick[data-pick="' + id + '"]', sheet);
+    if(btn){ try{ btn.focus(); }catch(e){} }
+  }
+
+  function doDelete(){
+    var id = confirmTargetId;
+    if(!id) return;
+    var target = store.addresses.filter(function(a){ return a.id === id; })[0];
+    if(!target){ closeConfirm(); return; }
+    var wasDef = target.def;
+    var others = store.addresses.filter(function(a){ return a.id !== id; });
+
+    store.addresses = others;
+    if(wasDef && others.length) others[0].def = true;
+
+    ensureSelection();
+    persist();
+
+    closeConfirm(false);
+
+    if(!store.addresses.length){
+      closeSheet();
+      renderAll();
+      announce('已刪除地址，目前沒有收貨地址');
+      return;
+    }
+    sheetMode = 'list';
+    editingId = null;
+    renderSheet();
+    renderAll();
+    announce('已刪除地址');
+    focusSheet();
+  }
+
+  function doClearAll(){
+    if(!store.addresses.length) return;
+    store.addresses = [];
+    store.selectedId = null;
+    persist();
+
+    confirmOpen = false;
+    hideLayer(confirmLayer);
+    confirmMode = null;
+    confirmTargetId = null;
+    confirmRestore = null;
+
+    closeSheet();
+    renderAll();
+    toast('已清除此裝置的地址');
+    announce('已清除所有收貨地址');
+  }
+
+  /* ============ prototype panel ============ */
+  function buildPanel(){
+    $('#protoList').innerHTML = STATES.map(function(s, i){
+      return '<button type="button" class="proto-item" data-state="' + s.key + '">' +
+        '<span class="n">' + (i + 1) + '</span>' + s.label +
+      '</button>';
+    }).join('');
+  }
+
+  function updatePanel(){
+    $$('.proto-item').forEach(function(b){
+      b.classList.toggle('is-active', b.getAttribute('data-state') === currentState);
+    });
+  }
+
+  function protoExpand(){
+    $('#protoPanel').hidden = false;
+    $('#protoToggle').hidden = true;
+    $('#protoToggle').setAttribute('aria-expanded','true');
+  }
+  function protoCollapse(){
+    $('#protoPanel').hidden = true;
+    $('#protoToggle').hidden = false;
+    $('#protoToggle').setAttribute('aria-expanded','false');
+  }
+
+  function applyState(key){
+    currentState = key;
+    forceCloseLayers();
+    protoCollapse();
+
+    store.addresses = key === 's3' ? [] : seedAddresses();
+    store.selectedId = store.addresses.length ? store.addresses[0].id : null;
+    store.itemsKey = key === 's2' ? 'single' : (key === 's8' ? 'fallback' : 'full');
+    store.expired = key === 's9';
+    if(key === 's4') store.selectedId = 'a2';
+
+    ensureSelection();
+    persist();
+    renderAll();
+    updatePanel();
+    window.scrollTo(0,0);
+
+    if(key === 's4') openSheet('list', { opener: addrCard });
+    if(key === 's5'){ openSheet('new', { opener: addrCard }); paintErrors(validate()); }
+    if(key === 's6') openSheet('edit', { id:'a2', opener: addrCard });
+    if(key === 's7'){ openSheet('list', { opener: addrCard }); openConfirm('a1'); }
+  }
+
+  /* ============ toast / live ============ */
+  function toast(msg){
+    var t = $('#toast');
+    t.textContent = msg;
+    t.classList.add('is-on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.classList.remove('is-on'); }, 2400);
+  }
+  function announce(msg){
+    var l = $('#live');
+    l.textContent = '';
+    setTimeout(function(){ l.textContent = msg; }, 30);
+  }
+
+  /* ============ DOM refs ============ */
+  var sheet = $('#sheet');
+  var scrim = $('#scrim');
+  var confirmLayer = $('#confirmLayer');
+  var addrCard = $('#addrCard');
+
+  /* ============ static events ============ */
+  addrCard.addEventListener('click', function(){
+    if(!store.addresses.length) openSheet('new', { opener: addrCard });
+    else openSheet('list', { opener: addrCard });
+  });
+
+  scrim.addEventListener('click', function(){
+    if(!confirmOpen) closeSheet();
+  });
+
+  confirmLayer.addEventListener('click', function(e){
+    if(e.target === confirmLayer) closeConfirm();
+  });
+
+  $('#dlgCancel').addEventListener('click', function(){ closeConfirm(); });
+  $('#dlgConfirm').addEventListener('click', function(){
+    if(confirmMode === 'clearAll') doClearAll();
+    else doDelete();
+  });
+
+  $('#ctaMain').addEventListener('click', function(){ toast('原型示範：未進行任何付款'); });
+  $('#mbCta').addEventListener('click', function(){ toast('原型示範：未進行任何付款'); });
+
+  $('#protoToggle').addEventListener('click', protoExpand);
+  $('#protoClose').addEventListener('click', protoCollapse);
+  $('#protoReset').addEventListener('click', function(){
+    try{ localStorage.removeItem(KEY); }catch(e){}
+    applyState('s1');
+  });
+
+  $('#protoList').addEventListener('click', function(e){
+    var b = e.target.closest('[data-state]');
+    if(b) applyState(b.getAttribute('data-state'));
+  });
+
+  sheet.addEventListener('click', function(e){
+    if(e.target.closest('[data-sheet-close]')){ closeSheet(); return; }
+    if(e.target.closest('[data-back]')){ sheetMode = 'list'; editingId = null; renderSheet(); focusSheet(); return; }
+    if(e.target.closest('[data-new]')){ openSheet('new', { opener: addrCard }); return; }
+    if(e.target.closest('[data-clear-all]')){ openClearAllConfirm(); return; }
+    if(e.target.closest('[data-cancel]')){ closeSheet(); return; }
+
+    var pickBtn = e.target.closest('[data-pick]');
+    if(pickBtn){ pickAddress(pickBtn.getAttribute('data-pick')); return; }
+
+    var editBtn = e.target.closest('[data-edit]');
+    if(editBtn){ openSheet('edit', { id: editBtn.getAttribute('data-edit'), opener: addrCard }); return; }
+
+    var delBtn = e.target.closest('[data-del]');
+    if(delBtn){ openConfirm(delBtn.getAttribute('data-del')); return; }
+
+    var defBtn = e.target.closest('[data-def]');
+    if(defBtn){ setDefaultAddress(defBtn.getAttribute('data-def')); return; }
+  });
+
+  document.addEventListener('keydown', function(e){
+    if(e.key === 'Escape'){
+      if(confirmOpen){ closeConfirm(); return; }
+      if(sheetOpen){ closeSheet(); return; }
+      return;
+    }
+    if(e.key === 'Tab'){
+      if(confirmOpen) trapFocus(e, confirmLayer);
+      else if(sheetOpen) trapFocus(e, sheet);
+    }
+  });
+
+  document.addEventListener('click', function(e){
+    var a = e.target.closest && e.target.closest('a[href="#"]');
+    if(a) e.preventDefault();
+  });
+
+  /* ============ init ============ */
+  function init(){
+    buildPanel();
+
+    var stored = loadStored();
+    store.addresses = stored || seedAddresses();
+    if(!stored) persist();
+    ensureSelection();
+
+    renderAll();
+    updatePanel();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

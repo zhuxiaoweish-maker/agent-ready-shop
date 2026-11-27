@@ -48,3 +48,11 @@ _Avoid_: source、platform、client（source 指流量来源，与本词的归�
 
 **Rate Limit**: 对网页写入口按来源（客户端 IP）在时间窗口内允许的请求次数上限；超限返回 429 `RATE_LIMITED` 并带 `Retry-After`，且不产生任何写入。
 _Avoid_: throttle、quota
+
+## 收货与个资
+
+**Recipient**: 一次 Order 的收货信息（姓名、手机、地址、可选 email），只在下单页采集；成交后写进 Order 快照，回显时只给掩码。
+_Avoid_: receiver、shipping info、contact
+
+**Address Book**: 顾客在本机保存的收货地址集合，用于结账时切换与复用；不属于服务端数据，只有被选中的那条 Recipient 会随成交进入 Order。
+_Avoid_: address list、contacts、profile、saved addresses

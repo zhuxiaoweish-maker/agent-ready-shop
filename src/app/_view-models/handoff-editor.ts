@@ -45,7 +45,9 @@ export interface HandoffCartItem {
   name: string;
   /** 规格值以「・」连接，例如「米白・M」；没有规格时为 null。 */
   specLabel: string | null;
-  /** 直角色块里的类目文字（商品图占位）。 */
+  /** 商品目录主图（成交前用实时图，D-21）；null = 无图，渲染品类色块。 */
+  imageUrl: string | null;
+  /** 无图/破图时色块里的类目文字。 */
   thumbLabel: string;
   unitPriceLabel: string;
   quantity: number;
@@ -144,6 +146,7 @@ export function buildReviewItems(
       // 商品被删掉时退回 id：宁可显示得笨，也不要让页面崩掉。
       name: product?.name ?? item.product_id,
       specLabel: specLabelOf(product),
+      imageUrl: product?.image_url ?? null,
       thumbLabel: product?.category ?? '',
       unitPriceLabel: formatTWD(item.unit_price),
       quantity: item.quantity,

@@ -16,19 +16,35 @@ import type { OrderDto } from '../../contracts/order';
 import type { ProductDto } from '../../contracts/product';
 import type { QuoteDto } from '../../contracts/quote';
 import { RECIPIENT_MAX_LENGTHS } from '../../contracts/recipient';
+import type { AddressBook } from '../../lib/address-book';
+import {
+  addAddress,
+  clearAddressBook,
+  emptyAddressBook,
+  removeAddress,
+  selectAddress,
+} from '../../lib/address-book';
 import { STORE_SHELL_COPY } from '../_components/copy';
 import {
   aiCopyOffenders,
   collectStrings,
 } from './copy-guard.testing';
 import {
+  addressEntryToValues,
+  buildAddressCardView,
+  buildCheckoutSubmission,
   buildCheckoutView,
   buildRefreshedCheckoutView,
   canSubmitCheckout,
   CHECKOUT_COPY,
   checkoutErrorMessage,
   checkoutFieldLengthError,
+  formatAddressPhone,
+  initialCheckoutAddressMode,
+  selectedAddressEntry,
   toConfirmRecipient,
+  validateCheckoutAddressForm,
+  type CheckoutAddressMode,
   type CheckoutFieldId,
   type CheckoutFormState,
   type CheckoutPageState,
@@ -101,9 +117,21 @@ function product(overrides: Partial<ProductDto> & { id: string }): ProductDto {
 }
 
 const PRODUCTS: ProductDto[] = [
-  product({ id: 'P001', name: '亞麻襯衫', specs: { 顏色: '米白', 尺寸: 'M' } }),
-  product({ id: 'P002', name: '陶瓷馬克杯', specs: { 顏色: '灰藍' } }),
-  product({ id: 'P003', name: '帆布托特包', specs: { 顏色: '原色' } }),
+  product({
+    id: 'P001',
+    name: '亞麻襯衫',
+    specs: { 顏色: '米白', 尺寸: 'M' },
+    category: '襯衫',
+    image_url: 'https://cdn.example.test/P001-510x510.jpg',
+  }),
+  product({
+    id: 'P002',
+    name: '陶瓷馬克杯',
+    specs: { 顏色: '灰藍' },
+    category: '居家',
+    image_url: null,
+  }),
+  product({ id: 'P003', name: '帆布托特包', specs: { 顏色: '原色' }, category: '配件' }),
 ];
 
 function orderDto(overrides: Partial<OrderDto> = {}): OrderDto {
@@ -115,7 +143,7 @@ function orderDto(overrides: Partial<OrderDto> = {}): OrderDto {
     created_channel: 'agent',
     checkout_channel: 'web',
     items: [
-      { product_id: 'P001', name: '亞麻襯衫（成交快照）', unit_price: 1_280, quantity: 1 },
+      { product_id: 'P001', name: '亞麻襯衫（成交快照）', image_url: null, unit_price: 1_280, quantity: 1 },
     ],
     pricing: {
       subtotal: 2_810,
@@ -192,6 +220,52 @@ function fieldOf(view: CheckoutFormState, id: CheckoutFieldId) {
   const field = view.fields.find((candidate) => candidate.id === id);
   if (field === undefined) throw new Error(`没有字段 ${id}`);
   return field;
+}
+
+/** 两条地址：addr_1 是默认项，addr_2 是后加的选中项（T2 的不变量）。 */
+function addressBookOf(): AddressBook {
+  let book = emptyAddressBook();
+  book = addAddress(
+    book,
+    {
+      name: '王小明',
+      phone: '0912345678',
+      address: '台北市大安區復興南路二段 168 號 5 樓',
+      email: 'ming@example.com',
+    },
+    { isDefault: true, now: NOW, makeId: () => 'addr_1' },
+  );
+  book = addAddress(
+    book,
+    {
+      name: '陳大文',
+      phone: '0933221456',
+      address: '新北市板橋區文化路一段 266 號 9 樓',
+      email: null,
+    },
+    { now: NOW, makeId: () => 'addr_2' },
+  );
+  return book;
+}
+
+function submissionOf(
+  book: AddressBook,
+  options: {
+    hydrated?: boolean;
+    storageAvailable?: boolean;
+    mode?: CheckoutAddressMode;
+    manualValues?: CheckoutRecipientValues;
+    pending?: boolean;
+  } = {},
+) {
+  return buildCheckoutSubmission({
+    hydrated: options.hydrated ?? true,
+    storageAvailable: options.storageAvailable ?? true,
+    mode: options.mode ?? 'address_book',
+    book,
+    manualValues: options.manualValues ?? values(),
+    pending: options.pending,
+  });
 }
 
 describe('三态判定：优先级与互斥', () => {
@@ -456,13 +530,13 @@ describe('金额摘要：五段逐行、同一份 Quote 快照', () => {
   });
 });
 
-describe('商品明细：折叠成「共 N 件」+ 展开', () => {
-  it('默认只有件数摘要；展开后的行有名称、规格、单价、数量（没有行小计）', () => {
+describe('商品明细：常显、带图、没有折叠与行小计（D-22 / D-16）', () => {
+  it('明细不再有展开/收起：首屏就有全部行与「共 N 件」', () => {
     const view = formView();
 
     expect(view.items.countLabel).toBe('共 3 件');
-    expect(view.items.expandLabel).toBe('展開明細');
-    expect(view.items.collapseLabel).toBe('收起明細');
+    expect('expandLabel' in view.items).toBe(false);
+    expect('collapseLabel' in view.items).toBe(false);
     expect(view.items.lines).toHaveLength(3);
     expect(view.items.lines[0]).toMatchObject({
       productId: 'P001',
@@ -479,12 +553,42 @@ describe('商品明细：折叠成「共 N 件」+ 展开', () => {
     });
   });
 
-  it('商品找不到时退回 product_id 作名称，不崩、不编造金额', () => {
+  it('每行都带商品目录的 imageUrl，并保留品类文字作破图/无图占位', () => {
+    const view = formView();
+
+    expect(view.items.lines[0]).toMatchObject({
+      imageUrl: 'https://cdn.example.test/P001-510x510.jpg',
+      thumbLabel: '襯衫',
+    });
+    // 无图商品：imageUrl = null，页面退回品类色块。
+    expect(view.items.lines[1]).toMatchObject({
+      imageUrl: null,
+      thumbLabel: '居家',
+    });
+    expect(view.items.lines[2]).toMatchObject({
+      imageUrl: null,
+      thumbLabel: '配件',
+    });
+  });
+
+  it('行内只有单价与数量标签，没有行小计（前端不做单价 × 数量）', () => {
+    const view = formView();
+    const line = view.items.lines[0];
+
+    expect(view.items.columns).toEqual({ unitPrice: '單價', quantity: '數量' });
+    expect(line).not.toHaveProperty('lineTotal');
+    expect(line).not.toHaveProperty('subtotal');
+    expect(JSON.stringify(view.items)).not.toContain('小計');
+  });
+
+  it('商品找不到时退回 product_id 作名称、无图、无规格，不崩、不编造金额', () => {
     const view = viewOf(previewOf(), { products: [] });
     if (view.kind !== 'form') throw new Error('expected form');
 
     expect(view.items.lines.map((line) => line.name)).toEqual(['P001', 'P002', 'P003']);
     expect(view.items.lines[0]?.specLabel).toBeNull();
+    expect(view.items.lines[0]?.imageUrl).toBeNull();
+    expect(view.items.lines[0]?.thumbLabel).toBe('');
     expect(amountValues(view)).toEqual([
       'NT$2,810',
       '-NT$100',
@@ -644,6 +748,267 @@ describe('表单校验谓词：只做必填 + 长度', () => {
 
     // 纯空白的 Email 视为没填，不要把空串送到服务端。
     expect(toConfirmRecipient(values({ email: '   ' }))).not.toHaveProperty('email');
+  });
+});
+
+describe('收货地址卡：载入 / 空态 / 选中态（D-23）', () => {
+  it('首帧是 loading，模型里没有任何地址数据（服务端不读 localStorage）', () => {
+    const card = buildAddressCardView(addressBookOf(), { loading: true });
+
+    expect(card.kind).toBe('loading');
+    expect(card.title).toBe(CHECKOUT_COPY.address.loading);
+    expect(card.selected).toBeNull();
+    expect(card.actionLabel).toBeNull();
+    expect(card.foot).toBe('僅儲存在此裝置');
+  });
+
+  it('空簿显示「還沒有收貨地址」+ 新增入口 + 仅本装置说明', () => {
+    const card = buildAddressCardView(emptyAddressBook());
+
+    expect(card).toMatchObject({
+      kind: 'empty',
+      label: '收貨資訊',
+      title: '還沒有收貨地址',
+      description: '新增一筆收貨地址，才能確認付款。',
+      actionLabel: '新增收貨地址',
+      foot: '僅儲存在此裝置',
+      selected: null,
+    });
+  });
+
+  it('选中条目 → 姓名 / 手机 / 地址 / Email / 默认 pill / 切換（没有第二颗按钮的数据）', () => {
+    const book = selectAddress(addressBookOf(), 'addr_1');
+    const card = buildAddressCardView(book);
+
+    expect(card.kind).toBe('selected');
+    expect(card.title).toBeNull();
+    expect(card.description).toBeNull();
+    expect(card.actionLabel).toBe('切換');
+    expect(card.selected).toEqual({
+      id: 'addr_1',
+      name: '王小明',
+      phoneLabel: '0912 345 678',
+      address: '台北市大安區復興南路二段 168 號 5 樓',
+      email: 'ming@example.com',
+      isDefault: true,
+    });
+  });
+
+  it('选中非默认地址时 isDefault 为 false；默认标记不跟着选中项走', () => {
+    const book = addressBookOf(); // 第二笔 addr_2 被 T2 选中，但默认仍是 addr_1
+    const card = buildAddressCardView(book);
+
+    expect(card.selected?.id).toBe('addr_2');
+    expect(card.selected?.isDefault).toBe(false);
+    expect(card.selected?.email).toBeNull();
+    expect(selectedAddressEntry(book)?.id).toBe('addr_2');
+  });
+
+  it('手机 10 码按 4-3-3 展示；不足 10 码原样显示（不猜格式）', () => {
+    expect(formatAddressPhone('0912345678')).toBe('0912 345 678');
+    expect(formatAddressPhone('0912 345 678')).toBe('0912 345 678');
+    expect(formatAddressPhone('0912-345-678')).toBe('0912 345 678');
+    expect(formatAddressPhone('12345')).toBe('12345');
+    expect(formatAddressPhone('+886 912 345 678')).toBe('+886 912 345 678');
+  });
+
+  it('空簿 / 选中 id 失效时 selectedAddressEntry 返回 null，不崩', () => {
+    expect(selectedAddressEntry(emptyAddressBook())).toBeNull();
+    const book = addressBookOf();
+    expect(
+      selectedAddressEntry({ ...book, selectedId: 'missing' }),
+    ).toBeNull();
+  });
+
+  it('地址条目转四字段值：Email 为 null 时给空串（契约里 Email 选填）', () => {
+    const book = addressBookOf();
+    const defaultEntry = book.entries[0];
+    const secondEntry = book.entries[1];
+    if (defaultEntry === undefined || secondEntry === undefined) {
+      throw new Error('expected entries');
+    }
+
+    expect(addressEntryToValues(defaultEntry)).toEqual({
+      name: '王小明',
+      phone: '0912345678',
+      address: '台北市大安區復興南路二段 168 號 5 樓',
+      email: 'ming@example.com',
+    });
+    expect(addressEntryToValues(secondEntry).email).toBe('');
+  });
+});
+
+describe('新增 / 编辑地址表单：只校验必填 + 长度（story 47）', () => {
+  it('三个必填为空时逐字段给「請填寫…」，Email 选填不报错', () => {
+    const errors = validateCheckoutAddressForm(
+      values({ name: '', phone: '', address: '', email: '' }),
+    );
+
+    expect(errors.name).toBe('請填寫收件人姓名');
+    expect(errors.phone).toBe('請填寫手機號碼');
+    expect(errors.address).toBe('請填寫完整收貨地址');
+    expect(errors.email).toBeNull();
+  });
+
+  it('不猜手机 / Email 格式：abc、not-an-email 都能通过（只要非空且不超长）', () => {
+    const errors = validateCheckoutAddressForm(
+      values({ phone: 'abc', email: 'not-an-email' }),
+    );
+
+    expect(Object.values(errors)).toEqual([null, null, null, null]);
+  });
+
+  it('只有超过契约长度才报「最多 N 字」；等于上限通过', () => {
+    for (const [id, max] of Object.entries(RECIPIENT_MAX_LENGTHS) as [
+      CheckoutFieldId,
+      number,
+    ][]) {
+      const atLimit = validateCheckoutAddressForm(values({ [id]: '字'.repeat(max) }));
+      expect(atLimit[id]).toBeNull();
+
+      const overLimit = validateCheckoutAddressForm(
+        values({ [id]: '字'.repeat(max + 1) }),
+      );
+      expect(overLimit[id]).toBe(CHECKOUT_COPY.lengthError(max));
+    }
+  });
+
+  it('必填未填优先于长度提示；纯空白也算没填', () => {
+    const errors = validateCheckoutAddressForm(
+      values({ name: '   ', phone: '  ', address: '\n' }),
+    );
+
+    expect(errors.name).toBe('請填寫收件人姓名');
+    expect(errors.phone).toBe('請填寫手機號碼');
+    expect(errors.address).toBe('請填寫完整收貨地址');
+  });
+
+  it('合法值全部无错误（Email 留空 / 混用分隔符的手机号都可保存）', () => {
+    const errors = validateCheckoutAddressForm(
+      values({ phone: '0912-345-678', email: '' }),
+    );
+
+    expect(Object.values(errors)).toEqual([null, null, null, null]);
+  });
+});
+
+describe('成交按钮与请求体：地址簿选中 / 无地址 / 手动 fallback', () => {
+  it('首帧尚未载入地址簿时一律不可提交', () => {
+    const submission = submissionOf(addressBookOf(), { hydrated: false });
+
+    expect(submission.recipient).toBeNull();
+    expect(submission.canSubmit).toBe(false);
+    expect(submission.hint).toBeNull();
+  });
+
+  it('空地址簿 → 禁用 + 「請先新增收貨地址」', () => {
+    const submission = submissionOf(emptyAddressBook());
+
+    expect(submission.recipient).toBeNull();
+    expect(submission.canSubmit).toBe(false);
+    expect(submission.hint).toBe('請先新增收貨地址');
+  });
+
+  it('选中一条 → 可用，请求体只含这一条（其他地址不泄漏）', () => {
+    const book = selectAddress(addressBookOf(), 'addr_1');
+    const submission = submissionOf(book);
+
+    expect(submission.canSubmit).toBe(true);
+    expect(submission.hint).toBeNull();
+    expect(submission.recipient).toEqual({
+      name: '王小明',
+      phone: '0912345678',
+      address: '台北市大安區復興南路二段 168 號 5 樓',
+      email: 'ming@example.com',
+    });
+    expect(JSON.stringify(submission.recipient)).not.toContain('陳大文');
+    expect(JSON.stringify(submission.recipient)).not.toContain('0933221456');
+  });
+
+  it('切换选中项后请求体跟着换；仍然只有一条', () => {
+    const book = addressBookOf(); // T2 的 selectedId = addr_2
+    const submission = submissionOf(book);
+
+    expect(submission.recipient).toEqual({
+      name: '陳大文',
+      phone: '0933221456',
+      address: '新北市板橋區文化路一段 266 號 9 樓',
+    });
+    expect(JSON.stringify(submission.recipient)).not.toContain('王小明');
+  });
+
+  it('清除地址簿后回到空态：卡片空、CTA 重新禁用并给提示', () => {
+    const cleared = clearAddressBook();
+
+    expect(buildAddressCardView(cleared).kind).toBe('empty');
+    const submission = submissionOf(cleared);
+    expect(submission.canSubmit).toBe(false);
+    expect(submission.recipient).toBeNull();
+    expect(submission.hint).toBe(CHECKOUT_COPY.address.ctaHint);
+  });
+
+  it('删除默认地址：T2 把剩余第一条提升为默认，视图模型直接消费', () => {
+    const next = removeAddress(addressBookOf(), 'addr_1');
+
+    expect(next.entries).toHaveLength(1);
+    expect(next.entries[0]).toMatchObject({ id: 'addr_2', isDefault: true });
+    expect(buildAddressCardView(next).selected).toMatchObject({
+      id: 'addr_2',
+      isDefault: true,
+    });
+    expect(submissionOf(next).canSubmit).toBe(true);
+  });
+
+  it('存储不可用 → 强制手动填写；三必填 + 长度守好后仍可成交', () => {
+    expect(initialCheckoutAddressMode(false)).toBe('manual');
+    expect(initialCheckoutAddressMode(true)).toBe('address_book');
+
+    const submission = submissionOf(addressBookOf(), {
+      storageAvailable: false,
+      mode: 'address_book',
+      manualValues: values(),
+    });
+
+    expect(submission.canSubmit).toBe(true);
+    expect(submission.recipient).toEqual(toConfirmRecipient(values()));
+  });
+
+  it('存储不可用且手动字段不全时不可提交，但不因地址簿为空而误导提示', () => {
+    const submission = submissionOf(emptyAddressBook(), {
+      storageAvailable: false,
+      mode: 'address_book',
+      manualValues: values({ address: '' }),
+    });
+
+    expect(submission.canSubmit).toBe(false);
+    expect(submission.recipient).toBeNull();
+    expect(submission.hint).toBeNull();
+  });
+
+  it('手动模式同样只做必填 + 长度；超长不可提交', () => {
+    const ok = submissionOf(emptyAddressBook(), {
+      mode: 'manual',
+      manualValues: values(),
+    });
+    expect(ok.canSubmit).toBe(true);
+
+    const tooLong = submissionOf(emptyAddressBook(), {
+      mode: 'manual',
+      manualValues: values({
+        name: '字'.repeat(RECIPIENT_MAX_LENGTHS.name + 1),
+      }),
+    });
+    expect(tooLong.canSubmit).toBe(false);
+    expect(tooLong.recipient).toBeNull();
+  });
+
+  it('请求进行中禁用按钮，但模型仍保留可提交的 recipient', () => {
+    const submission = submissionOf(selectAddress(addressBookOf(), 'addr_1'), {
+      pending: true,
+    });
+
+    expect(submission.canSubmit).toBe(false);
+    expect(submission.recipient).not.toBeNull();
   });
 });
 

@@ -94,7 +94,7 @@ function CheckoutPageView({
         </a>
       </div>
 
-      {/* 收货信息、明细展开、金额摘要与 CTA 都在这个客户端岛里。 */}
+      {/* 收货地址卡/地址簿、手动填写、明细常显、金额摘要与 CTA 都在这个客户端岛里。 */}
       <CheckoutForm view={view} />
     </StoreShell>
   );

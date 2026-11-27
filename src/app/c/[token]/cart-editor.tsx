@@ -25,6 +25,7 @@ import {
   updateCartErrorMessage,
   type HandoffCartItem,
 } from '../../_view-models/handoff';
+import { ProductThumb } from './checkout/product-thumb';
 
 interface CartEditorProps {
   cartId: string;
@@ -170,12 +171,15 @@ export function CartEditor({ cartId, items }: CartEditorProps) {
               key={item.productId}
               className="grid grid-cols-[64px_minmax(0,1fr)_auto] grid-rows-[auto_auto] items-start gap-x-3 gap-y-2 border-t border-dotted border-dot py-4 first:border-t-0 md:grid-cols-[72px_minmax(0,1fr)_96px_112px_48px] md:grid-rows-1 md:items-center md:gap-x-3.5 md:py-[18px]"
             >
-              <span
-                aria-hidden="true"
-                className="col-start-1 row-span-2 row-start-1 grid h-16 w-16 place-items-center border border-brown-ink/[0.06] bg-tile text-label tracking-[0.08em] text-brown-ink md:col-start-1 md:row-span-1 md:h-[72px] md:w-[72px]"
-              >
-                {item.thumbLabel}
-              </span>
+              <ProductThumb
+                imageUrl={item.imageUrl}
+                label={
+                  item.thumbLabel !== ''
+                    ? item.thumbLabel
+                    : Array.from(item.name)[0] ?? ''
+                }
+                className="col-start-1 row-span-2 row-start-1 h-16 w-16 md:col-start-1 md:row-span-1 md:h-[72px] md:w-[72px]"
+              />
 
               <span className="col-start-2 row-start-1 min-w-0 md:col-start-2">
                 <span className="block text-copy-lg leading-[1.4] font-medium tracking-[0.01em] text-brown-ink md:text-[15.5px]">

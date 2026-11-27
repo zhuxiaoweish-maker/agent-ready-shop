@@ -282,6 +282,8 @@ export const orderItems = sqliteTable(
       .notNull()
       .references(() => products.id),
     nameSnapshot: text('name_snapshot').notNull(),
+    /** 下单时的商品主图快照（D-21）；null = 商品无图或历史订单。 */
+    imageSnapshot: text('image_snapshot'),
     unitPriceSnapshot: integer('unit_price_snapshot').notNull(),
     quantity: integer('quantity').notNull(),
     subtotal: integer('subtotal').notNull(),
