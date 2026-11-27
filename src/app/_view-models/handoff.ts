@@ -156,7 +156,7 @@ export interface HandoffReceiptCancel {
   ctaLabel: string;
   /** 请求进行中的按钮文案。 */
   busyLabel: string;
-  /** 窗口内：「30 分鐘內可取消（剩 28 分）」；其余为 null。 */
+  /** 窗口内：「可取消至 12:41（剩 28 分）」；其余为 null。 */
   windowLabel: string | null;
   /** 仍 confirmed 但窗口已关：一句解释；其余为 null。 */
   closedLabel: string | null;
@@ -289,19 +289,18 @@ export const HANDOFF_COPY = {
   announceReceipt: '已完成・此連結永久有效',
   announceCancelled: '已取消・此連結永久有效',
   /**
-   * 取消模型（spec 0002）。窗口分鐘數取自订单快照
-   * （`cancel_deadline − created_at`），不在文案里写死 30；权威值始终是
-   * 每张订单自己的 `cancel_deadline`。
+   * 取消模型（spec 0002）。文案只依赖 `cancel_deadline` 与页面传入的 `now`：
+   * 显示截止钟点与剩余分钟，**不推导窗口长度**（不拿 `cancel_deadline −
+   * created_at` 算「30 分鐘」）。权威值始终是每张订单自己的 `cancel_deadline`。
    */
   cancel: {
     cta: '取消訂單',
     busy: '取消中…',
-    window: (windowMinutes: number, remainingMinutes: number) =>
-      `${windowMinutes} 分鐘內可取消（剩 ${remainingMinutes} 分）`,
-    /** 订单快照的截止时刻不可解析时的退路：只说能取消，不编造分钟数。 */
-    windowUnknown: '在取消期限內可取消',
-    closed: (windowMinutes: number) =>
-      `已超過 ${windowMinutes} 分鐘的取消期限，這張訂單不能再取消。`,
+    window: (deadlineClock: string, remainingMinutes: number) =>
+      `可取消至 ${deadlineClock}（剩 ${remainingMinutes} 分）`,
+    closed: (deadlineClock: string) =>
+      `已超過取消期限（${deadlineClock}），這張訂單不能再取消。`,
+    /** 订单快照的截止时刻不可解析时的退路：只说期限已过，不编造钟点。 */
     closedUnknown: '已超過取消期限，這張訂單不能再取消。',
     cancelled: '這張訂單已取消，商品數量已回到可售庫存。',
     /** POST 取消失败的错误码 → 人话；未列出的码落到 fallback。 */
@@ -656,20 +655,12 @@ function buildReview(
   };
 }
 
-/** 窗口分钟数：从订单快照的 `cancel_deadline − created_at` 派生（不写死 30）。 */
-function cancelWindowMinutesOf(order: OrderDto): number | null {
-  const deadlineMs = new Date(order.cancel_deadline).getTime();
-  const createdMs = new Date(order.created_at).getTime();
-  if (!Number.isFinite(deadlineMs) || !Number.isFinite(createdMs)) return null;
-  const minutes = Math.round((deadlineMs - createdMs) / 60_000);
-  return minutes > 0 ? minutes : null;
-}
-
 /**
- * 取消模型：窗口内给剩余时间，超窗给解释，已取消给状态说明。
+ * 取消模型：窗口内给截止钟点与剩余分钟，超窗给解释，已取消给状态说明。
  *
  * 窗口判定与剩余分钟都来自 `domain/cancellation.ts`（与领域用例同一份实现），
- * `now` 由页面注入——同一个 now 总是得到同一段文案。
+ * `now` 由页面注入——同一个 now 总是得到同一段文案。文案不重算窗口长度，
+ * 也不读 `created_at`。
  */
 function buildCancel(
   token: string,
@@ -692,9 +683,22 @@ function buildCancel(
     };
   }
 
-  const deadlineMs = new Date(order.cancel_deadline).getTime();
+  const deadline = new Date(order.cancel_deadline);
+  const deadlineMs = deadline.getTime();
   const nowMs = now.getTime();
-  const windowMinutes = cancelWindowMinutesOf(order);
+  const deadlineClock = taipeiClock(deadline);
+
+  // 数据脏了（deadline 不可解析）时不要把 NaN 塞给领域函数；只说期限已过。
+  if (deadlineClock === null) {
+    return {
+      ...base,
+      canCancel: false,
+      windowLabel: null,
+      closedLabel: HANDOFF_COPY.cancel.closedUnknown,
+      cancelledLabel: null,
+    };
+  }
+
   const canCancel = isWithinCancelWindow(
     { status: order.status, cancelDeadlineMs: deadlineMs },
     nowMs,
@@ -704,13 +708,10 @@ function buildCancel(
     return {
       ...base,
       canCancel: true,
-      windowLabel:
-        windowMinutes === null
-          ? HANDOFF_COPY.cancel.windowUnknown
-          : HANDOFF_COPY.cancel.window(
-              windowMinutes,
-              cancelWindowRemainingMinutes(deadlineMs, nowMs),
-            ),
+      windowLabel: HANDOFF_COPY.cancel.window(
+        deadlineClock,
+        cancelWindowRemainingMinutes(deadlineMs, nowMs),
+      ),
       closedLabel: null,
       cancelledLabel: null,
     };
@@ -720,10 +721,7 @@ function buildCancel(
     ...base,
     canCancel: false,
     windowLabel: null,
-    closedLabel:
-      windowMinutes === null
-        ? HANDOFF_COPY.cancel.closedUnknown
-        : HANDOFF_COPY.cancel.closed(windowMinutes),
+    closedLabel: HANDOFF_COPY.cancel.closed(deadlineClock),
     cancelledLabel: null,
   };
 }

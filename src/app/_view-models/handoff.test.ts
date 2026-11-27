@@ -841,7 +841,7 @@ describe('收据态：取消模型（30 分钟窗口）', () => {
     if (view.kind !== 'receipt') throw new Error('expected receipt');
 
     expect(view.cancel.canCancel).toBe(true);
-    expect(view.cancel.windowLabel).toBe('30 分鐘內可取消（剩 30 分）');
+    expect(view.cancel.windowLabel).toBe('可取消至 12:41（剩 30 分）');
     expect(view.cancel.ctaLabel).toBe('取消訂單');
     expect(view.cancel.busyLabel).toBe('取消中…');
     expect(view.cancel.cancelledLabel).toBeNull();
@@ -861,7 +861,7 @@ describe('收据态：取消模型（30 分钟窗口）', () => {
     );
     if (first.kind !== 'receipt') throw new Error('expected receipt');
 
-    expect(first.cancel.windowLabel).toBe('30 分鐘內可取消（剩 28 分）');
+    expect(first.cancel.windowLabel).toBe('可取消至 12:41（剩 28 分）');
     expect(first).toEqual(second);
   });
 
@@ -873,7 +873,7 @@ describe('收据态：取消模型（30 分钟窗口）', () => {
     });
     if (atDeadline.kind !== 'receipt') throw new Error('expected receipt');
     expect(atDeadline.cancel.canCancel).toBe(true);
-    expect(atDeadline.cancel.windowLabel).toBe('30 分鐘內可取消（剩 0 分）');
+    expect(atDeadline.cancel.windowLabel).toBe('可取消至 12:41（剩 0 分）');
 
     const late = viewOf(base, { now: new Date('2026-11-27T04:41:00.001Z') });
     if (late.kind !== 'receipt') throw new Error('expected receipt');
@@ -881,7 +881,7 @@ describe('收据态：取消模型（30 分钟窗口）', () => {
     expect(late.cancel.windowLabel).toBeNull();
     expect(late.cancel.cancelledLabel).toBeNull();
     expect(late.cancel.closedLabel).toBe(
-      '已超過 30 分鐘的取消期限，這張訂單不能再取消。',
+      '已超過取消期限（12:41），這張訂單不能再取消。',
     );
   });
 
@@ -914,12 +914,13 @@ describe('收据态：取消模型（30 分钟窗口）', () => {
     expect(withinWindow.cancel.canCancel).toBe(false);
   });
 
-  it('窗口分钟数从订单快照派生（不写死 30）：15 分钟窗口的订单说 15', () => {
+  it('文案不重算窗口长度：只看 cancel_deadline 与 now，不看 created_at', () => {
     const view = viewOf(
       previewOf({
         cart: cartDto({ state: 'converted' }),
         order: orderDto({
-          created_at: '2026-11-27T04:11:00.000Z',
+          // 即使 created_at 与 deadline 相差很多天，也只显示截止钟点。
+          created_at: '2026-11-01T00:00:00.000Z',
           cancel_deadline: '2026-11-27T04:26:00.000Z',
         }),
       }),
@@ -927,7 +928,23 @@ describe('收据态：取消模型（30 分钟窗口）', () => {
     );
     if (view.kind !== 'receipt') throw new Error('expected receipt');
 
-    expect(view.cancel.windowLabel).toBe('15 分鐘內可取消（剩 13 分）');
+    expect(view.cancel.windowLabel).toBe('可取消至 12:26（剩 13 分）');
+    expect(JSON.stringify(view.cancel)).not.toContain('30 分鐘');
+    expect(JSON.stringify(view.cancel)).not.toContain('15 分鐘');
+  });
+
+  it('cancel_deadline 不可解析时不崩：只说期限已过，不编造钟点', () => {
+    const view = viewOf(
+      previewOf({
+        cart: cartDto({ state: 'converted' }),
+        order: orderDto({ cancel_deadline: 'not-a-date' }),
+      }),
+    );
+    if (view.kind !== 'receipt') throw new Error('expected receipt');
+
+    expect(view.cancel.canCancel).toBe(false);
+    expect(view.cancel.windowLabel).toBeNull();
+    expect(view.cancel.closedLabel).toBe(HANDOFF_COPY.cancel.closedUnknown);
   });
 
   it('取消模型只在收据态出现：其余三态没有取消端点或取消按钮', () => {
