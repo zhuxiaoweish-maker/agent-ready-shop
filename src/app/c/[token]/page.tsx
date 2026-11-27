@@ -5,10 +5,10 @@ import type {
   HandoffEmptyState,
   HandoffReceiptState,
   HandoffReviewState,
-  HandoffSummary,
   HandoffVoidState,
 } from '../../_view-models/handoff';
 import { buildHandoffView, HANDOFF_COPY } from '../../_view-models/handoff';
+import { AmountRows } from '../../_components/amount-rows';
 import { StoreShell } from '../../_components/store-shell';
 import { getAvailability } from '../../../server/availability';
 import { cartEditorBounds } from '../../../server/cart-editor-bounds';
@@ -137,7 +137,7 @@ function ReviewPage({ view }: { view: HandoffReviewState }) {
             <h2 className="text-title-sm font-semibold tracking-[0.04em] text-brown-ink">
               {view.summary.title}
             </h2>
-            <AmountLines summary={view.summary} />
+            <AmountRows summary={view.summary} />
             <div className="mt-3.5">
               <a
                 href={view.cta.href}
@@ -218,7 +218,7 @@ function ReceiptPage({ view }: { view: HandoffReceiptState }) {
         </ReceiptSection>
 
         <ReceiptSection title={view.summary.title}>
-          <AmountLines summary={view.summary} grand="receipt" />
+          <AmountRows summary={view.summary} grand="receipt" />
         </ReceiptSection>
 
         <ReceiptSection title={view.recipient.title}>
@@ -319,66 +319,5 @@ function NoticePage({ view }: { view: HandoffEmptyState | HandoffVoidState }) {
         </a>
       </div>
     </StoreShell>
-  );
-}
-
-// ── 五段金额（review 与 receipt 共用） ────────────────────────────────
-
-function AmountLines({
-  summary,
-  grand = 'card',
-}: {
-  summary: HandoffSummary;
-  grand?: 'card' | 'receipt';
-}) {
-  const total = summary.lines.find((line) => line.id === 'total');
-  if (total === undefined) return null;
-
-  return (
-    <>
-      <dl className="mt-2.5">
-        {summary.lines
-          .filter((line) => line.id !== 'total')
-          .map((line) => (
-            <div
-              key={line.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3.5 py-2 text-note-lg leading-normal"
-            >
-              <dt className="min-w-0 text-cocoa">
-                {line.label}
-                {line.note !== null ? (
-                  <span className="mt-px block text-meta leading-[1.5] text-mut">
-                    {line.note}
-                  </span>
-                ) : null}
-              </dt>
-              <dd
-                className={
-                  line.emphasis === 'discount'
-                    ? 'text-right font-semibold whitespace-nowrap tabular-nums text-save'
-                    : 'text-right whitespace-nowrap tabular-nums text-brown-ink'
-                }
-              >
-                {line.valueLabel}
-              </dd>
-            </div>
-          ))}
-      </dl>
-
-      <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dotted border-dot pt-3.5">
-        <span className="text-base font-bold tracking-[0.02em] text-brown-ink">
-          {total.label}
-        </span>
-        <strong
-          className={
-            grand === 'card'
-              ? 'text-display leading-[1.1] font-bold whitespace-nowrap tabular-nums text-brown-ink'
-              : 'text-title leading-[1.1] font-bold whitespace-nowrap tabular-nums text-brown-ink'
-          }
-        >
-          {total.valueLabel}
-        </strong>
-      </div>
-    </>
   );
 }

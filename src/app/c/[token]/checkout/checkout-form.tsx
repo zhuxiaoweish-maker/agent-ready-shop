@@ -20,6 +20,7 @@
 import { useRouter } from 'next/navigation';
 import { useRef, useState, useTransition, type FormEvent } from 'react';
 import type { ConfirmHandoffRequest } from '../../../../contracts/handoff';
+import { AmountRows } from '../../../_components/amount-rows';
 import { errorCodeOf } from '../../../_components/api-error';
 import {
   buildRefreshedCheckoutView,
@@ -32,7 +33,6 @@ import {
   type CheckoutRecipientValues,
   type CheckoutRefreshedState,
 } from '../../../_view-models/checkout';
-import type { HandoffSummary } from '../../../_view-models/handoff';
 
 export interface CheckoutFormProps {
   view: CheckoutFormState | CheckoutRefreshedState;
@@ -245,7 +245,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
             <h2 className="text-title-sm font-bold tracking-[0.02em] text-brown-ink">
               {view.summary.title}
             </h2>
-            <AmountLines summary={view.summary} />
+            <AmountRows summary={view.summary} />
 
             {errorMessage !== null ? (
               <p
@@ -296,57 +296,6 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
         >
           {ctaLabel}
         </button>
-      </div>
-    </>
-  );
-}
-
-/**
- * 五段金额逐行（与购物车页同一份渲染规则：运费取 -shipping、折扣带负号、
- * 总价单独强调）。纯展示，不做任何金额运算。
- */
-function AmountLines({ summary }: { summary: HandoffSummary }) {
-  const total = summary.lines.find((line) => line.id === 'total');
-  if (total === undefined) return null;
-
-  return (
-    <>
-      <dl className="mt-2.5">
-        {summary.lines
-          .filter((line) => line.id !== 'total')
-          .map((line) => (
-            <div
-              key={line.id}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3.5 py-2 text-note-lg leading-normal"
-            >
-              <dt className="min-w-0 text-cocoa">
-                {line.label}
-                {line.note !== null ? (
-                  <span className="mt-px block text-meta leading-[1.5] text-mut">
-                    {line.note}
-                  </span>
-                ) : null}
-              </dt>
-              <dd
-                className={
-                  line.emphasis === 'discount'
-                    ? 'text-right font-semibold whitespace-nowrap tabular-nums text-save'
-                    : 'text-right whitespace-nowrap tabular-nums text-brown-ink'
-                }
-              >
-                {line.valueLabel}
-              </dd>
-            </div>
-          ))}
-      </dl>
-
-      <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-dotted border-dot pt-3.5">
-        <span className="text-base font-bold tracking-[0.02em] text-brown-ink">
-          {total.label}
-        </span>
-        <strong className="text-display leading-[1.1] font-bold whitespace-nowrap tabular-nums text-brown-ink">
-          {total.valueLabel}
-        </strong>
       </div>
     </>
   );
