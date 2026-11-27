@@ -2,15 +2,17 @@
 
 ## 启动
 
-线上环境（无需本地启动）：<https://agent-ready-shop.netlify.app>（Netlify 长期部署 + Turso 远端数据库）
+**已部署（可直接连）：<https://agent-ready-shop.netlify.app>**（Netlify 长期部署 + Turso 远端数据库）
 
-前置：**Node.js 20.9+**、**pnpm 10**。
+**本地一条指令启动：**
 
 ```bash
-pnpm install
-pnpm db:reset      # 建表 + 灌入 data/products.json（90 个商品 / 200 条评论）
-pnpm dev           # http://localhost:3000
+pnpm start:local
 ```
+
+脚本会自动：缺依赖则 `pnpm install` → 建表 + 灌入 `data/products.json`（90 个商品 / 200 条评论，幂等）→ 启动 `http://localhost:3000`。端口被占用时用 `PORT=3100 pnpm start:local`。
+
+前置：**Node.js 20.9+**、**pnpm 10**。开发时直接 `pnpm dev` 也可以，`predev` 会自动做建表 + 种子。
 
 启动后可验证：`/`（商品列表）、`/p/P001`（商品详情）、`/api/products`（REST）。
 
@@ -25,7 +27,7 @@ pnpm dev           # http://localhost:3000
 
 > 用 `http://127.0.0.1:3000` 打开也可以：`next.config.ts` 已放行该 dev origin；若不放行，客户端不会 hydrate，按钮看起来会「没反应」。
 
-其他脚本：`pnpm db:setup`（迁移 + 种子，不删库）、`pnpm db:migrate`、`pnpm db:seed`、`pnpm build`、`pnpm start`。
+其他脚本：`pnpm db:setup`（迁移 + 种子，不删库）、`pnpm db:migrate`、`pnpm db:seed`、`pnpm db:reset`（删库重来）、`pnpm build`、`pnpm start`。
 
 ---
 
