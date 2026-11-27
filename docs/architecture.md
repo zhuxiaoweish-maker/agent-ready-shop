@@ -1,6 +1,6 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（289 个测试通过）；标 🔲 的是尚未落地。
+> 状态：已实现的部分与代码一致（293 个测试通过）；标 🔲 的是尚未落地。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -91,7 +91,7 @@ products ──1:n── reviews
 
 | 表 | 关键字段与约束 |
 |---|---|
-| `products` | `stock = -1` 表示无限库存；`price = 0` 表示暂未开售（上层拦截） |
+| `products` | `image_url` 为商品主图（远程 https 或 `/products/...`；`null` = 无图，页面保留占位）；`stock = -1` 表示无限库存；`price = 0` 表示暂未开售（上层拦截） |
 | `reviews` | 自然唯一键，重复灌种子不产生重复 |
 | `carts` | `handoff_token UNIQUE`、`idempotency_key UNIQUE`、`state` |
 | `cart_items` | `UNIQUE(cart_id, product_id)` |
@@ -157,12 +157,12 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 - **排序加权审计**（D-06）：倍率与开关是配置，生效时只写服务端日志；响应里没有任何 `boost / score / margin` 字段。
 - **错误码**：`INVALID_INPUT`、`INSUFFICIENT_STOCK`、`QUOTE_EXPIRED`、`CART_NOT_FOUND`、`IDEMPOTENCY_CONFLICT`、`WEB_ONLY`、`TOOL_NOT_ALLOWED`。
 
-## 10. 规模演进（现在 31 件 → 未来 10 万件）
+## 10. 规模演进（现在 90 件 → 未来 10 万件）
 
 | 现在 | 10 万件时需要 |
 |---|---|
 | 全量返回但**已是分页信封**（`items/total/next_cursor/as_of`） | 打开 `limit` 默认 50 + cursor 翻页，契约不变 |
-| 评论全量返回（全库 54 条） | 评论单独端点已就绪，加 limit 即可 |
+| 评论全量返回（全库 200 条） | 评论单独端点已就绪，加 limit 即可 |
 | 可售量按 `(product_id, expires_at)` 索引扫 | 加预留聚合缓存或物化可用量 |
 | 单机 SQLite | 换远端 Turso / Postgres；超卖防护升级为条件更新 |
 | 搜索在内存里排序 | 引入检索索引（仍只返回排序结果，不泄露分数） |
@@ -178,7 +178,7 @@ GitHub ──▶ Vercel（Next.js, nodejs runtime）
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
-## 12. 测试策略（已落地 289 个）
+## 12. 测试策略（已落地 293 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|

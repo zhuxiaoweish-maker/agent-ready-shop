@@ -35,7 +35,7 @@
 列表端点一律返回：
 
 ```json
-{ "items": [ ... ], "total": 31, "next_cursor": null, "as_of": "2026-11-27T03:00:00.000Z" }
+{ "items": [ ... ], "total": 90, "next_cursor": null, "as_of": "2026-11-27T03:00:00.000Z" }
 ```
 
 - `total` 是**过滤后**的总数，不是本页条数；
@@ -186,7 +186,7 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/cancel" \
 
 | DTO | 关键字段 |
 | --- | --- |
-| Product | `id`、`name`、`brand`、`category`、`price`、`stock`（`-1` = 无限）、`description`、`specs`、`sale_starts_at` |
+| Product | `id`、`name`、`brand`、`category`、`price`、`stock`（`-1` = 无限）、`description`、`image_url`（远程 https 或本地 `/products/...`；`null` = 无图）、`specs`、`sale_starts_at` |
 | Review | `id`、`product_id`、`user`、`rating`（0–5）、`content`、`created_at` |
 | Quote | `id`、`subtotal`、`threshold_discount`、`shipping`（≤0）、`agent_discount`、`total`、`as_of`、`expires_at` |
 | Cart | `id`、`state`（`open`/`converted`/`void`）、`created_channel`、`items[]`、`reservations[]`、`quote`、`handoff_url`、`as_of` |
@@ -364,7 +364,7 @@ pnpm dev           # http://localhost:3000
 ## 5. 测试
 
 ```bash
-pnpm test        # vitest：289 个用例 / 19 个文件
+pnpm test        # vitest：293 个用例 / 20 个文件
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 ```
