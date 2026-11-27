@@ -8,7 +8,7 @@ import type {
   HandoffSummary,
   HandoffVoidState,
 } from '../../_view-models/handoff';
-import { buildHandoffView } from '../../_view-models/handoff';
+import { buildHandoffView, HANDOFF_COPY } from '../../_view-models/handoff';
 import { StoreShell } from '../../_components/store-shell';
 import { getHandoffPreview } from '../../../server/carts';
 import { getProductsByIds } from '../../../server/catalog';
@@ -35,7 +35,7 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export const metadata: Metadata = {
-  title: '購物車｜SHEPHERD',
+  title: HANDOFF_COPY.metaTitle,
   robots: { index: false, follow: false },
 };
 

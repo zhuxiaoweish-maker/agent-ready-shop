@@ -169,6 +169,7 @@ export interface HandoffViewModelInput {
 
 /** 页面可见文案集中在这里产出，D-12 的守卫测试才能扫到全部字符串。 */
 export const HANDOFF_COPY = {
+  metaTitle: '購物車｜SHEPHERD',
   cartTitle: '購物車',
   itemsTitle: '商品明細',
   itemColumns: { product: '商品', unitPrice: '單價', quantity: '數量' },
