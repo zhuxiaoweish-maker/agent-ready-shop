@@ -873,8 +873,8 @@ describe('成交按钮与请求体：地址簿选中 / 无地址', () => {
 
     expect(submission.recipient).toBeNull();
     expect(submission.canSubmit).toBe(false);
-    // 组件在未 hydrated 时把 hint 换成「地址載入中…」；模型本身给地址簿提示。
-    expect(submission.hint).toBe(CHECKOUT_COPY.address.ctaHint);
+    // 加载提示由组件给「地址載入中…」；模型不把「还没载入」误报成「没有地址」。
+    expect(submission.hint).toBeNull();
   });
 
   it('空地址簿 → 禁用 + 「請先新增收貨地址」', () => {

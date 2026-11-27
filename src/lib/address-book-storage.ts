@@ -38,8 +38,8 @@ export interface AddressBookStorage {
  *
  * 只判断「有没有 window」不够：Safari 隐私模式与禁用 cookie 的浏览器里
  * `window.localStorage` 可能取得到、`setItem` 却抛 SecurityError / Quota。
- * 因此用一次 set + remove 探测；失败返回 false，地址簿 UI 可以据此退回
- * 手动填写模式。
+ * 因此用一次 set + remove 探测；失败返回 false。结账页自 D-24 起不再
+ * 据此退回手动填写（那条路径已删除）：地址簿留在内存，写入失败被吞掉。
  */
 export function isStorageAvailable(
   storage?: AddressBookStorage | null,

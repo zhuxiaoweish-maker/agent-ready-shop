@@ -708,11 +708,9 @@ export function buildCheckoutSubmission(
   input: CheckoutSubmissionInput,
 ): CheckoutSubmissionViewModel {
   if (!input.hydrated) {
-    return {
-      recipient: null,
-      canSubmit: false,
-      hint: CHECKOUT_COPY.address.ctaHint,
-    };
+    // 首帧尚未读 localStorage：加载提示由组件给「地址載入中…」；
+    // 模型这里不返回「請先新增收貨地址」，避免把「还没载入」误报成「没有地址」。
+    return { recipient: null, canSubmit: false, hint: null };
   }
 
   const entry = selectedAddressEntry(input.book);
