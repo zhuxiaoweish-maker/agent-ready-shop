@@ -172,13 +172,15 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 ## 11. 部署拓扑
 
 ```
-GitHub ──▶ Vercel（Next.js, nodejs runtime）
-                │
-                └──▶ Turso（libSQL over HTTP）
+本地 worktree ──netlify deploy --build──▶ Netlify（Next.js 16 + @netlify/plugin-nextjs，长期公网）
+                                                │  站点 env：PUBLIC_BASE_URL / DATABASE_URL / TURSO_AUTH_TOKEN
+                                                └──▶ Turso（libSQL over HTTP，aws-ap-northeast-1）
 本地：pnpm i && pnpm dev ──▶ libSQL 文件 data/dev.db（自动迁移 + 灌种子）
 ```
 
-MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。生产部署的完整命令、环境变量与验证清单见 [deployment.md](./deployment.md)。
+长期站点：<https://agent-ready-shop.netlify.app>（Netlify Free 层、CLI 手动部署、无自定义域名）。Vercel 匿名临时部署（约 60 分钟过期）只作历史验证存档。部署拓扑的完整命令、环境变量、验证清单与 Vercel 存档见 [deployment.md](./deployment.md)。
+
+MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
 ## 12. 测试策略（已落地 409 个）
 
