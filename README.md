@@ -4,7 +4,7 @@
 
 这是「Agent-Ready Shop」面试作业的实现仓库：一家虚构的宠物用品店（品牌 **SHEPHERD**，商品目录借参考品牌的真实数据，见 D-20/D-09 的边界说明）。
 
-**状态**：店面四页、写入口护栏、结账页 v2、真实目录、远程 MCP、Turso + Vercel 部署与 CI 均已落地；远端地址簿、账号体系、真实付款等属明确不做的范围（`DECISIONS.md` 与 `docs/specs/*` 的 Out of Scope）。
+**状态**：店面四页、写入口护栏、结账页 v2、真实目录、远程 MCP、Turso + Netlify 长期部署与 CI 均已落地；远端地址簿、账号体系、真实付款等属明确不做的范围（`DECISIONS.md` 与 `docs/specs/*` 的 Out of Scope）。
 
 ---
 
@@ -207,26 +207,38 @@ pnpm build
 
 ## 部署
 
+**长期公网地址：<https://agent-ready-shop.netlify.app>**（2026-11-28 起，
+Netlify Free 计划，无过期时间；Next.js 16 由官方 OpenNext adapter 运行）。
+
 目标拓扑：
 
 ```
-GitHub ──▶ Vercel（Next.js App Router / Node.js Functions）
-                │  DATABASE_URL + TURSO_AUTH_TOKEN
-                ▼
-           Turso（远程 libSQL，单主区域 aws-ap-northeast-1）
+本地 worktree ──netlify deploy --build --prod──▶ Netlify
+                                                  │  Node.js Function（nodejs24.x）
+                                                  │  DATABASE_URL + TURSO_AUTH_TOKEN
+                                                  │  PUBLIC_BASE_URL（交接链接域名）
+                                                  ▼
+                                             Turso（远程 libSQL，单主区域 aws-ap-northeast-1）
 ```
 
 - 本地开发不依赖远端：默认 `file:./data/dev.db`。
 - 线上持久化演示：Turso 单库同时服务网页、REST 与远程 MCP。
-- 当前线上验证过 **Vercel 匿名临时部署**（`vercel deploy --temporary`，约 60 分钟过期；claim 需要 Vercel 账号 + 手机验证，目前是已知阻塞）。完整命令、环境变量、匿名部署的过期语义与永久化步骤见 **`docs/deployment.md`**。
+- **Netlify 长期部署**是当前交付形态：`netlify.toml` 已提交，部署是「本地
+  `pnpm build` + Netlify CLI 上传」，没有 60 分钟过期问题。完整命令、环境
+  变量、SSO 默认开启等踩坑与线上验证见 **`docs/deployment.md` §4**。
+- 备用/存档：Vercel 匿名临时部署（`vercel deploy --temporary`，约 60 分钟
+  过期；Vercel 账号手机验证被临时封 12 小时，目前不可用）记录在
+  `docs/deployment.md` §5。
+- 中国大陆直连 `*.netlify.app` 较慢（跨境链路），演示前用目标网络实测；
+  详见 `docs/deployment.md` §4.4。
 
-环境变量（全部可选）：
+环境变量（本地全部可选；**线上 Netlify 必须设前三个**）：
 
 | 变量 | 用途 | 默认 |
 | --- | --- | --- |
-| `PUBLIC_BASE_URL` | 生成 `handoff_url` 的站点根 | `http://localhost:3000` |
+| `PUBLIC_BASE_URL` | 生成 `handoff_url` 的站点根；Netlify 不注入平台域名，**线上必填** | `http://localhost:3000` |
 | `DATABASE_URL` | libSQL 地址 | `file:./data/dev.db` |
-| `TURSO_AUTH_TOKEN` | 远端 Turso 凭证 | 无 |
+| `TURSO_AUTH_TOKEN` | 远端 Turso 凭证（**线上必填**，存站点 secret） | 无 |
 | `MCP_API_KEY` | `/api/mcp` 的 Bearer 凭证 | 未设置（开放） |
 | `RANKING_BOOST_ENABLED` / `RANKING_BOOST_MULTIPLIER` | 搜索商业加权开关/倍率 | `true` / `1.5` |
 | `CART_RATE_LIMIT_*` / `CART_UPDATE_RATE_LIMIT_*` | 建车/改车限流额度 | 见 `docs/api.md` §4 |
@@ -273,7 +285,7 @@ scripts/        定价守卫、爬虫脚本
 | `docs/specs/` | 四份规格：店面四页、写入口收拢、结账页 v2、结账页第三轮反馈 |
 | `docs/api.md` | REST + MCP 接口清单、契约字段、错误码、本地运行与已知边界 |
 | `docs/architecture.md` | 四层依赖规则、状态机、数据模型、路由与决策映射 |
-| `docs/deployment.md` | Vercel 匿名临时部署 + Turso 远端库的可重复步骤 |
+| `docs/deployment.md` | Netlify 长期部署（当前线上）+ Turso 远端库；Vercel 临时部署存档 |
 | `docs/prototypes/` | Open Design 原型（结账页 v2 及修正），用户手动验收 |
 | `docs/diagrams/` | 架构 / 分层 / 交接拆分 / 时序 / 用例图 |
 | `GLOSSARY.md` | 术语表（Product、Cart、Quote、Reservation、Handoff Link…） |
@@ -300,4 +312,5 @@ scripts/        定价守卫、爬虫脚本
 - **搜索含未披露的商业加权**（D-06）：只影响排序，不影响价格/库存/评分/评论。
 - **商品与评论 v1 全量返回**：契约已按分页信封设计（D-07），不在本期翻页。
 - **无 JS 无法成交**：确认由客户端 `fetch` 完成（D-13），页面可读不可下单。
-- **临时部署**：匿名 Vercel 部署约 60 分钟过期；商品图片热链 CDN，不做下载托管（D-20，仅面试演示，版权/ToS 风险已知）。
+- **长期地址的运行边界**：<https://agent-ready-shop.netlify.app> 在 Netlify 免费层，函数区域 `cmh`、无自定义域名；中国大陆直连较慢；站点是 CLI 手动部署，没有 Git 自动发布（详见 `docs/deployment.md` §4.4/§8）。
+- **商品图片热链 CDN**：不做下载托管（D-20，仅面试演示，版权/ToS 风险已知）。

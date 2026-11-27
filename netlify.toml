@@ -1,0 +1,25 @@
+# Netlify 长期部署配置（Next.js 16 / 官方 OpenNext adapter）
+#
+# 站点：https://agent-ready-shop.netlify.app
+# 数据库：Turso 远端库（DATABASE_URL / TURSO_AUTH_TOKEN 存在 Netlify 站点环境变量里，
+# 不进仓库；PUBLIC_BASE_URL 也在这里显式设为站点域名）。
+#
+# 为什么必须设 PUBLIC_BASE_URL：应用只用 PUBLIC_BASE_URL 或 Vercel 的
+# VERCEL_PROJECT_PRODUCTION_URL / VERCEL_URL 生成交接链接（见 src/server/deps.ts），
+# Netlify 不注入这些变量；不设会让 /api/carts 返回 localhost 的 handoff_url。
+#
+# `netlify deploy --build` 会在构建机本地跑 `pnpm build`，再由 Next.js Runtime
+# （@netlify/plugin-nextjs，Netlify 自动更新，不锁版本）把 .next 打包成
+# Netlify Function / Edge Function。publish 保持 .next 给 adapter 作输入，
+# 不要手动改成交付目录。
+
+[build]
+  command = "pnpm build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

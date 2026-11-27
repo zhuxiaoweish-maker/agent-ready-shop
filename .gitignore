@@ -25,3 +25,6 @@ data/*.sqlite-*
 .idea/
 .vscode/
 .vercel
+
+# Local Netlify folder
+.netlify
