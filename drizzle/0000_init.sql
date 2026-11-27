@@ -130,6 +130,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   product_id TEXT NOT NULL REFERENCES products(id),
   name_snapshot TEXT NOT NULL,
+  image_snapshot TEXT,
   unit_price_snapshot INTEGER NOT NULL,
   quantity INTEGER NOT NULL,
   subtotal INTEGER NOT NULL,
