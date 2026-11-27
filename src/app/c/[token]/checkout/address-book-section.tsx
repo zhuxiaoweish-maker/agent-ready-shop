@@ -93,7 +93,8 @@ export function CheckoutAddressBookSection({
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   // 操作成功的轻提示：toast 只给视觉，aria-live 只给读屏，两者共用同一句文案。
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastVisible, setToastVisible] = useState(false);
   const [liveMessage, setLiveMessage] = useState('');
   const toastTimer = useRef<number | null>(null);
   const liveTimer = useRef<number | null>(null);
@@ -114,9 +115,11 @@ export function CheckoutAddressBookSection({
 
   function showToast(message: string) {
     setToastMessage(message);
+    setToastVisible(true);
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(
-      () => setToastMessage(null),
+      // 只收可见性、保留文案：淡出时不会先变成一个空框（原型同样保留 textContent）。
+      () => setToastVisible(false),
       TOAST_VISIBLE_MS,
     );
 
@@ -369,7 +372,7 @@ export function CheckoutAddressBookSection({
       <div
         aria-hidden="true"
         className={`pointer-events-none fixed bottom-[calc(100px+env(safe-area-inset-bottom))] left-1/2 z-[140] -translate-x-1/2 rounded-ds border border-edge bg-card px-4 py-2.5 text-note whitespace-nowrap text-brown-ink transition duration-150 ease-out lg:bottom-6 ${
-          toastMessage !== null
+          toastVisible
             ? 'translate-y-0 opacity-100'
             : 'translate-y-2 opacity-0'
         }`}
