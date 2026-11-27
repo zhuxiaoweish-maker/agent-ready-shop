@@ -243,8 +243,18 @@ export const CHECKOUT_FIELD_LIMITS: Readonly<Record<CheckoutFieldId, number>> = 
   email: RECIPIENT_MAX_LENGTHS.email,
 };
 
+/** 四个字段的必填定义：字段渲染与 CTA 谓词共用这一份，避免两处漂移。 */
+const FIELD_DEFINITIONS: readonly { id: CheckoutFieldId; required: boolean }[] = [
+  { id: 'name', required: true },
+  { id: 'phone', required: true },
+  { id: 'address', required: true },
+  { id: 'email', required: false },
+];
+
 /** 三个必填字段；顺序即页面顺序。 */
-const REQUIRED_FIELDS: readonly CheckoutFieldId[] = ['name', 'phone', 'address'];
+const REQUIRED_FIELDS: readonly CheckoutFieldId[] = FIELD_DEFINITIONS.filter(
+  (field) => field.required,
+).map((field) => field.id);
 
 export interface CheckoutRecipientValues {
   name: string;
@@ -306,19 +316,9 @@ export function toConfirmRecipient(
   return recipient;
 }
 
-/** 四个字段的展示定义；必填/选填来自这里的 `required`，不复制到页面。 */
+/** 四个字段的展示定义；必填/选填来自 `FIELD_DEFINITIONS`，不复制到页面。 */
 function buildFields(): CheckoutFieldViewModel[] {
-  const specs: readonly {
-    id: CheckoutFieldId;
-    required: boolean;
-  }[] = [
-    { id: 'name', required: true },
-    { id: 'phone', required: true },
-    { id: 'address', required: true },
-    { id: 'email', required: false },
-  ];
-
-  return specs.map(({ id, required }) => {
+  return FIELD_DEFINITIONS.map(({ id, required }) => {
     const copy = CHECKOUT_COPY.fields[id];
     return {
       id,
