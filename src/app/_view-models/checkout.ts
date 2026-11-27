@@ -28,6 +28,7 @@ import type { HandoffPreview } from '../../contracts/handoff';
 import type { ProductDto } from '../../contracts/product';
 import type { RecipientDto } from '../../contracts/recipient';
 import { RECIPIENT_MAX_LENGTHS } from '../../contracts/recipient';
+import type { AddressBook, AddressBookEntry } from '../../lib/address-book';
 import { formatTWD } from '../../lib/money';
 import {
   buildSummary,
@@ -61,6 +62,10 @@ export interface CheckoutItemViewModel {
   name: string;
   /** 规格值以「・」连接；没有规格时为 null。 */
   specLabel: string | null;
+  /** 商品目录主图（D-21 下单前用实时图）；null = 无图，渲染品类色块。 */
+  imageUrl: string | null;
+  /** 无图/破图时色块里的品类文字；商品缺失时为空串。 */
+  thumbLabel: string;
   unitPriceLabel: string;
   /** 「× 2」；刻意不渲染行小计（单价 × 数量是金额运算）。 */
   quantityLabel: string;
@@ -68,10 +73,10 @@ export interface CheckoutItemViewModel {
 
 export interface CheckoutItemsViewModel {
   title: string;
-  /** 「共 3 件」：明细默认折叠成这一句。 */
+  /** 「共 3 件」：明细常显时仍保留的计数。 */
   countLabel: string;
-  expandLabel: string;
-  collapseLabel: string;
+  /** 行内「單價」「數量」两个小标签（不显示行小计，D-16）。 */
+  columns: { unitPrice: string; quantity: string };
   lines: CheckoutItemViewModel[];
 }
 
@@ -131,10 +136,60 @@ export type CheckoutPageState =
   | CheckoutRefreshedState
   | CheckoutRejectedState;
 
+/**
+ * 收货信息的两种来源：本地地址簿里选中的一条，或手动填写。
+ *
+ * `manual` 是地址簿不可用（浏览器禁存储）与「我不想存」两条路径的共同出口；
+ * 两条路径最终都只经 `toConfirmRecipient()` 产出一个 `recipient`。
+ */
+export type CheckoutAddressMode = 'address_book' | 'manual';
+
+export interface CheckoutAddressCardSelected {
+  id: string;
+  name: string;
+  /** 10 码手机号按 4-3-3 分段；不足 10 码原样显示（不做格式校验）。 */
+  phoneLabel: string;
+  address: string;
+  email: string | null;
+  isDefault: boolean;
+}
+
+/**
+ * 地址卡的渲染模型。
+ *
+ * 服务端首屏不知道 localStorage 里有什么，因此 `loading` 是首屏唯一状态；
+ * 客户端在 `useEffect` 载入地址簿后才切成 `empty` / `selected`。
+ */
+export interface CheckoutAddressCardViewModel {
+  kind: 'loading' | 'empty' | 'selected';
+  label: string;
+  /** loading / empty 态的标题；selected 态为 null。 */
+  title: string | null;
+  /** empty 态的一句说明；其余为 null。 */
+  description: string | null;
+  /** 空态的「新增收貨地址」或选中态的「切換」。 */
+  actionLabel: string | null;
+  /** 卡片底部「僅儲存在此裝置」。 */
+  foot: string;
+  selected: CheckoutAddressCardSelected | null;
+}
+
+/** 新增/编辑地址表单的逐字段错误；`null` = 这个字段没问题。 */
+export type CheckoutAddressFormErrors = Record<CheckoutFieldId, string | null>;
+
+/** 成交按钮的可用性与请求体：页面只按这个模型渲染/提交。 */
+export interface CheckoutSubmissionViewModel {
+  /** null = 还没有可提交的收货信息；此时按钮禁用。 */
+  recipient: RecipientDto | null;
+  canSubmit: boolean;
+  /** 没地址时 CTA 下的一句提示；其余情况为 null。 */
+  hint: string | null;
+}
+
 export interface CheckoutViewModelInput {
   token: string;
   preview: HandoffPreview;
-  /** 明细展开后展示的名称/规格；取不到商品时退回 product_id。 */
+  /** 明细常显时展示的名称/规格/图片；取不到商品时退回 product_id。 */
   products: readonly ProductDto[];
   /** 页面请求时刻；用于报价有效期剩余分钟，不读系统时钟。 */
   now: Date;
@@ -189,8 +244,8 @@ export const CHECKOUT_COPY = {
   },
   itemsTitle: '商品明細',
   count: (value: number) => `共 ${value} 件`,
-  expandItems: '展開明細',
-  collapseItems: '收起明細',
+  /** 明细常显后的行内小标签；没有行小计（D-16）。 */
+  itemColumns: { unitPrice: '單價', quantity: '數量' },
   amountsTitle: '訂購金額',
   cta: '確認付款',
   ctaBusy: '處理中…',
@@ -198,6 +253,74 @@ export const CHECKOUT_COPY = {
   ctaNote: '模擬付款，不會真實扣款',
   mobileBarLabel: '訂購總額',
   quoteExpiredNotice: QUOTE_EXPIRED_NOTICE,
+  /**
+   * 收货地址簿（D-23）的全部可见文案。
+   *
+   * 地址只存在本装置：服务端不新增接口、不感知地址簿；这里只描述
+   * 「卡片 / 列表 / 表单 / 确认框」上出现的字。
+   */
+  address: {
+    label: '收貨資訊',
+    loading: '地址載入中…',
+    foot: '僅儲存在此裝置',
+    empty: {
+      title: '還沒有收貨地址',
+      description: '新增一筆收貨地址，才能確認付款。',
+      action: '新增收貨地址',
+    },
+    selected: {
+      switch: '切換',
+      defaultPill: '預設',
+    },
+    manual: {
+      title: '手動填寫',
+      note: '這次填寫的收貨資訊不會被儲存。',
+      storageUnavailableNote:
+        '此裝置無法儲存地址，請直接填寫收貨資訊；內容不會被記住。',
+      useSaved: '使用已存地址',
+      useAddressBook: '使用地址簿',
+      switchToManual: '改為手動填寫',
+    },
+    ctaHint: '請先新增收貨地址',
+    sheet: {
+      listTitle: '選擇收貨地址',
+      newTitle: '新增收貨地址',
+      editTitle: '編輯收貨地址',
+      close: '關閉',
+      back: '返回地址列表',
+      empty: '尚無收貨地址',
+      add: '新增收貨地址',
+      edit: '編輯',
+      remove: '刪除',
+      setDefault: '設為預設',
+      clear: '清除此裝置的地址',
+    },
+    form: {
+      required: {
+        name: '請填寫收件人姓名',
+        phone: '請填寫手機號碼',
+        address: '請填寫完整收貨地址',
+      },
+      defaultCheckbox: '設為預設',
+      defaultCurrentNote: '目前為預設地址',
+      save: '儲存',
+      cancel: '取消',
+      remove: '刪除',
+      saveFailed: '沒有儲存成功：這筆地址可能已存在，或已達 10 筆上限。',
+    },
+    confirm: {
+      cancel: '取消',
+      deleteTitle: '刪除收貨地址？',
+      deleteBody: '刪除後無法復原，且只會影響這台裝置。',
+      deleteDefaultNote: (name: string) =>
+        `刪除後，將自動把「${name}」設為預設。`,
+      deleteAction: '刪除',
+      clearTitle: '清除此裝置的地址？',
+      clearBody: (count: number) =>
+        `這台裝置上的 ${count} 筆收貨地址會被刪除，無法復原。`,
+      clearAction: '清除',
+    },
+  },
   lengthError: (max: number) => `最多 ${max} 字`,
   /** `rejected` 的原因文案；页面直接 302，不在下单页渲染这些句子。 */
   rejected: {
@@ -341,8 +464,7 @@ function buildItems(
   return {
     title: CHECKOUT_COPY.itemsTitle,
     countLabel: CHECKOUT_COPY.count(cart.items.length),
-    expandLabel: CHECKOUT_COPY.expandItems,
-    collapseLabel: CHECKOUT_COPY.collapseItems,
+    columns: CHECKOUT_COPY.itemColumns,
     lines: cart.items.map((item) => {
       const product = productsById.get(item.product_id);
       return {
@@ -350,6 +472,9 @@ function buildItems(
         // 商品被删掉时退回 id：宁可显示得笨，也不要让页面崩掉。
         name: product?.name ?? item.product_id,
         specLabel: specLabelOf(product),
+        // 成交前用商品目录的实时图（D-21）；无图时页面退回品类色块。
+        imageUrl: product?.image_url ?? null,
+        thumbLabel: product?.category ?? '',
         unitPriceLabel: formatTWD(item.unit_price),
         quantityLabel: HANDOFF_COPY.quantity(item.quantity),
       };
@@ -450,5 +575,222 @@ export function buildRefreshedCheckoutView(
     ...view,
     kind: 'refreshed_after_expiry',
     notice: CHECKOUT_COPY.quoteExpiredNotice,
+  };
+}
+
+// ── 收货地址簿（D-23）的纯视图模型 ──────────────────────────────────────
+//
+// 两层边界：
+// - `src/lib/address-book.ts` 负责本地数据的不变量（默认项、选中项、上限、损坏
+//   数据），这里只消费它，不复制一套默认转移逻辑；
+// - 这里负责「页面上怎么显示」与「提交哪一个 recipient」，不碰 localStorage。
+//   存储边界仍只在 `src/lib/address-book-storage.ts`。
+//
+// 服务端首屏不读 localStorage：`loading` 状态由客户端在 `useEffect` 后切换；
+// 组件首帧（SSR 与 hydration 首帧）都渲染 loading，结构上没有 mismatch。
+
+/** 10 码手机号按 4-3-3 分段（纯展示，不是格式校验）；其余原样显示。 */
+export function formatAddressPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return digits.length === 10
+    ? `${digits.slice(0, 4)} ${digits.slice(4, 7)} ${digits.slice(7)}`
+    : phone;
+}
+
+/**
+ * 当前选中的地址条目。
+ *
+ * `parseAddressBook` 与所有地址簿操作都保证非空簿的 `selectedId` 指向现存条目；
+ * 这里仍做一次查找，空簿/异常输入返回 null，页面退回空态而不是崩。
+ */
+export function selectedAddressEntry(book: AddressBook): AddressBookEntry | null {
+  if (book.selectedId === null) return null;
+  return book.entries.find((entry) => entry.id === book.selectedId) ?? null;
+}
+
+/** 地址条目 → 表单/请求体共用的四字段值（Email 缺省为空串）。 */
+export function addressEntryToValues(
+  entry: AddressBookEntry,
+): CheckoutRecipientValues {
+  return {
+    name: entry.name,
+    phone: entry.phone,
+    address: entry.address,
+    email: entry.email ?? '',
+  };
+}
+
+/**
+ * 地址卡的三种渲染状态。
+ *
+ * `loading` 只能是首帧：客户端载入 localStorage 后一定切成 `empty` 或
+ * `selected`。`selected` 的数据全部来自地址簿条目，不来自服务端。
+ */
+export function buildAddressCardView(
+  book: AddressBook,
+  options: { loading?: boolean } = {},
+): CheckoutAddressCardViewModel {
+  const copy = CHECKOUT_COPY.address;
+
+  if (options.loading === true) {
+    return {
+      kind: 'loading',
+      label: copy.label,
+      title: copy.loading,
+      description: null,
+      actionLabel: null,
+      foot: copy.foot,
+      selected: null,
+    };
+  }
+
+  const entry = selectedAddressEntry(book);
+  if (entry === null) {
+    return {
+      kind: 'empty',
+      label: copy.label,
+      title: copy.empty.title,
+      description: copy.empty.description,
+      actionLabel: copy.empty.action,
+      foot: copy.foot,
+      selected: null,
+    };
+  }
+
+  return {
+    kind: 'selected',
+    label: copy.label,
+    title: null,
+    description: null,
+    actionLabel: copy.selected.switch,
+    foot: copy.foot,
+    selected: {
+      id: entry.id,
+      name: entry.name,
+      phoneLabel: formatAddressPhone(entry.phone),
+      address: entry.address,
+      email: entry.email,
+      isDefault: entry.isDefault,
+    },
+  };
+}
+
+/**
+ * 新增/编辑地址表单的逐字段校验：必填 + 长度上限，**不做手机/Email 格式校验**。
+ *
+ * 长度上限与 `canSubmitCheckout` 同源（`RECIPIENT_MAX_LENGTHS`），错误文案
+ * 就近显示在每个输入框下方。空串先报「請填寫…」，超长才报「最多 N 字」。
+ */
+export function validateCheckoutAddressForm(
+  values: CheckoutRecipientValues,
+): CheckoutAddressFormErrors {
+  const required = CHECKOUT_COPY.address.form.required;
+  const errors: CheckoutAddressFormErrors = {
+    name: null,
+    phone: null,
+    address: null,
+    email: null,
+  };
+
+  const name = values.name.trim();
+  const phone = values.phone.trim();
+  const address = values.address.trim();
+  const email = values.email.trim();
+
+  if (name === '') errors.name = required.name;
+  else if (name.length > CHECKOUT_FIELD_LIMITS.name) {
+    errors.name = CHECKOUT_COPY.lengthError(CHECKOUT_FIELD_LIMITS.name);
+  }
+
+  if (phone === '') errors.phone = required.phone;
+  else if (phone.length > CHECKOUT_FIELD_LIMITS.phone) {
+    errors.phone = CHECKOUT_COPY.lengthError(CHECKOUT_FIELD_LIMITS.phone);
+  }
+
+  if (address === '') errors.address = required.address;
+  else if (address.length > CHECKOUT_FIELD_LIMITS.address) {
+    errors.address = CHECKOUT_COPY.lengthError(CHECKOUT_FIELD_LIMITS.address);
+  }
+
+  // Email 选填：只在填了且超长时提示，不看格式。
+  if (email.length > CHECKOUT_FIELD_LIMITS.email) {
+    errors.email = CHECKOUT_COPY.lengthError(CHECKOUT_FIELD_LIMITS.email);
+  }
+
+  return errors;
+}
+
+/** 表单是否还有错误；按钮/提交共用一个谓词，避免两处漂移。 */
+export function hasCheckoutAddressFormErrors(
+  errors: CheckoutAddressFormErrors,
+): boolean {
+  return Object.values(errors).some((message) => message !== null);
+}
+
+/**
+ * 首屏（地址簿载入后）的默认模式：存储可用 → 地址簿；不可用 → 手动填写。
+ *
+ * 存储不可用时地址簿读写都会静默失败，继续显示地址卡只会变成一张永远为空
+ * 的卡；直接退回现有四字段表单，成交路径不受影响（story 20 / D-23）。
+ */
+export function initialCheckoutAddressMode(
+  storageAvailable: boolean,
+): CheckoutAddressMode {
+  return storageAvailable ? 'address_book' : 'manual';
+}
+
+export interface CheckoutSubmissionInput {
+  /** false = 首帧尚未读 localStorage：一律不可提交。 */
+  hydrated: boolean;
+  storageAvailable: boolean;
+  mode: CheckoutAddressMode;
+  book: AddressBook;
+  manualValues: CheckoutRecipientValues;
+  /** 请求进行中（含刷新报价）时不可再按。 */
+  pending?: boolean;
+}
+
+/**
+ * 成交按钮的唯一谓词 + 请求体来源。
+ *
+ * - 地址簿模式：只有**选中那一条**转成 `recipient`；空簿 / 无选中 → null，
+ *   按钮禁用并给「請先新增收貨地址」。
+ * - 手动模式：复用 `canSubmitCheckout`（三个必填 + 长度上限）；不因地址簿为空
+ *   而挡成交。
+ * - 存储不可用时无论调用方传什么 mode 都按手动模式处理，防止 UI 状态漏改
+ *   把成交卡死。
+ * - 其他地址条目绝不进入请求体：服务端只看到最终选中的那一份个资。
+ */
+export function buildCheckoutSubmission(
+  input: CheckoutSubmissionInput,
+): CheckoutSubmissionViewModel {
+  if (!input.hydrated) {
+    return { recipient: null, canSubmit: false, hint: null };
+  }
+
+  const mode = input.storageAvailable ? input.mode : 'manual';
+
+  if (mode === 'manual') {
+    const valid = canSubmitCheckout(input.manualValues);
+    return {
+      recipient: valid ? toConfirmRecipient(input.manualValues) : null,
+      canSubmit: valid && input.pending !== true,
+      hint: null,
+    };
+  }
+
+  const entry = selectedAddressEntry(input.book);
+  if (entry === null) {
+    return {
+      recipient: null,
+      canSubmit: false,
+      hint: CHECKOUT_COPY.address.ctaHint,
+    };
+  }
+
+  return {
+    recipient: toConfirmRecipient(addressEntryToValues(entry)),
+    canSubmit: input.pending !== true,
+    hint: null,
   };
 }

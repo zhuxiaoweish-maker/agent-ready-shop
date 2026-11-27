@@ -18,6 +18,7 @@ import { createServerDeps } from '../../../server/deps';
 import { isApiError } from '../../../server/errors';
 import { CancelOrder } from './cancel-order';
 import { CartEditor } from './cart-editor';
+import { ProductThumb } from './checkout/product-thumb';
 
 /**
  * 购物车页 `/c/<token>`：Handoff Link 的落地页，四态共用这一个 URL。
@@ -206,12 +207,26 @@ function ReceiptPage({ view }: { view: HandoffReceiptState }) {
             {view.items.map((item) => (
               <li
                 key={item.productId}
-                className="border-t border-dotted border-line py-2 first:border-t-0 first:pt-0.5"
+                className="flex items-center gap-3 border-t border-dotted border-line py-2 first:border-t-0 first:pt-0.5"
               >
-                <p className="text-copy font-medium text-brown-ink">{item.name}</p>
-                <p className="mt-px text-meta text-mut">
-                  {view.unitPriceLabel} {item.unitPriceLabel}・{item.quantityLabel}
-                </p>
+                {/* 收据用下单时的快照（D-21）；null / 破图退回占位块。 */}
+                <ProductThumb
+                  imageUrl={item.imageUrl}
+                  label={
+                    item.thumbLabel !== ''
+                      ? item.thumbLabel
+                      : Array.from(item.name)[0] ?? ''
+                  }
+                  className="h-14 w-14"
+                />
+                <div className="min-w-0">
+                  <p className="text-copy font-medium text-brown-ink">
+                    {item.name}
+                  </p>
+                  <p className="mt-px text-meta text-mut">
+                    {view.unitPriceLabel} {item.unitPriceLabel}・{item.quantityLabel}
+                  </p>
+                </div>
               </li>
             ))}
           </ul>

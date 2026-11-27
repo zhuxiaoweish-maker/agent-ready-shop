@@ -85,6 +85,10 @@ export interface HandoffReceiptItem {
   productId: string;
   /** 成交时的商品名称快照。 */
   name: string;
+  /** 成交时的商品图快照（D-21）；null = 历史订单/无图，渲染占位块。 */
+  imageUrl: string | null;
+  /** 占位块的短文字：订单行没有类目，取名称首字。 */
+  thumbLabel: string;
   /** 成交时的单价快照。 */
   unitPriceLabel: string;
   quantity: number;
@@ -185,8 +189,10 @@ export interface HandoffViewModelInput {
 function buildReceiptItems(order: OrderDto): HandoffReceiptItem[] {
   return order.items.map((item) => ({
     productId: item.product_id,
-    // 成交快照：商品后来改名/改价不影响凭证。
+    // 成交快照：商品后来改名/改价/换图都不影响凭证。
     name: item.name,
+    imageUrl: item.image_url,
+    thumbLabel: Array.from(item.name)[0] ?? '',
     unitPriceLabel: formatTWD(item.unit_price),
     quantity: item.quantity,
     quantityLabel: HANDOFF_COPY.quantity(item.quantity),

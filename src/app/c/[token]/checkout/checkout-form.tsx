@@ -1,19 +1,23 @@
 'use client';
 
 /**
- * 下单页的客户端岛——本页唯一交互：收货表单、明细展开、金额摘要里的 CTA。
+ * 下单页的客户端岛：收货地址卡/地址簿、手动填写、商品明细与确认付款。
  *
- * 边界（spec 0001「成交走唯一的门」/ D-13）：
+ * 边界（spec 0001「成交走唯一的门」/ D-13 / D-23）：
  * - 提交到既有的 `POST /api/handoffs/<token>/confirm`，不新开端点、不做 Server
  *   Action、不自造幂等键；同车重复确认由服务端保证返回同一张订单；
- * - 请求体只有 `{ recipient, quote_id }`，`quote_id` 是页面渲染时那份报价的 id
- *   （props 传入）。刷新后 props 更新，下一次提交自动用新 id；
- * - 成功后 `window.location.assign('/c/<token>')` 回同一条链接看收据，不新增成功页；
- * - 失败后已填内容留在本地 state，按钮可再按；请求进行中（含刷新报价）禁用；
- * - `QUOTE_EXPIRED`：先显示「已刷新、请再确认一次」，再 `router.refresh()` 让
- *   server 用最新快照重渲染 —— 拿到新金额与新 `quote_id`，输入不丢。
+ * - 请求体只有 `{ recipient, quote_id }`。`recipient` 只可能是「地址簿里选中的
+ *   那一条」或「手动填写的四个字段」，两者都经 `buildCheckoutSubmission()`
+ *   转成契约形状；服务端不感知地址簿；
+ * - 成功后 `window.location.assign('/c/<token>')` 回同一条链接看收据；
+ * - 失败后已填内容留在本地 state；`QUOTE_EXPIRED` 先提示、再 `router.refresh()`
+ *   拿新报价与新 `quote_id`，行为与改版前一致。
  *
- * 金额只读视图模型产出的五段行，客户端不加减乘除；文案与错误码映射都来自
+ * 地址簿只存在本装置（D-23）：服务端首屏不读 localStorage，客户端首帧显示
+ * 「地址載入中…」；`useCheckoutAddressBook()` 在 `useEffect` 里载入后才显示卡。
+ * 存储不可用时自动退回手动填写，成交路径不受影响。
+ *
+ * 金额只读视图模型产出的五段行；客户端不加减乘除。文案与错误码映射都来自
  * `_view-models/checkout.ts`，JSX 里不写死中文字符串。
  */
 
@@ -23,16 +27,20 @@ import type { ConfirmHandoffRequest } from '../../../../contracts/handoff';
 import { AmountRows } from '../../../_components/amount-rows';
 import { errorCodeOf } from '../../../_components/api-error';
 import {
+  buildCheckoutSubmission,
   buildRefreshedCheckoutView,
-  canSubmitCheckout,
+  CHECKOUT_COPY,
   checkoutErrorMessage,
   checkoutFieldLengthError,
-  toConfirmRecipient,
-  type CheckoutFieldViewModel,
+  type CheckoutFieldId,
   type CheckoutFormState,
   type CheckoutRecipientValues,
   type CheckoutRefreshedState,
 } from '../../../_view-models/checkout';
+import { useCheckoutAddressBook } from './address-book-state';
+import { CheckoutAddressBookSection } from './address-book-section';
+import { CheckoutItems } from './checkout-items';
+import { RecipientFields } from './recipient-fields';
 
 export interface CheckoutFormProps {
   view: CheckoutFormState | CheckoutRefreshedState;
@@ -47,6 +55,7 @@ const EMPTY_VALUES: CheckoutRecipientValues = {
 
 export function CheckoutForm({ view }: CheckoutFormProps) {
   const router = useRouter();
+  const address = useCheckoutAddressBook();
   const [values, setValues] = useState<CheckoutRecipientValues>(EMPTY_VALUES);
   const [pending, setPending] = useState(false);
   const [isRefreshing, startTransition] = useTransition();
@@ -55,19 +64,40 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
     view.kind === 'refreshed_after_expiry' ? view : null,
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [itemsOpen, setItemsOpen] = useState(false);
   const inFlight = useRef(false);
 
   const busy = pending || isRefreshing;
-  const canSubmit = canSubmitCheckout(values, { pending: busy });
+  const submission = buildCheckoutSubmission({
+    hydrated: address.hydrated,
+    storageAvailable: address.storageAvailable,
+    mode: address.mode,
+    book: address.book,
+    manualValues: values,
+    pending: busy,
+  });
 
-  function updateField(id: CheckoutFieldViewModel['id'], value: string) {
+  // 手动填写仍只做「长度」的就近提示；必填由 CTA 禁用表达（与改版前一致）。
+  const manualErrors: Partial<Record<CheckoutFieldId, string | null>> = {};
+  for (const field of view.fields) {
+    manualErrors[field.id] = checkoutFieldLengthError(field, values[field.id]);
+  }
+
+  function updateField(id: CheckoutFieldId, value: string) {
     setValues((current) => ({ ...current, [id]: value }));
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (inFlight.current || !canSubmitCheckout(values)) return;
+  async function submit() {
+    if (inFlight.current) return;
+
+    // 提交时重新取一次模型：防止在 pending 之外的状态里按到旧 recipient。
+    const current = buildCheckoutSubmission({
+      hydrated: address.hydrated,
+      storageAvailable: address.storageAvailable,
+      mode: address.mode,
+      book: address.book,
+      manualValues: values,
+    });
+    if (current.recipient === null) return;
 
     inFlight.current = true;
     setPending(true);
@@ -76,7 +106,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
     setRefreshed(null);
 
     try {
-      const body: ConfirmHandoffRequest = { recipient: toConfirmRecipient(values) };
+      const body: ConfirmHandoffRequest = { recipient: current.recipient };
       if (view.quoteId !== null) body.quote_id = view.quoteId;
 
       const response = await fetch(
@@ -98,7 +128,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
       const code = errorCodeOf(payload);
       if (code === 'QUOTE_EXPIRED') {
         // 就地刷新报价：server 用最新快照重渲染，拿到新 quote_id 与金额；
-        // 已填内容留在本地 state，refresh 不会把它丢掉。
+        // 已填内容与地址选择留在本地 state，refresh 不会把它丢掉。
         setRefreshed(buildRefreshedCheckoutView(view));
         startTransition(() => {
           router.refresh();
@@ -116,6 +146,11 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
     }
   }
 
+  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submit();
+  }
+
   const ctaLabel = busy
     ? view.cta.busyLabel
     : refreshed !== null
@@ -124,108 +159,27 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
 
   return (
     <>
-      <form
-        id="checkout-form"
-        noValidate
-        onSubmit={handleSubmit}
-        aria-busy={busy}
-        className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-6"
-      >
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-8">
         <div className="flex min-w-0 flex-col gap-4">
-          <section
-            aria-label={view.fieldsTitle}
-            className="rounded-ds border border-line bg-card p-panel md:p-panel-lg"
-          >
-            <h2 className="text-title-sm font-bold tracking-[0.02em] text-brown-ink">
-              {view.fieldsTitle}
-            </h2>
-            <div className="mt-3 flex flex-col gap-3">
-              {view.fields.map((field) => {
-                const fieldError = checkoutFieldLengthError(field, values[field.id]);
-                const errorId = `checkout-${field.id}-length`;
+          {address.mode === 'manual' ? (
+            <ManualRecipientSection
+              view={view}
+              values={values}
+              errors={manualErrors}
+              onChange={updateField}
+              onSubmit={handleFormSubmit}
+              storageAvailable={address.storageAvailable}
+              hasSavedAddresses={address.book.entries.length > 0}
+              onUseAddressBook={() => address.setMode('address_book')}
+            />
+          ) : (
+            <CheckoutAddressBookSection
+              controller={address}
+              fields={view.fields}
+            />
+          )}
 
-                return (
-                  <label key={field.id} className="flex flex-col gap-1.5">
-                    <span className="flex items-baseline justify-between gap-2">
-                      <span className="text-meta font-semibold tracking-[0.02em] text-cocoa">
-                        {field.label}
-                      </span>
-                      <span className="text-label tracking-[0.02em] text-mut">
-                        {field.requirement}
-                      </span>
-                    </span>
-                    <input
-                      type={field.type}
-                      inputMode={field.inputMode}
-                      autoComplete={field.autoComplete}
-                      placeholder={field.placeholder}
-                      value={values[field.id]}
-                      onChange={(event) => updateField(field.id, event.target.value)}
-                      aria-required={field.required}
-                      aria-invalid={fieldError !== null}
-                      aria-describedby={fieldError !== null ? errorId : undefined}
-                      className="h-tap w-full rounded-ds border border-edge bg-card px-3 text-copy text-brown-ink transition-colors placeholder:text-mut focus-visible:border-brand-orange"
-                    />
-                    {fieldError !== null ? (
-                      <span
-                        id={errorId}
-                        className="text-meta leading-[1.5] font-medium text-brown-ink"
-                      >
-                        {fieldError}
-                      </span>
-                    ) : null}
-                  </label>
-                );
-              })}
-            </div>
-          </section>
-
-          <section
-            aria-label={view.items.title}
-            className="rounded-ds border border-line bg-pill px-panel py-3 md:px-panel-lg"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-note text-mut">{view.items.countLabel}</span>
-              <button
-                type="button"
-                onClick={() => setItemsOpen((open) => !open)}
-                aria-expanded={itemsOpen}
-                aria-controls="checkout-items"
-                className="inline-flex min-h-8 items-center text-note font-semibold text-cocoa underline decoration-1 underline-offset-4 transition-colors hover:text-brown-ink"
-              >
-                {itemsOpen ? view.items.collapseLabel : view.items.expandLabel}
-              </button>
-            </div>
-
-            {itemsOpen ? (
-              <ul
-                id="checkout-items"
-                className="mt-1.5 border-t border-dotted border-dot"
-              >
-                {view.items.lines.map((item) => (
-                  <li
-                    key={item.productId}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 border-b border-dotted border-dot py-2.5 text-note last:border-b-0"
-                  >
-                    <span className="min-w-0 text-cocoa">
-                      {item.name}
-                      {item.specLabel !== null ? (
-                        <span className="ml-1.5 text-mut">{item.specLabel}</span>
-                      ) : null}
-                    </span>
-                    <span className="whitespace-nowrap text-brown-ink">
-                      <span className="font-semibold tabular-nums">
-                        {item.unitPriceLabel}
-                      </span>
-                      <span className="ml-1.5 text-mut tabular-nums">
-                        {item.quantityLabel}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </section>
+          <CheckoutItems items={view.items} />
         </div>
 
         <aside
@@ -258,26 +212,32 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
 
             <div className="mt-3.5">
               <button
-                type="submit"
-                disabled={!canSubmit}
+                type="button"
+                onClick={() => void submit()}
+                disabled={!submission.canSubmit}
                 aria-busy={busy}
                 className="flex h-cta w-full items-center justify-center rounded-ds bg-brand-orange px-5 text-copy font-semibold text-white transition-colors enabled:hover:bg-brand-orange-hover disabled:cursor-not-allowed disabled:opacity-40"
                 data-on-brand-orange=""
               >
                 {ctaLabel}
               </button>
+              {submission.hint !== null ? (
+                <p className="mt-2 text-center text-meta leading-[1.5] text-cocoa">
+                  {submission.hint}
+                </p>
+              ) : null}
               <p className="mt-2 text-center text-meta leading-[1.5] text-mut">
                 {view.cta.note}
               </p>
             </div>
           </section>
         </aside>
-      </form>
+      </div>
 
       {/* 手机固定条会盖住页尾，留出与固定条等高的空白。 */}
-      <div aria-hidden="true" className="h-[72px] md:hidden" />
+      <div aria-hidden="true" className="h-[84px] md:hidden" />
 
-      <div className="fixed inset-x-0 bottom-0 z-50 flex h-16 items-center justify-between gap-3.5 border-t border-line bg-card px-page-x pb-[env(safe-area-inset-bottom)] md:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-50 flex min-h-[72px] items-center justify-between gap-3.5 border-t border-line bg-card px-page-x py-2 pb-[calc(8px+env(safe-area-inset-bottom))] md:hidden">
         <span className="flex min-w-0 flex-col leading-[1.15]">
           <span className="text-label tracking-[0.02em] text-mut">
             {view.mobileBar.label}
@@ -285,11 +245,16 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
           <strong className="mt-px text-title font-bold tracking-[-0.01em] whitespace-nowrap tabular-nums text-brown-ink">
             {view.mobileBar.totalLabel}
           </strong>
+          {submission.hint !== null ? (
+            <span className="mt-0.5 text-[11px] leading-tight text-cocoa">
+              {submission.hint}
+            </span>
+          ) : null}
         </span>
         <button
-          type="submit"
-          form="checkout-form"
-          disabled={!canSubmit}
+          type="button"
+          onClick={() => void submit()}
+          disabled={!submission.canSubmit}
           aria-busy={busy}
           className="flex h-tap min-w-[140px] shrink-0 items-center justify-center rounded-ds bg-brand-orange px-4 text-copy font-semibold text-white transition-colors enabled:hover:bg-brand-orange-hover disabled:cursor-not-allowed disabled:opacity-40"
           data-on-brand-orange=""
@@ -298,5 +263,77 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
         </button>
       </div>
     </>
+  );
+}
+
+// ── 手动填写（地址簿不可用 / 顾客自己选择） ─────────────────────────
+
+interface ManualRecipientSectionProps {
+  view: CheckoutFormState | CheckoutRefreshedState;
+  values: CheckoutRecipientValues;
+  errors: Partial<Record<CheckoutFieldId, string | null>>;
+  onChange: (id: CheckoutFieldId, value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  storageAvailable: boolean;
+  hasSavedAddresses: boolean;
+  onUseAddressBook: () => void;
+}
+
+function ManualRecipientSection({
+  view,
+  values,
+  errors,
+  onChange,
+  onSubmit,
+  storageAvailable,
+  hasSavedAddresses,
+  onUseAddressBook,
+}: ManualRecipientSectionProps) {
+  const copy = CHECKOUT_COPY.address.manual;
+
+  return (
+    <section
+      aria-label={view.fieldsTitle}
+      className="rounded-ds border border-line bg-card p-panel md:p-panel-lg"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-meta font-semibold tracking-[0.04em] text-cocoa">
+            {view.fieldsTitle}
+          </p>
+          <h2 className="mt-1 text-title-sm font-bold tracking-[0.02em] text-brown-ink">
+            {copy.title}
+          </h2>
+        </div>
+        {storageAvailable ? (
+          <button
+            type="button"
+            onClick={onUseAddressBook}
+            className="inline-flex min-h-9 shrink-0 items-center text-note font-semibold text-cocoa underline decoration-1 underline-offset-4 transition-colors hover:text-brown-ink"
+          >
+            {hasSavedAddresses ? copy.useSaved : copy.useAddressBook}
+          </button>
+        ) : null}
+      </div>
+
+      <p className="mt-2 text-meta leading-[1.6] text-mut">
+        {storageAvailable ? copy.note : copy.storageUnavailableNote}
+      </p>
+
+      <form
+        id="checkout-form"
+        noValidate
+        onSubmit={onSubmit}
+        className="mt-3 flex flex-col gap-3"
+      >
+        <RecipientFields
+          fields={view.fields}
+          values={values}
+          errors={errors}
+          onChange={onChange}
+          idPrefix="manual"
+        />
+      </form>
+    </section>
   );
 }
