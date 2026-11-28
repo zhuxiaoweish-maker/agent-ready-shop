@@ -24,10 +24,10 @@ _Avoid_: purchase、transaction、invoice
 **Customer**: 下单或意图下单的人；在本商店中通常没有账号，只能由 Cart 与 Order 反推。
 _Avoid_: user、buyer、account、member
 
-**Handoff Link**: 指向某个 Cart 的、免登录且永久可达的 URL。永久指可达性，不指成交效力；成交后同一条 URL 呈现该 Order 的收据。
+**Handoff Link**: 指向某个 Cart 的、免登录且永久可达的 URL，路径为 `/c/<token>`。成交前是购物车页；成交后 3xx 到 `/c/<token>/receipt` 收据页。永久指可达性（URL 永不 404），不指成交效力。
 _Avoid_: checkout link、magic link、confirm link、deep link
 
-**Receipt**: 成交后由同一条 Handoff Link 呈现的订单收据；金额与商品取成交快照，个资只以掩码出现，30 分钟窗口内可取消。
+**Receipt**: 成交后由 `/c/<token>/receipt` 渲染的订单收据页，凭据仍是同一个 Handoff Link token；金额与商品取成交快照，个资只以掩码出现，30 分钟窗口内可取消。
 _Avoid_: invoice、confirmation page
 
 **Quote**: 某一时刻针对某个 Cart 算出的价格与可售量快照，带查询时间与有效期。成交必须基于未过期的 Quote。

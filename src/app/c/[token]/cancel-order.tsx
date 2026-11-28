@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * 收据页的取消岛（`/c/<token>` 收据态唯一写入口）。
+ * 收据页的取消岛（`/c/<token>/receipt` 的唯一写入口，D-28）。
  *
  * 只有窗口内（订单 confirmed 且页面渲染时 `now <= cancel_deadline`）才挂载，
  * 判定在纯视图模型里（`_view-models/handoff.ts` 的 `cancel.canCancel`）；
@@ -11,7 +11,7 @@
  * - 写路径是 `POST /api/handoffs/<token>/cancel`（web-only，与成交端点共用
  *   同一套来源护栏），不新开端点、不带请求体、不自造幂等键——取消是绝对状态，
  *   重复调用返回同一张已取消的订单；
- * - 成功后 `router.refresh()`：同一条链接由 server 重渲染成「已取消」的收据，
+ * - 成功后 `router.refresh()`：同一条收据链接由 server 重渲染成「已取消」的收据，
  *   金额快照与按钮状态都跟着服务端走，客户端不自己改数；
  * - 失败只把错误码映射成一句人话（`cancelOrderErrorMessage`），按钮可以重试；
  * - 文案全部来自视图模型的 props，JSX 不写死中文字符串（D-12 的守卫可扫到）。
@@ -58,7 +58,7 @@ export function CancelOrder({ endpoint, labels }: CancelOrderProps) {
         setError(cancelOrderErrorMessage(errorCodeOf(payload)));
         return;
       }
-      // 成功：让服务端重渲染同一条链接（收据变「已取消」、按钮消失）。
+      // 成功：让服务端重渲染同一条收据链接（收据变「已取消」、按钮消失）。
       startTransition(() => {
         router.refresh();
       });

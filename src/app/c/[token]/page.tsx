@@ -1,14 +1,17 @@
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { notFound, redirect } from 'next/navigation';
 import type {
   HandoffEmptyState,
   HandoffPageState,
-  HandoffReceiptState,
   HandoffReviewState,
   HandoffVoidState,
 } from '../../_view-models/handoff';
-import { buildHandoffView, HANDOFF_COPY } from '../../_view-models/handoff';
+import {
+  buildHandoffView,
+  cartHref,
+  HANDOFF_COPY,
+  receiptHref,
+} from '../../_view-models/handoff';
 import { totalCartUnits } from '../../_view-models/cart-count';
 import type { HeaderCartSummary } from '../../_view-models/header-cart';
 import { AmountRows } from '../../_components/amount-rows';
@@ -19,18 +22,19 @@ import { getHandoffPreview } from '../../../server/carts';
 import { getProductsByIds } from '../../../server/catalog';
 import { createServerDeps } from '../../../server/deps';
 import { isApiError } from '../../../server/errors';
-import { CancelOrder } from './cancel-order';
 import { CartEditor } from './cart-editor';
-import { ProductThumb } from './checkout/product-thumb';
 
 /**
- * 购物车页 `/c/<token>`：Handoff Link 的落地页，四态共用这一个 URL。
+ * 购物车页 `/c/<token>`：Handoff Link 的落地页，只渲染购物车三态
+ * （可核对 / 空车 / 已作废）。
  *
  * 三步：取数据（`getHandoffPreview` + `getAvailability`，不经自己的 REST）→
  * 视图模型（纯函数）→ JSX。页面不做状态判定、不算金额、不写死文案。
  *
- * 链接承诺（ADR 0003）：token 不存在才 404；车存在但空 / 已作废 / 已成交都
- * 照常打开 —— 成交后同一条 URL 变成收据。
+ * 拆页（D-28 / spec 0008）：成交后不再在这条 URL 上原地变收据，而是 3xx 到
+ * `/c/<token>/receipt`；取完预览、看到 `order !== null` 就 `redirect()`，不再
+ * 为已成交的车查目录 / 库存。链接承诺（ADR 0003）不变：token 不存在才 404，
+ * 车存在但空 / 已作废 / 已成交都照常打开，成交后由收据页承接。
  *
  * `force-dynamic` 是硬要求：worktree 与 CI 里没有 seed 数据，页面读库，
  * 不能在建置阶段被预渲染。
@@ -39,11 +43,9 @@ import { ProductThumb } from './checkout/product-thumb';
  * 提示。写路径是既有的 `PATCH /api/carts/[id]`（绝对清单、web-only），
  * 成功后 `router.refresh()` 从服务端拿新报价；页面本身仍零金额运算。
  *
- * 收据态挂 `CancelOrder`（仅窗口内）：写路径是 `POST /api/handoffs/<token>/cancel`
- * （同样 web-only），成功后 `router.refresh()` 让同一条链接渲染成「已取消」的
- * 收据——金额快照不变、取消按钮消失。窗口外或已取消只给一句说明，不挂岛。
- * 安全响应头（noindex / no-referrer / no-store）在 `next.config.ts` 里按
- * `/c/:path*` 统一设置，`/checkout` 子路由一并覆盖。
+ * 收据（含 `CancelOrder` 岛）在独立的 `/c/<token>/receipt` 页面；安全响应头
+ * （noindex / no-referrer / no-store）在 `next.config.ts` 里按 `/c/:path*`
+ * 统一设置，`/checkout` 与 `/receipt` 子路由一并覆盖。
  */
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -74,6 +76,10 @@ export default async function HandoffPage({ params }: HandoffPageProps) {
     throw error;
   }
 
+  // 成交后不再在购物车 URL 上渲染收据：3xx 到独立收据页（D-28）。放在目录 /
+  // 库存查询之前，已成交的车不需要为购物车页多做两次查询。
+  if (preview.order !== null) redirect(receiptHref(token));
+
   const productIds = preview.cart.items.map((item) => item.product_id);
   const products = await getProductsByIds(deps, productIds);
 
@@ -94,14 +100,15 @@ export default async function HandoffPage({ params }: HandoffPageProps) {
     now,
   });
 
-  // 頁頭購物車（spec 0005）：四態都指向同一條交接連結；件數與頁面「共 N 件」
-  // 同源（D-25 修訂：總件數 Σ quantity；review = 車的數量合計、receipt = 訂單行
-  // 數量合計、空車 / 作廢 = 0）。
+  // 頁頭購物車（spec 0005）：三態都指向同一條交接連結；件數與頁面「共 N 件」
+  // 同源（D-25 修訂：總件數 Σ quantity；review = 車的數量合計、空車 / 作廢 = 0）。
+  // receipt 分支不可達（成交後上面的 redirect 已離開本頁），保留只為型別窮盡性。
   const headerCart = headerCartFor(view, token);
 
   switch (view.kind) {
     case 'receipt':
-      return <ReceiptPage view={view} headerCart={headerCart} />;
+      // 防禦性、不可達：成交後已在上面 redirect 到收據頁（D-28）。
+      redirect(receiptHref(token));
     case 'review':
       return <ReviewPage view={view} headerCart={headerCart} />;
     case 'empty_cart':
@@ -117,12 +124,12 @@ function headerCartFor(
   switch (view.kind) {
     case 'review':
     case 'receipt':
-      return { href: `/c/${token}`, count: totalCartUnits(view.items) };
+      return { href: cartHref(token), count: totalCartUnits(view.items) };
     case 'empty_cart':
     case 'void':
       // 空車不可點、無角標（原型 §04 B1）；仍保留連結資料，未來若要開放
       // 空車頁可只改渲染規則。
-      return { href: `/c/${token}`, count: 0 };
+      return { href: cartHref(token), count: 0 };
   }
 }
 
@@ -208,152 +215,6 @@ function ReviewPage({
         </a>
       </div>
     </StoreShell>
-  );
-}
-
-// ── 收据态（receipt） ─────────────────────────────────────────────────
-
-function ReceiptPage({
-  view,
-  headerCart,
-}: {
-  view: HandoffReceiptState;
-  headerCart: HeaderCartSummary;
-}) {
-  return (
-    <StoreShell
-      variant="document"
-      announce={view.announce}
-      headerCart={headerCart}
-    >
-      <article
-        aria-labelledby="receipt-title"
-        className="mx-auto max-w-[720px] rounded-ds border border-line bg-card px-[18px] pt-[26px] pb-6 md:px-10 md:pt-9 md:pb-8"
-      >
-        <span
-          className="inline-flex h-[22px] items-center rounded-ds bg-brand-orange px-2.5 text-label leading-none font-bold tracking-[0.04em] text-white"
-          data-on-brand-orange=""
-        >
-          {view.badge}
-        </span>
-
-        {/* 订单编号在标题位置：需求 59，方便顾客抄给别人。 */}
-        <h1
-          id="receipt-title"
-          className="mt-2.5 font-mono text-title font-semibold tracking-[0.02em] text-brown-ink"
-        >
-          {view.title}
-        </h1>
-        <p className="mt-1 text-meta text-mut">{view.subtitle}</p>
-
-        <ReceiptSection title={view.itemsTitle}>
-          <ul className="mt-1">
-            {view.items.map((item) => (
-              <li
-                key={item.productId}
-                className="flex items-center gap-3 border-t border-dotted border-line py-2 first:border-t-0 first:pt-0.5"
-              >
-                {/* 收据用下单时的快照（D-21）；null / 破图退回占位块。 */}
-                <ProductThumb
-                  imageUrl={item.imageUrl}
-                  label={
-                    item.thumbLabel !== ''
-                      ? item.thumbLabel
-                      : Array.from(item.name)[0] ?? ''
-                  }
-                  className="h-14 w-14"
-                />
-                <div className="min-w-0">
-                  <p className="text-copy font-medium text-brown-ink">
-                    {item.name}
-                  </p>
-                  <p className="mt-px text-meta text-mut">
-                    {view.unitPriceLabel} {item.unitPriceLabel}・{item.quantityLabel}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </ReceiptSection>
-
-        <ReceiptSection title={view.summary.title}>
-          <AmountRows summary={view.summary} grand="receipt" />
-        </ReceiptSection>
-
-        <ReceiptSection title={view.recipient.title}>
-          {/*
-            个资永远是掩码后的（ADR 0003 / maskedRecipient）；容器与结账页地址卡
-            一致（spec 0003 Solution 4），但行数据与掩码规则原样来自视图模型。
-          */}
-          <div className="mt-2 rounded-ds border border-line bg-card p-panel md:p-panel-lg">
-            <dl>
-              {view.recipient.rows.map((row) => (
-                <div
-                  key={row.label}
-                  className="grid grid-cols-[92px_minmax(0,1fr)] items-baseline gap-3 py-[7px] text-note-lg first:pt-0 last:pb-0"
-                >
-                  <dt className="text-mut">{row.label}</dt>
-                  <dd className="text-cocoa [overflow-wrap:anywhere]">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </ReceiptSection>
-
-        <ReceiptSection title={view.payment.title}>
-          <p className="mt-2 text-note-lg text-cocoa">{view.payment.declaration}</p>
-        </ReceiptSection>
-
-        {/*
-          取消：窗口内挂客户端岛（POST 取消端点 → router.refresh 成「已取消」收据）；
-          超窗只解释为什么没有按钮；已取消只给状态说明。金额快照不受影响。
-        */}
-        <div className="mt-[22px] border-t border-dotted border-dot pt-[18px]">
-          {view.cancel.canCancel ? (
-            <CancelOrder
-              endpoint={view.cancel.endpoint}
-              labels={{
-                cta: view.cancel.ctaLabel,
-                busy: view.cancel.busyLabel,
-                windowLabel: view.cancel.windowLabel,
-              }}
-            />
-          ) : view.cancel.cancelledLabel !== null ? (
-            <p className="rounded-ds border border-line bg-paper px-3 py-2.5 text-note leading-[1.6] text-brown-ink">
-              {view.cancel.cancelledLabel}
-            </p>
-          ) : view.cancel.closedLabel !== null ? (
-            <p className="text-note leading-[1.6] text-mut">
-              {view.cancel.closedLabel}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="mt-6.5 flex flex-col gap-1.5 border-t border-dotted border-dot pt-4.5">
-          <a
-            href={view.back.href}
-            className="flex h-cta items-center justify-center rounded-ds border border-edge bg-card text-copy font-semibold text-brown-ink transition-colors hover:border-cocoa"
-          >
-            {view.back.label}
-          </a>
-        </div>
-      </article>
-    </StoreShell>
-  );
-}
-
-function ReceiptSection({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="mt-[22px] border-t border-dotted border-dot pt-[18px]">
-      <h2 className="text-note font-bold tracking-[0.04em] text-brown-ink">{title}</h2>
-      {children}
-    </section>
   );
 }
 

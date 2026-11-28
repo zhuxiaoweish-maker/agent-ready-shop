@@ -1,6 +1,10 @@
 /**
- * 交接链接页（`/c/<token>`）的纯视图模型：HandoffPreview + 商品快照 + now →
- * 四态渲染模型（收据 / 已作废 / 空车 / 可核对）。
+ * 交接链接（`/c/<token>` 与 `/c/<token>/receipt`）的纯视图模型：HandoffPreview
+ * + 商品快照 + now → 四态渲染模型（收据 / 已作废 / 空车 / 可核对）。
+ *
+ * D-28 起两条 URL 各渲染一半：`/c/<token>` 只渲染购物车三态（成交后 3xx 到
+ * 收据页），`/c/<token>/receipt` 只渲染 receipt。状态机仍是单一四态纯函数，
+ * 拆分在页面层；`cartHref()` / `receiptHref()` 是两条 URL 的唯一拼接处。
  *
  * 边界（spec 0001「类型与模块边界」「金额与格式化」）：
  * - 不读时钟：`now` 由页面传入，报价剩余分钟与有效期才可复现、可单测；
@@ -25,7 +29,8 @@
  * receipt 态带取消模型（spec 0002「取消 Order」）：`canCancel` 只在订单仍
  * confirmed 且 `now <= cancel_deadline` 时为真（与领域层共用
  * `domain/cancellation.ts` 的纯规则），并给出窗口剩余时间、超窗解释与已取消
- * 说明。取消成功后同一条链接由服务端重渲染成「已取消」的收据，金额快照不变。
+ * 说明。取消成功后同一条收据链接（`/c/<token>/receipt`）由服务端重渲染成
+ * 「已取消」的收据，金额快照不变。
  *
  * 刻意不渲染每行小计：Cart / Order 的 DTO 都没有行小计字段，而「单价 × 数量」
  * 属于金额运算，与「页面零金额运算」是硬冲突。行内展示「單價 NT$X・× N」，
@@ -183,9 +188,22 @@ export interface HandoffViewModelInput {
   now: Date;
 }
 
+/**
+ * 交接链接的两条页面 URL（D-28）。
+ *
+ * 唯一拼接处：购物车页、收据页、成交成功后的客户端导向与测试都从这里取，
+ * 避免 `/c/<token>` 与 `/c/<token>/receipt` 在两个文件里各拼一次。token 是
+ * 高熵 base64url（ADR 0003），不需要再转义；这里与 `buildReview()` 的
+ * `/c/<token>/checkout` 保持同一写法。
+ */
+export function cartHref(token: string): string {
+  return `/c/${token}`;
+}
 
-
-
+/** 收据页 `/c/<token>/receipt`：成交成功后导到这里，购物车页成交后 3xx 到这里。 */
+export function receiptHref(token: string): string {
+  return `/c/${token}/receipt`;
+}
 
 function buildReceiptItems(order: OrderDto): HandoffReceiptItem[] {
   return order.items.map((item) => ({
@@ -244,8 +262,14 @@ function buildReview(
   };
 }
 
-
-function buildReceipt(
+/**
+ * 成交快照 → 收据态（D-28：收据页 `/c/<token>/receipt` 唯一的装配入口）。
+ *
+ * 不依赖商品目录与库存：收据只用 Order 的成交快照（名称 / 图 / 单价 /
+ * `pricing` / 掩码收件人），所以收据页不需要 `getProductsByIds()` 或
+ * `getAvailability()`。`order` 必须非 null——页面层先判定，再调用这里。
+ */
+export function buildReceiptView(
   token: string,
   order: OrderDto,
   now: Date,
@@ -307,16 +331,19 @@ function buildNotice(kind: 'empty_cart' | 'void'): HandoffEmptyState | HandoffVo
 }
 
 /**
- * 构建购物车页四态。
+ * 构建交接链接的四态（D-28 起由两条页面分别消费）。
  *
  * 判定顺序照 spec：已成交 → 收据；已作废 → 已作废；空车 → 空车；其余 → 可核对。
- * token 不存在不在这里处理：那是页面层的 `notFound()`（ADR 0003 只承诺车存在
- * 的情况下永不 404）。
+ * 页面层在调用前先看 `preview.order`：`/c/<token>` 成交后直接 3xx 到收据页，
+ * `/c/<token>/receipt` 没有 order 则 3xx 回购物车页；页面因此不消费
+ * `buildHandoffView()` 的 receipt 分支（收据页直接调 `buildReceiptView()`），
+ * 四态状态机本身不为拆页而改。token 不存在不在这里处理：那是页面层的
+ * `notFound()`（ADR 0003 只承诺车存在的情况下永不 404）。
  */
 export function buildHandoffView(input: HandoffViewModelInput): HandoffPageState {
   const { cart, order } = input.preview;
 
-  if (order !== null) return buildReceipt(input.token, order, input.now);
+  if (order !== null) return buildReceiptView(input.token, order, input.now);
   if (cart.state === 'void') return buildNotice('void');
   if (cart.items.length === 0) return buildNotice('empty_cart');
   return buildReview(

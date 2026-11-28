@@ -21,7 +21,8 @@ import { CheckoutForm } from './checkout-form';
  *
  * 边界：
  * - token 不存在才 `notFound()`；车已作废 / 空 / 已成交不 404，而是
- *   `redirect('/c/<token>')` —— 已成交落地即收据，顾客复用一个书签也不会撞错误页；
+ *   `redirect('/c/<token>')` —— 已成交会再由购物车页 3xx 到收据页（D-28），
+ *   顾客复用一个书签也不会撞错误页；
  * - 成交只走既有的 `POST /api/handoffs/<token>/confirm`（D-13），页面不新开端点、
  *   不做 Server Action；
  * - 「打开即过期」在结构上不存在：每次读交接预览服务端都重新报价，页面上的
@@ -69,7 +70,7 @@ export default async function CheckoutPage({ params }: CheckoutPageProps) {
 
   const view = buildCheckoutView({ token, preview, products, now });
 
-  // 车不可成交：不渲染输入框，回购物车页说明原因（已成交落地即收据）。
+  // 车不可成交：不渲染输入框，回购物车页说明原因（已成交会再 3xx 到收据页）。
   if (view.kind === 'rejected') redirect(view.redirectTo);
 
   return <CheckoutPageView view={view} />;

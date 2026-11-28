@@ -1,6 +1,6 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（408 个测试通过 / 25 个测试文件）；标 🔲 的是尚未落地。
+> 状态：已实现的部分与代码一致（418 个测试通过 / 26 个测试文件）；标 🔲 的是尚未落地。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -73,8 +73,9 @@ Quote:       fresh(expires_at = as_of + 30min) ──▶ expired（confirm 时�
 
 Order:       confirmed ──▶ cancelled（30 分钟内无损取消，库存回池）
 
-Handoff Link: 永久可达（ADR 0003）
-              待确认 / 已成交（同一 URL 变收据） / 已失效（空车 / 作废），四态同一路由
+Handoff Link: 永久可达（ADR 0003）：`/c/<token>` 永不 404
+              待确认 / 已失效（空车 / 作废）→ `/c/<token>` 渲染
+              已成交 → 3xx 到 `/c/<token>/receipt`（同一 token 的收据页，D-28）
 ```
 
 ## 5. 数据模型（9 张表）
@@ -127,11 +128,12 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 |---|---|---|
 | `/` | 商品列表（URL 搜索、2 列 / 4 列网格；排序由服务端决定，页面无排序控件） | ✅ |
 | `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论、加入購物車 | ✅ |
-| `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：核对金额、零个资；review 态可改数量；收据商品行带下单快照图、收件信息为掩码地址卡，30 分钟窗口内可取消 | ✅ |
+| `/c/[token]` | 购物车页三态（核对 / 空车 / 已作废）：核对金额、零个资；review 态可改数量；成交后 3xx 到收据页（D-28） | ✅ |
+| `/c/[token]/receipt` | 收据页：订单编号 + 成交快照（商品行带下单快照图、收件信息为掩码地址卡）+ 30 分钟窗口内可取消；没有 order 时 3xx 回 `/c/[token]`，token 不存在 404 | ✅ |
 | `/c/[token]/checkout` | 下单页：無返回連結（返回靠頁頭購物車 icon，D-26）+ 收货地址卡（本机地址簿切换 / 管理，D-23；地址输入只在管理 sheet，无手动填写，D-24）+ 商品明细常显带图 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
 | `/api/**` | REST + MCP（含建车 / 改车限流、改车 web-only、取消端点） | ✅ |
 
-交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。地址簿只存在浏览器（D-23）：不新增服务端表或接口，只有被选中的那条 Recipient 随 confirm 提交；自 D-24 起页面不再揭露存储位置、也不再提供「改為手動填寫」退路，存储不可用时地址簿留在内存（不挡成交），远端化/跨装置同步暂缓。
+交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。成交后的收据独立在 `/c/[token]/receipt`，`/c/[token]` 成交后 3xx 到它（D-28）；两条 URL 用同一个 token，永久可达性不变。地址簿只存在浏览器（D-23）：不新增服务端表或接口，只有被选中的那条 Recipient 随 confirm 提交；自 D-24 起页面不再揭露存储位置、也不再提供「改為手動填寫」退路，存储不可用时地址簿留在内存（不挡成交），远端化/跨装置同步暂缓。
 
 頁頭動作區（spec 0005 / D-25）：所有頁面共用 `src/app/_components/store-shell.tsx` 的 header；右側是 `header-cart` 客戶端島——document 頁由 server 傳已知 token + 總件數，default 頁由島在掛載後讀 `sessionStorage` 並 `GET /api/handoffs/<token>` 解析，另監聽加購成功事件 `shepherd:cart-changed`。角標與頁面「共 N 件」同源，口徑是總件數（Σ quantity，唯一實作 `src/app/_view-models/cart-count.ts`）；0 件時不可點、無角標；會員 icon 是刻意佔位（無功能、無路由）。視覺唯一來源 `docs/prototypes/header-actions/header-actions.html`；document 頁刻意不放搜尋。
 
@@ -182,7 +184,7 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
-## 12. 测试策略（已落地 415 个）
+## 12. 测试策略（已落地 418 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
@@ -194,14 +196,14 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 
 CI 显式包含「跨入口同價」步骤（`.github/workflows/ci.yml` 第二步，`pnpm vitest run src/mcp/tools.test.ts src/domain/pricing.test.ts`）：同一辆车分别经 MCP `get_cart` 与 REST `GET /api/carts/[id]` 读取，五个金额字段逐一相等，证明价格只有 `src/domain/pricing.ts` 一份实现、网页与 agent 接口共用它。
 
-本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；頁頭輪次另加 `src/app/_view-models/header-cart.test.ts`（角標顯示/隱藏、aria-label、事件 payload、token 儲存讀取）；件數口徑修訂再補 `src/app/_view-models/cart-count.test.ts`（Σ quantity 的唯一實作）並在 handoff / checkout 測試鎖住「共 4 件」錨點；第四輪回饋再補 `checkout.test.ts` 的「無 `back`／無返回連結文案」守衛，與 `catalog.test.ts` 的 placeholder 等於「搜尋商品名稱」及「按 Enter」0 筆斷言；既有金额锚点未变。
+本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；頁頭輪次另加 `src/app/_view-models/header-cart.test.ts`（角標顯示/隱藏、aria-label、事件 payload、token 儲存讀取）；件數口徑修訂再補 `src/app/_view-models/cart-count.test.ts`（Σ quantity 的唯一實作）並在 handoff / checkout 測試鎖住「共 4 件」錨點；第四輪回饋再補 `checkout.test.ts` 的「無 `back`／無返回連結文案」守衛，與 `catalog.test.ts` 的 placeholder 等於「搜尋商品名稱」及「按 Enter」0 筆斷言；既有金额锚点未变。收據拆頁（D-28 / spec 0008）再補：`handoff.test.ts` 的 `receiptHref()`／`cartHref()`（URL 拼接唯一處）與 `buildReceiptView()` 直裝配（不依賴商品目錄／庫存），以及 `checkout.test.ts` 的 `receiptHref` 改指 `/c/<token>/receipt`；拆頁後的 3xx 語義（成交後 `/c/<token>` → receipt、無 order 的 receipt → 購物車、token 不存在兩條都 404）不進 node 單測，由 SSR／curl 冒煙覆蓋（`redirect()`／`notFound()` 依賴 Next 請求上下文，見 spec 0008）。
 
 ## 13. 与决策的映射
 
 | 决策 | 落点 |
 |---|---|
 | D-01 成交前有人确认 | `app/api/handoffs/[token]/confirm` 是唯一成交入口；MCP 无成交工具 |
-| D-02 链接永久可达 | `/c/[token]` 不 404；四态同一路由 |
+| D-02 链接永久可达 | `/c/[token]` 不 404；购物车页三态 + 成交后 3xx 到 `/c/[token]/receipt`（D-28），永久可达性不变 |
 | D-03 建车即 24h 硬预留 | `reservations.expires_at` + `ttl_policy`，TTL 不硬编码 |
 | D-04 定价 A→B→C | `src/domain/pricing.ts` 唯一实现 + CI 守卫 |
 | D-05 渠道双记 | `orders.created_channel` / `checkout_channel` |
@@ -217,8 +219,8 @@ CI 显式包含「跨入口同價」步骤（`.github/workflows/ci.yml` 第二�
 
 ## 14. 未决问题（按优先级）
 
-1. ✅ **UI 落地**：四页已实现（列表 / 详情 / 购物车页四态 / 下单页三态 + 收据），视觉基线是 `docs/prototypes/storefront/storefront-v3.html`；页面只渲染视图模型，金额零运算。
+1. ✅ **UI 落地**：页面已实现（列表 / 详情 / 购物车页三态 / 下单页三态 / 收据页 `/c/[token]/receipt`），视觉基线是 `docs/prototypes/storefront/storefront-v3.html`；页面只渲染视图模型，金额零运算。
 2. 🔲 **更高级的防刷**：建车 / 改车频率限制已落地（spec 0002：两个入口各自两个窗口 + 429，计数落库）；验证码/设备指纹与 MCP 侧限流仍未做，后者需要真实凭证体系。
 3. 🔲 **部署实测**：Vercel + Turso 真实跑一次，并用外部 agent 连 MCP 走一遍。
-4. ✅ **取消订单**：`cancel_deadline` 为唯一窗口依据，领域用例 `src/domain/order-cancel.ts`（状态迁移 + 按 `order_items` 回池 + 幂等），入口 `POST /api/handoffs/[token]/cancel`，页面在收据态；不产生退款记录（模拟付款）。
+4. ✅ **取消订单**：`cancel_deadline` 为唯一窗口依据，领域用例 `src/domain/order-cancel.ts`（状态迁移 + 按 `order_items` 回池 + 幂等），入口 `POST /api/handoffs/[token]/cancel`，页面在 `/c/[token]/receipt`；不产生退款记录（模拟付款）。
 5. 🔲 **README / AI_WORKFLOW / SHARE**：交付文档尚未动笔。

@@ -283,7 +283,7 @@ describe('三态判定：优先级与互斥', () => {
     expect(form.notice).toBeNull();
   });
 
-  it('已成交 → rejected（路由层回 /c/<token>，落地即收据）', () => {
+  it('已成交 → rejected（路由层回 /c/<token>，再 3xx 到收据页）', () => {
     const view = rejectedView(
       previewOf({ cart: cartDto({ state: 'converted' }), order: orderDto() }),
     );
@@ -397,12 +397,12 @@ describe('可填写态：收货信息表单', () => {
     });
   });
 
-  it('提交目标：token 与页面渲染时那份报价的 id；成交后回同一条链接', () => {
+  it('提交目标：token 与页面渲染时那份报价的 id；成交后去独立收据页（D-28）', () => {
     const view = formView();
 
     expect(view.token).toBe(TOKEN);
     expect(view.quoteId).toBe('qte_test');
-    expect(view.receiptHref).toBe(`/c/${TOKEN}`);
+    expect(view.receiptHref).toBe(`/c/${TOKEN}/receipt`);
   });
 
   it('不再有返回链接（D-26）：模型没有 back，文案表没有 backToCart', () => {
