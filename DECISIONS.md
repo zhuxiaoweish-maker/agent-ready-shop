@@ -529,6 +529,39 @@
 
 ---
 
+## D-28 成交後收據拆成獨立頁面：`/c/<token>` 不再兼任收據
+
+**原需求**（2026-11-28，使用者對線上站的新回饋）：「购物车和订单结账之后已完成这个页面，不应该合到一起，要拆开来做。」
+
+**我的假設**：使用者指的不是「購物車頁與下單頁」（D-11 已經拆過），而是**購物車頁與成交後的收據（已完成）頁**：目前 `/c/<token>` 同一條 URL 在成交前渲染購物車、成交後原地變成收據，這是 ADR 0003 的刻意設計。使用者要的是兩個頁面，不是同一頁的兩個狀態。ADR 0003 的核心承諾是「連結永久可達、URL 永不 404」，不是「必須在同一條 URL 上渲染」；因此只改「成交後那條 URL 渲染什麼」，不改永久可達性。收據的視覺、金額快照、掩碼收件資訊、30 分鐘取消窗口都照現狀，本輪不動視覺，也不改文案。
+
+**我的判斷**：
+
+1. **新路由 `/c/<token>/receipt`**，沿用 `/c/<token>/checkout` 的子路由模式；同一個 token，不引入 order token、訂單編號 URL 或第二套 URL 體系。
+2. **成交後 `/c/<token>` 以 3xx 導向 `/c/<token>/receipt`**：頁面層在 `getHandoffPreview()` 之後看到 `order !== null` 就 `redirect()`（GET 下是 307，語義等同 302，見 D-17；驗收斷言 3xx + Location，不斷言字面 302）。成交後不再於同一條 URL 渲染收據。
+3. **`/c/<token>/receipt` 只渲染收據**：有 order → 沿用現有收據畫面（公告條、已完成／已取消 badge、訂單編號、成交快照、五段金額、掩碼收件資訊卡、模擬付款聲明、取消島、回到商品頁）；沒有 order（open 車／空車／已作廢）→ 3xx 回 `/c/<token>`，由購物車頁說清楚狀態；token 不存在 → 與 `/c/<token>` 相同的 `notFound()` 404，不新增「這個 token 有沒有訂單」的查詢介面。
+4. **成交成功的導向**：`checkout-form.tsx` 成功後 `window.location.assign(view.receiptHref)` 不變，變的是 `checkout.ts` 的 `receiptHref` → `/c/<token>/receipt`。**目前 `receiptHref` 同時被當成「← 回到購物車」的 `back.href`**，實作必須把兩者拆開：`back` 仍回 `/c/<token>`，只有成功導向去收據頁。
+5. **`/c/<token>` 購物車頁移除 receipt 渲染分支**，只保留 review／empty／void；成交後訪問舊連結（書籤、分享、agent 的 `handoff_url`）照常 302 到收據頁，URL 永不 404 的承諾不變。已成交時 `buildHandoffView()` 仍可能回傳 receipt（純函數狀態機不動）；頁面層遇到就以導向處理，不再有收據 JSX。
+6. **`/c/<token>/checkout` 不受影響**：不可成交（void／空車／已成交）照舊導回 `/c/<token>`；已成交時會多一跳（checkout → `/c/<token>` → `/c/<token>/receipt`），使用者最終仍落在收據，接受。不改 `redirectTo` 以維持既有測試與單一導向規則。
+7. **REST／MCP／`handoff_url` 契約不動**：`handoff_url` 仍是 `${baseUrl}/c/<token>`；`GET /api/handoffs/<token>`（已成交時 `order` 非 null）、`POST /api/handoffs/<token>/confirm`、`POST /api/handoffs/<token>/cancel` 的請求、回應、錯誤碼全部不變；MCP 七個工具不變、仍然沒有成交工具（D-09）。安全響應頭由 `next.config.ts` 的 `/c/:path*` 覆蓋新子路由，不需要新規則。
+8. **不觸發 Open Design**：收據畫面在原型的 `P3` 裡本來就是獨立一屏（`route: 'receipt'`、獨立 `.receipt` 樣式），本輪只改路由與導向，不改任何佈局、樣式、文案、圖標、間距、斷點。若實作時發現需要新的視覺狀態（例如收據頁頁頭購物車 icon 改成不可點），先停下來開設計輪，不得順手改。本輪沒有任何視覺或文案變更，因此不需要 Open Design。
+9. 本條修訂 D-02 的「成交後同一 URL 退化為訂單收據」與 D-11 的「成交之後同一 URL 變成收據」兩句；ADR 0003 已同步追加修訂節。
+
+**取捨**：
+
+- **多一個路由與一次 3xx**：成交後打開舊連結會多一跳（`/c/<token>` → `/c/<token>/receipt`）。換來的是購物車頁與收據頁各自職責清楚，購物車 URL 不再同時是收據。
+- **成交後 `/c/<token>` 不再顯示收據內容**：它變成一個「永久可用的入口」，把顧客送到收據頁。永久可達的承諾保留，但「同一條 URL 永遠是同一種畫面」這個附加語義放棄。
+- **書籤／分享的舊連結仍可用**，新的 `/c/<token>/receipt` 也可直接收藏；兩者都永久有效。收據頁的「請保存此連結，永久有效」與公告條文案不用改，因為兩條連結都成立。
+- **收據頁的頁頭購物車 icon 仍指向 `/c/<token>`**（D-25 的 document 頁規則）；成交後點它會再被 302 回同一張收據，等於一次多餘的 round trip。本輪接受，不改 icon 的可點性——那是可見行為變更，需要設計判斷。
+- **資料讀取仍只有一條路徑**：兩個頁面都用 `getHandoffPreview()`；已成交的車讀 order 的 quote 快照（不重新落 Quote），沒有 order 的車打開 receipt 會先重新報價一次再導回（與直接打開購物車頁同一行為）。不為此新增第二條查詢路徑。
+- **`/c/<token>/checkout` 已成交時多一跳**：要嘛接受，要嘛讓 `buildCheckoutView` 對已成交直接回 `receiptHref`；本輪選前者，避免在 checkout 裡多開一條「已成交去哪裡」的判斷。
+- **頁籤標題仍是 `購物車｜SHEPHERD`**：收據頁沿用 `HANDOFF_COPY.metaTitle`，與現狀一致；若 PM 要改成「訂單收據」，那是純文案變更，另案處理。
+- **若使用者其實要的是中間態**（成交後購物車頁顯示「已完成」說明＋連到收據，而不是直接 redirect），本輪先不做；本輪交付的是「兩個頁面」。要中間態可在一輪內把 `/c/<token>` 的 receipt 分支改成說明頁，而不是 redirect。
+
+**我會怎麼回覆 PM**：已經把購物車頁和成交後的「已完成」頁拆成兩個頁面：成交後導到 `/c/<token>/receipt` 這張收據，`/c/<token>` 只負責核對與改車，不再原地變成收據。舊的連結（書籤、分享、AI 給的那條）成交後打開會自動轉到收據頁，不會 404，永久有效的承諾不變；收據畫面、金額快照、取消窗口都沒有改。如果你要的是「成交後購物車頁先顯示一句已完成、再讓顧客點進收據」，那是另一種中間態，告訴我，一輪內可以改。
+
+---
+
 ## 附：MCP 工具集（定稿）
 
 只读：`search_products`、`get_product`、`check_availability`、`get_reviews`。

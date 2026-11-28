@@ -37,7 +37,7 @@ depends_on:
 
 1. **改车只留网页一个来源。** `PATCH /api/carts/[id]` 与成交端点用同一套来源判定（同源 Origin / `Sec-Fetch-Site`），跨站调用一律 `403 WEB_ONLY`。Agent 的改车走 MCP 的 `update_cart` 工具，那条路径不经过这个 REST 端点，因此收紧不误伤 Agent。护栏就位之后，购物车页的数量步进器才算安全可接（接 UI 是 spec 0001 的事）。
 2. **建 Cart 限流。** 以客户端 IP 为键做两个窗口（短期突发 + 长期总量），超限返回 `429 RATE_LIMITED`。计数落在数据库里而不是进程内存里——部署目标是 serverless，进程内存的做法在多实例下等于没有。
-3. **取消 Order。** 顾客打开 Handoff Link，在 30 分钟窗口内可以取消；取消把 Order 置为 `cancelled`、把 `order_items` 里的数量回池到对应 Product 的可售库存、保留全部金额快照。重复取消返回同一张已取消的 Order（幂等）；窗口关闭后返回 `409 CANCEL_WINDOW_CLOSED`。入口仍然只有一条 Handoff Link：没有账号体系，链接就是凭证。
+3. **取消 Order。** 顾客打开 Handoff Link，在 30 分钟窗口内可以取消；取消把 Order 置为 `cancelled`、把 `order_items` 里的数量回池到对应 Product 的可售库存、保留全部金额快照。重复取消返回同一张已取消的 Order（幂等）；窗口关闭后返回 `409 CANCEL_WINDOW_CLOSED`。入口仍然只有一条 Handoff Link：没有账号体系，链接就是凭证。（2026-11-28 D-28 / spec 0008 修訂：成交後改跳 `/c/<token>/receipt` 獨立收據頁，`/c/<token>` 成交後 302 到該頁。）
 
 三条都不改价格、不改 Quote、不改账单——取消只是状态与库存的移动。
 
