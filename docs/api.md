@@ -285,7 +285,7 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/cancel" \
 | `get_product` | 只读 | `productId` | `{ product, as_of }` |
 | `check_availability` | 只读 | `productIds[]`（1–100） | availability 信封（含 `missing_product_ids`） |
 | `get_reviews` | 只读 | `productId` | 完整评论信封（全量、新的在前） |
-| `get_review_summary` | 只读 | `productId` | 评论摘要（与 REST summary 同一份 DTO；好评率/分布/高频优缺点/精选各 ≤3） |
+| `get_review_summary` | 只读 | `productId` | 评论摘要（与 REST summary 同一份 DTO：`review_count` / `positive_rate` / `rating_distribution` / `top_pros` / `top_cons` / `featured_positive` / `featured_negative` / `as_of`；无评论也回 200 空摘要） |
 | `create_cart` | 写 | `items[{productId,quantity}]`、**`idempotencyKey`（必填）** | Cart DTO（含 `handoff_url`） |
 | `get_cart` | 只读 | `cartId` | Cart DTO（重新报价；不产生写副作用） |
 | `update_cart` | 写 | `cartId`、`items[]`（绝对清单）、**`idempotencyKey`（必填）** | Cart DTO |
@@ -418,7 +418,7 @@ pnpm dev           # http://localhost:3000
 ## 5. 测试
 
 ```bash
-pnpm test        # vitest：测试数以 T3 实跑为准（D-07 v2 新增用例后不再写死旧数）
+pnpm test        # vitest：28 个测试文件 / 463 个用例（2026-11-28 实跑）
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 ```
@@ -430,7 +430,7 @@ pnpm build       # next build
 - `src/domain/order-cancel.test.ts`：取消用例（窗口内回池数量、无限库存不回池、重复取消只回一次、超窗拒绝、快照不变、Cart 不回退）。
 - `src/domain/review-summary.test.ts`：好评率、评分分布、标签抽取与排序、精选排序、注入过滤（纯函数）。
 
-测试使用临时 libSQL 文件与可拨动时钟（`src/server/testing.ts`），不会碰 `data/dev.db`。
+测试使用临时 libSQL 文件与可拨动时钟（`src/server/testing.ts`），不会碰 `data/dev.db`。2026-11-28 实跑：**28 个测试文件 / 463 个用例**，全绿；`typecheck`、pricing guard、`build` 同轮全绿。
 
 ---
 

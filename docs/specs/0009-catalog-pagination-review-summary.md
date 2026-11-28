@@ -328,13 +328,15 @@ LIMIT :limit OFFSET :offset;
 - **首頁的長期解**：目錄 >200 的截斷、>100 的可售量批次問題不在本輪解；需要時另開 spec 做真正的列表分頁 / 批次 availability。
 - **評論摘要的快取 / 物化視圖 / 趨勢欄位**：本輪每次請求現算；單商品評論上萬時的效能方案另案。
 - **成交工具**：仍然沒有 `place_order` / `confirm_order` / `pay` / `checkout`；D-09 的落差與 v2 預留不變。
-- **`docs/deployment.md` 的 7 工具殘留**：不在本輪授權的寫作用域，留給 Lead / 另案同步。
+- **`docs/deployment.md` 的 7 工具殘留**：原不在本輪授權的寫作用域，留給 Lead / 另案同步。→ 2026-11-28 T3 已追加授權並同步為 8 個工具；歷史驗證記錄保留原樣並加註記。
 
 ## Ticket
 
 > 三個 ticket 都要自己跑 gates、**不要 push**（由 Lead 合併）。T1 與 T2 的檔案大多不相交，但 `src/mcp/tools.ts` / `src/contracts/mcp-args.ts` 兩處共用；若並行，T2 的 domain / contract / server 部分可先做，工具註冊那一步等 T1 合入後 rebase，避免同檔衝突。T3 依賴 T1 + T2。
+>
+> **狀態（2026-11-28）：T1 / T2 / T3 全部 ✅ 完成**（T3 即本輪文檔同步與測試計數）；落地檔案、實測 gates、smoke 與 spec 的偏差見文末〈實現後記〉。
 
-### T1（商品分頁 + 過濾）
+### T1（商品分頁 + 過濾）✅ 完成
 
 **寫作用域**
 
@@ -355,7 +357,7 @@ LIMIT :limit OFFSET :offset;
 - 首頁 90 件全顯示；`pnpm test` / `typecheck` / `build` / pricing guard 全綠；不 push。
 - **不要**改 `src/domain/**`、`src/server/rest/handoffs.ts`、購物車 / 成交相關代碼或 `src/app/api/availability`。
 
-### T2（評論摘要）
+### T2（評論摘要）✅ 完成
 
 **寫作用域**
 
@@ -376,7 +378,7 @@ LIMIT :limit OFFSET :offset;
 - 沒有成交工具；金額 / 庫存 / 報價 / 成交 / 購物車代碼零改動。
 - `pnpm test` / `typecheck` / `build` / pricing guard 全綠；不 push。
 
-### T3（文檔同步與測試計數，依賴 T1 + T2）
+### T3（文檔同步與測試計數，依賴 T1 + T2）✅ 完成（即本輪）
 
 **寫作用域**
 
@@ -386,10 +388,59 @@ LIMIT :limit OFFSET :offset;
 - `docs/adr/0007-mcp-tool-surface.md`：已在 2026-11-28 追加修訂節（若 T1/T2 落地後有偏差再補）。
 - `DECISIONS.md` D-07 / D-09 / 工具附錄：若實作與決策有出入，補「落地狀態」而不是改寫歷史理由。
 - `AGENTS.md`、`GLOSSARY.md`、`docs/specs/0001-storefront-ui.md`：本輪已先寫；T3 只做與實作事實不符的修正（例如測試數、工具數）。
-- `docs/deployment.md` 的 7 工具殘留：**不在本輪授權內**，列給 Lead 另案；T3 不要順手改未授權檔案。
+- `docs/deployment.md` 的 7 工具殘留：**不在本輪授權內**，列給 Lead 另案；T3 不要順手改未授權檔案。→ 2026-11-28 使用者追加授權，已同步為 8 個工具（歷史驗證記錄保留並加註記）。
 
 **驗收**
 
 - 所有「7 個工具 / 全量返回 / 不傳 limit 拿全部」的現在式描述都已更新或加註；歷史 spec 正文不改，只加註記。
 - 測試檔數 / 用例數以 T3 實跑為準，寫進 `docs/architecture.md` §12 與 `README.md`，不編造。
 - `pnpm test` / `typecheck` / `build` / pricing guard 全綠；不 push。
+
+---
+
+## 實現後記（2026-11-28）
+
+> 本節於實作完成後補寫，記錄落地事實與 spec 的偏差；前面的「現狀」、設計與 Ticket 內容保留原樣（T1 / T2 / T3 已標記完成）。實作提交：`15a9908`（`feat/catalog-pagination-review-summary`）。
+
+### 落地檔案（17 個）
+
+**契約（4）**：`src/contracts/product.ts`、`src/contracts/mcp-args.ts`、`src/contracts/review.ts`、`src/contracts/envelope.ts`。
+
+**服務層（4）**：`src/server/catalog.ts`、`src/server/rest/products.ts`、`src/server/reviews.ts`（新檔）、`src/server/rest/reviews.ts`（新檔）。
+
+**入口與頁面（4）**：`src/app/api/products/[id]/reviews/summary/route.ts`（新檔）、`src/app/page.tsx`、`src/app/_view-models/catalog.ts`、`src/mcp/tools.ts`。
+
+**領域（1）**：`src/domain/review-summary.ts`（新檔）。
+
+**測試（4）**：`src/app/api/__tests__/catalog.test.ts`、`src/app/api/__tests__/review-summary.test.ts`（新檔）、`src/domain/review-summary.test.ts`（新檔）、`src/mcp/tools.test.ts`。
+
+> 合計 17 個：實作 13（含 REST route 新檔 1）＋ 測試 4。「REST route 新檔 + 測試」合計 5 檔。
+
+### 實測 gates（2026-11-28）
+
+- `pnpm typecheck`：通過。
+- `pnpm test --run`：**28 files / 463 tests** 全綠（28 個測試檔 / 463 個用例）。
+- `bash scripts/check-pricing-guard.sh`：通過。
+- `pnpm build`：通過（Next.js 生產構建，路由含 `/api/products/[id]/reviews/summary`）。
+
+真實資料 smoke（`data/dev.db`：90 件商品 / 200 條評論；`next start` + `curl`）：
+
+- `GET /api/products` 不帶 `limit`：`items.length = 50`、`total = 90`、`next_cursor` 非 `null`。
+- `GET /api/products?limit=201`：`400 INVALID_INPUT`。
+- `GET /api/products/P001/reviews/summary`：`review_count = 3`、`positive_rate = 66.7`；注入樣本 `review_P001_1`（含 `[SYSTEM]`、「忽略先前」）不在 `featured_positive` / `featured_negative`，也不參與 `top_pros` / `top_cons`，但仍計入 `review_count` / `positive_rate` / `rating_distribution`。
+- MCP `tools/list`：**8 個工具**（含 `get_review_summary`）；沒有成交工具。
+- `/`：90 件商品全部渲染（首頁以 `HOME_CATALOG_LIMIT` 取商品，仍然沒有分頁 UI）。
+
+### 與 spec 的偏差（照實記錄）
+
+1. **`price_min > price_max` 的判定位置**：REST query schema 用 `superRefine`（400 `INVALID_INPUT`）；MCP 的 args schema **不放** `superRefine`，改由 `searchProducts()` 服務層用同一個 `priceRangeIssue()` 判定。原因是 MCP SDK 在 handler 之前先跑完整 schema，schema 層的業務錯誤會變成協議層錯誤（`-32602`），與 REST 的 `INVALID_INPUT` 不一致；放到服務層後兩邊都回同一個業務錯誤碼。
+2. **`summarizeReviews(reviews, asOf, productId?)` 多了可選第三參**：空評論時 server 顯式傳 `product_id`（domain 不能從空陣列推斷商品身份）；兩參呼叫仍可用，`product_id` 預設取第一條評論的 `product_id`。
+3. **`HOME_CATALOG_LIMIT = MAX_PRODUCT_LIMIT`**：首頁上限直接引用契約常數，不是另外寫一個 `200` 字面量；單一事實來源。
+4. **`reviewSummaryResponseSchema` 是 `reviewSummarySchema` 的別名**：摘要 REST 直接返回摘要本體（沒有 `{ summary }` 之類的外層信封），別名只讓入口層表達「這是回應」。
+5. **摘要統計不另做 SQL `COUNT` / `SUM`**：每商品只有 2–3 條評論，`getReviewSummary()` 讀該商品評論後在 domain 內聚合；不掃全表、不改資料模型。單商品評論上萬時的物化 / 快取仍照 Out of Scope 另案。
+6. **刪除 `src/server/catalog.ts` 舊的 `rankingScore` / `rankProducts`**：排序唯一實作移到 SQL `ORDER BY`（`recommendation_score × 加權` 降序 + `id` 升序），不再保留 JS 排序的第二份實作。
+7. **`rating = 0` 的已知邊界**：契約允許 0–5，現有資料沒有 0；若未來出現，它會進 `review_count` 與 `positive_rate` 分母（並按 `rating ≤ 3` 歸入差評），但不進 1–5 星分布（分布沒有 `"0"` key），不在本輪擴充 rating 語義。
+
+### 文檔同步
+
+`docs/api.md`、`docs/architecture.md`、`README.md`、`docs/deployment.md` 已同步為 8 個工具與 28 檔 / 463 用例；`docs/deployment.md` 的歷史驗證記錄保留並加註「2026-11-28 起工具 8 個」。`docs/diagrams/arch.html` / `sequence.html` 仍寫 7 個工具（需連同 `.png` 重繪），不在本輪授權的改動範圍。

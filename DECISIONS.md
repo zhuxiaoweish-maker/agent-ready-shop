@@ -159,6 +159,8 @@
 - **不加 `sort`**：agent 不能按价格 / 评分重新排序；保持 D-06 的排序话语权，也避免「排序」变成第二套商业规则。分页 + 过滤仍然让 agent 能拿到它真正需要的那一页。
 - **MCP 与 REST 返回同一份摘要 DTO（snake_case）**：与现有「MCP 返回复用 REST DTO」的惯例一致，MCP 只有入参 camelCase。若未来要求 MCP 返回也全 camelCase，应所有工具统一改，不在本轮给摘要单独开特例。
 
+> **落地状态（2026-11-28）**：本条已实作并全绿（**28 files / 463 tests**；typecheck、pricing guard、build 同轮通过）；落地文件、真实数据 smoke，以及 7 处与 spec 的偏差见 `docs/specs/0009-catalog-pagination-review-summary.md`〈實現後記〉。理由与取舍不变。
+
 ---
 
 ## D-08 加分题：不做抢购机制

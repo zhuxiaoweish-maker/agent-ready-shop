@@ -1,7 +1,7 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（测试文件数 / 用例数以 T3 实跑为准，不在文档里写死）；标 🔲 的是尚未落地。
-> D-07 v2（spec 0009）的商品分页 / 过滤与评论摘要已先写入本文件，实作由 T1 / T2 落地；落地前以 spec 0009 为准。
+> 状态：已实现的部分与代码一致；测试为 **28 个测试文件 / 463 个用例**（2026-11-28 实跑，全绿）。标 🔲 的是尚未落地。
+> D-07 v2（spec 0009）的商品分页 / 过滤与评论摘要已于 2026-11-28 落地（提交 `15a9908`）；落地文件、实测 gates 与 spec 的偏差见 spec 0009〈實現後記〉。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -188,23 +188,23 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
-## 12. 测试策略（总数以 T3 实跑为准）
+## 12. 测试策略（28 个测试文件 / 463 个用例，2026-11-28 实跑）
 
-| 层 | 覆盖 | 数量级 |
-|---|---|---|
-| 领域单元 | 定价八个金额向量 + 属性不变量；库存哨兵；24h 过期；评论摘要纯函数 | 19 + 13 |
-| 用例集成 | 幂等建车、超卖拒绝、转单幂等、可用量恢复；商品分页 / 过滤 | 13 + 2 |
-| 接口契约 | REST 与 MCP 同价、工具清单（8 个）、渠道落库、报价过期、建车 / 改车限流、REST/MCP 同摘要 | 53+ |
-| 构建守卫 | 定价常量扫描（CI 第一步） | 1 |
-| 冒烟 | `next start` + curl 真服务（REST / MCP / confirm / summary） | 手动 |
+| 层 | 覆盖 |
+|---|---|
+| 领域单元 | 定价八个金额向量 + 属性不变量；库存哨兵；24h 过期；评论摘要纯函数（好评率 / 分布 / 标签 / 精选 / 注入过滤） |
+| 用例集成 | 幂等建车、超卖拒绝、转单幂等、可用量恢复；商品分页 / 过滤（SQL 下推、60 件 fixture） |
+| 接口契约 | REST 与 MCP 同价、工具清单（8 个）、渠道落库、报价过期、建车 / 改车限流、REST/MCP 跨入口同摘要（同商品同 `now` 逐栏相等）、REST/MCP 商品列表同条件一致 |
+| 构建守卫 | 定价常量扫描（CI 第一步，独立脚本，不计入 Vitest 总数） |
+| 冒烟 | `next start` + curl 真服务（REST / MCP / confirm / summary） |
 
-表中数量级是历史概数；D-07 v2（spec 0009）落地后的测试文件数与用例数以 T3 实跑为准，不在文档里写死旧总数。
+2026-11-28 实跑：**28 个测试文件 / 463 个用例**全绿；`pnpm typecheck`、`bash scripts/check-pricing-guard.sh`、`pnpm build` 同轮全绿。
 
 CI 显式包含「跨入口同價」步骤（`.github/workflows/ci.yml` 第二步，`pnpm vitest run src/mcp/tools.test.ts src/domain/pricing.test.ts`）：同一辆车分别经 MCP `get_cart` 与 REST `GET /api/carts/[id]` 读取，五个金额字段逐一相等，证明价格只有 `src/domain/pricing.ts` 一份实现、网页与 agent 接口共用它。
 
 本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；頁頭輪次另加 `src/app/_view-models/header-cart.test.ts`（角標顯示/隱藏、aria-label、事件 payload、token 儲存讀取）；件數口徑修訂再補 `src/app/_view-models/cart-count.test.ts`（Σ quantity 的唯一實作）並在 handoff / checkout 測試鎖住「共 4 件」錨點；第四輪回饋再補 `checkout.test.ts` 的「無 `back`／無返回連結文案」守衛，與 `catalog.test.ts` 的 placeholder 等於「搜尋商品名稱」及「按 Enter」0 筆斷言；既有金额锚点未变。收據拆頁（D-28 / spec 0008）再補：`handoff.test.ts` 的 `receiptHref()`／`cartHref()`（URL 拼接唯一處）與 `buildReceiptView()` 直裝配（不依賴商品目錄／庫存），以及 `checkout.test.ts` 的 `receiptHref` 改指 `/c/<token>/receipt`；拆頁後的 3xx 語義（成交後 `/c/<token>` → receipt、無 order 的 receipt → 購物車、token 不存在兩條都 404）不進 node 單測，由 SSR／curl 冒煙覆蓋（`redirect()`／`notFound()` 依賴 Next 請求上下文，見 spec 0008）。
 
-D-07 v2（spec 0009）再補：商品分頁 / 過濾（預設 50、上限 200、`category` / 價格 / `in_stock`、SQL 下推、首页 `limit=200`）與評論摘要（`src/domain/review-summary.ts` 純函數、REST / MCP 同摘要、注入過濾、8 工具清單）；實際測試檔數與用例數以 T3 實跑為準。
+D-07 v2（spec 0009）落地（2026-11-28）再補：商品分頁 / 過濾（預設 50、上限 200、`category` / 價格 / `in_stock`、WHERE / ORDER BY / LIMIT / COUNT 下推 SQL、首頁 `limit=200` 且 90 件全顯示）與評論摘要（`src/domain/review-summary.ts` 純函數、REST / MCP 跨入口同摘要、注入過濾、8 工具清單）；摘要統計在 domain 內聚合，不另做 SQL COUNT/SUM。實跑 **28 個測試檔 / 463 個用例**全綠。
 
 ## 13. 与决策的映射
 
@@ -232,4 +232,4 @@ D-07 v2（spec 0009）再補：商品分頁 / 過濾（預設 50、上限 200、
 3. 🔲 **部署实测**：Vercel + Turso 真实跑一次，并用外部 agent 连 MCP 走一遍。
 4. ✅ **取消订单**：`cancel_deadline` 为唯一窗口依据，领域用例 `src/domain/order-cancel.ts`（状态迁移 + 按 `order_items` 回池 + 幂等），入口 `POST /api/handoffs/[token]/cancel`，页面在 `/c/[token]/receipt`；不产生退款记录（模拟付款）。
 5. 🔲 **README / AI_WORKFLOW / SHARE**：交付文档尚未动笔。
-6. ✅ **`in_stock` 与无限库存哨兵**：2026-11-28 拍板按 `stock <> 0` 判断有货（`-1` 無限庫存哨兵算有货），`stock = 0` 为无货；不扣预留。
+6. ✅ **`in_stock` 与无限库存哨兵**：2026-11-28 拍板按 `stock <> 0` 判断有货（`-1` 無限庫存哨兵算有货），`stock = 0` 为无货；不扣预留。已落地（`contracts/product.ts` + `server/catalog.ts` 的 SQL `stock <> 0`），无待办。

@@ -34,11 +34,13 @@ pnpm start:local
 ## 测试
 
 ```bash
-pnpm test        # Vitest：测试数以实跑为准（T3 会更新为实数）
+pnpm test        # Vitest：28 个测试文件 / 463 个用例（2026-11-28 实跑）
 pnpm typecheck   # tsc --noEmit
 pnpm build       # 生产构建
 bash scripts/check-pricing-guard.sh
 ```
+
+2026-11-28 实跑：**28 个测试文件 / 463 个用例**全绿；`typecheck`、pricing guard、`build` 同轮全绿。
 
 GitHub Actions（`.github/workflows/ci.yml`）在每次 push 和 PR 上依次跑：
 
