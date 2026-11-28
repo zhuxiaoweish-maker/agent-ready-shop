@@ -1,6 +1,7 @@
 /**
  * `pnpm db:migrate` 的入口。
- * 用 jiti 直接执行 TypeScript（仓库已有的传递依赖），不额外引入 tsx/ts-node。
+ * 用 jiti 直接执行 TypeScript（已声明为显式 devDependency，pnpm 保证 .bin/jiti 可用），
+ * 不额外引入 tsx/ts-node。
  */
 
 import { getDatabase, migrate } from '../client';
