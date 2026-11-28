@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#FBFAF7;font-family:-apple-system,"PingFang SC","Noto Sans SC",sans-serif}
+  .wrap{padding:38px 44px 30px}
+  h1{font-size:25px;margin:0 0 4px;color:#212121}
+  .sub{font-size:13.5px;color:#777;margin-bottom:20px}
+  svg{display:block}
+</style>
+<div class="wrap">
+  <h1>Agent harness：模型外面那一圈「脚手架」</h1>
+  <div class="sub">harness 不是模型，也不是业务代码；它是让 agent 的行为变得可重复、可验证、可交付的那层基础设施。题目允许的 5 类元件（skill / hook / subagent / custom command / CI check）全在这圈里。</div>
+  <svg width="1150" height="590" viewBox="0 0 1150 590" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="a" markerWidth="9" markerHeight="9" refX="6.5" refY="3" orient="auto"><path d="M0,0 L0,6 L6.5,3 z" fill="#6C5C53"/></marker>
+    </defs>
+
+    <!-- 5 layer columns -->
+    <!-- 1 Context -->
+    <rect x="0" y="86" width="210" height="268" rx="6" fill="#fff" stroke="#DED7CC" stroke-width="1.2"/>
+    <text x="16" y="114" font-size="14.5" font-weight="700" fill="#212121">① 上下文</text>
+    <text x="16" y="134" font-size="11.5" fill="#8A5A00">喂给模型「该知道什么」</text>
+    <g font-size="11.5" fill="#5B6670">
+      <text x="16" y="164">· AGENTS.md 硬规则</text>
+      <text x="16" y="186">· DECISIONS.md（原需求</text>
+      <text x="16" y="202">  → 假设 → 判断 → 取舍）</text>
+      <text x="16" y="224">· specs / ADR / GLOSSARY</text>
+      <text x="16" y="246">· 会话压缩检查点</text>
+      <text x="16" y="268">· 当前工作区与状态快照</text>
+    </g>
+
+    <!-- 2 Tools -->
+    <rect x="235" y="86" width="210" height="268" rx="6" fill="#fff" stroke="#DED7CC" stroke-width="1.2"/>
+    <text x="251" y="114" font-size="14.5" font-weight="700" fill="#212121">② 工具</text>
+    <text x="251" y="134" font-size="11.5" fill="#8A5A00">让模型能作用于世界</text>
+    <g font-size="11.5" fill="#5B6670">
+      <text x="251" y="164">· MCP 8 个工具</text>
+      <text x="251" y="186">  （只读 5 + 写 3）</text>
+      <text x="251" y="208">· REST 端点</text>
+      <text x="251" y="230">· 读 / 写 / 编辑 / bash</text>
+      <text x="251" y="252">· web_fetch / web_search</text>
+      <text x="251" y="274">· 但刻意没有「成交」工具</text>
+    </g>
+
+    <!-- 3 Constraints -->
+    <rect x="470" y="74" width="210" height="292" rx="6" fill="#FFF9EE" stroke="#E8C9A0" stroke-width="1.6"/>
+    <text x="486" y="102" font-size="14.5" font-weight="700" fill="#212121">③ 约束</text>
+    <text x="486" y="122" font-size="11.5" fill="#8A5A00">把「不该发生」变成硬约束</text>
+    <g font-size="11.5" fill="#5B6670">
+      <text x="486" y="152">· 定价守衛：定价链常量</text>
+      <text x="486" y="168">  只许出现在 pricing.ts</text>
+      <text x="486" y="190" fill="#B23B2E" font-weight="700">  ★ 本題要的 harness 元件</text>
+      <text x="486" y="214">· WEB_ONLY：成交只收网页</text>
+      <text x="486" y="236">· UI 一律 Open Design 硬规则</text>
+      <text x="486" y="258">· commit 不 squash</text>
+      <text x="486" y="280">· 子 agent 写作用域不重叠</text>
+      <text x="486" y="302">· 无独立 /cart 路由、无死链</text>
+    </g>
+
+    <!-- 4 Feedback -->
+    <rect x="705" y="86" width="210" height="268" rx="6" fill="#F3F7EF" stroke="#C9D8BC" stroke-width="1.4"/>
+    <text x="721" y="114" font-size="14.5" font-weight="700" fill="#212121">④ 反馈</text>
+    <text x="721" y="134" font-size="11.5" fill="#3F6B2E">让 agent 自己知道「对不对」</text>
+    <g font-size="11.5" fill="#5B6670">
+      <text x="721" y="164">· CI 5 道门（每次 push）</text>
+      <text x="721" y="186">· 463 个测试</text>
+      <text x="721" y="208">· typecheck / build</text>
+      <text x="721" y="230">· 跨入口同價（REST = MCP）</text>
+      <text x="721" y="252">· 78 次 CI run 的反馈</text>
+      <text x="721" y="274">· Lint / guard 的退出码</text>
+    </g>
+
+    <!-- 5 Orchestration -->
+    <rect x="940" y="86" width="210" height="268" rx="6" fill="#fff" stroke="#DED7CC" stroke-width="1.2"/>
+    <text x="956" y="114" font-size="14.5" font-weight="700" fill="#212121">⑤ 编排</text>
+    <text x="956" y="134" font-size="11.5" fill="#8A5A00">让多个 agent / 步骤协作</text>
+    <g font-size="11.5" fill="#5B6670">
+      <text x="956" y="164">· 61 次 subagent 调用</text>
+      <text x="956" y="186">· Lead 拆任务 + 复核</text>
+      <text x="956" y="208">· 并行波次（写域不重叠）</text>
+      <text x="956" y="230">· 子 agent 自己跑 gates</text>
+      <text x="956" y="252">· 不让子 agent push</text>
+      <text x="956" y="274">· skill / hook 按需接入</text>
+    </g>
+
+    <!-- arrows between columns -->
+    <line x1="210" y1="200" x2="229" y2="200" stroke="#6C5C53" stroke-width="1.2" marker-end="url(#a)"/>
+    <line x1="445" y1="200" x2="464" y2="200" stroke="#6C5C53" stroke-width="1.2" marker-end="url(#a)"/>
+    <line x1="680" y1="200" x2="699" y2="200" stroke="#6C5C53" stroke-width="1.2" marker-end="url(#a)"/>
+    <line x1="915" y1="200" x2="934" y2="200" stroke="#6C5C53" stroke-width="1.2" marker-end="url(#a)"/>
+
+    <!-- criteria strip -->
+    <rect x="0" y="394" width="1150" height="180" rx="6" fill="#FBFAF7" stroke="#E4DED4" stroke-width="1" stroke-dasharray="3 3"/>
+    <text x="18" y="420" font-size="12.5" font-weight="700" fill="#212121">什么样的东西才算「一个 harness 元件」（四条同时成立）</text>
+    <g font-size="12" fill="#5B6670">
+      <text x="18" y="446">① 在模型 / 业务代码之外自动生效：不需要 agent 记得去做（CI 每次 push 都跑，不靠自觉）。</text>
+      <text x="18" y="468">② 有明确的失败语义：红 / 绿、拒绝 / 放行、exit 1 / 0，能挡住下一步。</text>
+      <text x="18" y="490">③ 被真实使用过，且有效果可核对：运行次数、抓到过什么、改过几版。</text>
+      <text x="18" y="512">④ 有版本史可审计：改版留在 git 历史里，评审能顺着 commit 看它怎么长大。</text>
+      <text x="18" y="540" fill="#8A5A00" font-weight="700">定价守衛四条全中：第 ① ② 条来自 CI 自动执行；第 ③ 条 = 78 次 CI + 31 次本地 + 真实拦下 1 次；第 ④ 条 = v1 0c71e92 → v2 37cb6a1。</text>
+      <text x="18" y="562" fill="#5B6670">它不参与算钱，只负责「算钱这件事只能发生在一个地方」——这正是 harness 与业务代码的区别。</text>
+    </g>
+  </svg>
+</div>
