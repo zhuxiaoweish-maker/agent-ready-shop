@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<style>
+  html,body{margin:0;background:#FBFAF7;font-family:-apple-system,"PingFang SC","Noto Sans SC",sans-serif}
+  .wrap{padding:38px 44px 30px}
+  h1{font-size:25px;margin:0 0 4px;color:#212121}
+  .sub{font-size:13.5px;color:#777;margin-bottom:20px}
+  svg{display:block}
+</style>
+<div class="wrap">
+  <h1>成交之后：购物车页与收据页（现在 → 目标）</h1>
+  <div class="sub">两页已经拆开，但成交后的购物车页仍 307 去收据页，页头购物车也把人送回收据。目标：成交后购物车 = 已清空说明页，收据页只由「查看订单收据」进入。</div>
+  <svg width="1150" height="648" viewBox="0 0 1150 648" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="a" markerWidth="9" markerHeight="9" refX="6.5" refY="3" orient="auto"><path d="M0,0 L0,6 L6.5,3 z" fill="#6C5C53"/></marker>
+      <marker id="ar" markerWidth="9" markerHeight="9" refX="6.5" refY="3" orient="auto"><path d="M0,0 L0,6 L6.5,3 z" fill="#C0392B"/></marker>
+      <marker id="ag" markerWidth="9" markerHeight="9" refX="6.5" refY="3" orient="auto"><path d="M0,0 L0,6 L6.5,3 z" fill="#527036"/></marker>
+      <marker id="ao" markerWidth="9" markerHeight="9" refX="6.5" refY="3" orient="auto"><path d="M0,0 L0,6 L6.5,3 z" fill="#D08A1A"/></marker>
+    </defs>
+
+    <!-- ══ A. 现在 ══ -->
+    <text x="0" y="42" font-size="15" font-weight="700" fill="#B23B2E">现在：成交后，点页头购物车只会再看到收据页</text>
+
+    <rect x="0" y="58" width="204" height="104" rx="6" fill="#fff" stroke="#DED7CC" stroke-width="1.2"/>
+    <text x="16" y="84" font-size="14.5" fill="#212121">完成订单</text>
+    <text x="16" y="106" font-size="12" fill="#6C5C53">checkout 点「确认付款」</text>
+    <text x="16" y="126" font-size="12" fill="#7C8894">订单成立，收据页独立存在</text>
+    <text x="16" y="146" font-size="12" fill="#A08150">/c/&lt;token&gt;/receipt</text>
+
+    <rect x="274" y="58" width="216" height="104" rx="6" fill="#fff" stroke="#E8C9A0" stroke-width="1.4"/>
+    <text x="290" y="84" font-size="14.5" fill="#212121">购物车页</text>
+    <text x="290" y="106" font-size="12" fill="#7C8894">/c/&lt;token&gt;</text>
+    <text x="290" y="128" font-size="12.5" fill="#8A5A00">成交后 → 307 重定向</text>
+    <text x="290" y="148" font-size="12" fill="#7C8894">不再渲染任何购物车状态</text>
+
+    <rect x="564" y="58" width="224" height="104" rx="6" fill="#fff" stroke="#DED7CC" stroke-width="1.2"/>
+    <text x="580" y="84" font-size="14.5" fill="#212121">收据页（订单完成页）</text>
+    <text x="580" y="106" font-size="12" fill="#7C8894">/c/&lt;token&gt;/receipt</text>
+    <text x="580" y="128" font-size="12" fill="#6C5C53">页头购物车：角标 2（订单件数）</text>
+    <text x="580" y="148" font-size="12" fill="#6C5C53">href 又指回 /c/&lt;token&gt;</text>
+
+    <rect x="868" y="46" width="282" height="128" rx="6" fill="#FFF4F1" stroke="#F0B9AE" stroke-width="1.2"/>
+    <text x="884" y="70" font-size="12.5" font-weight="700" fill="#B23B2E">问题所在</text>
+    <g font-size="11.5" fill="#5B6670">
+      <text x="884" y="92">· 点购物车 → 307 → 又回到收据页</text>
+      <text x="884" y="112">· 购物车「已清空」在 UI 上没有出口</text>
+      <text x="884" y="132">· 数据层：Cart 还是 converted，</text>
+      <text x="884" y="150">  cart_items 也还在 → 角标仍算得到 2</text>
+    </g>
+
+    <line x1="204" y1="110" x2="268" y2="110" stroke="#6C5C53" stroke-width="1.3" marker-end="url(#a)"/>
+    <line x1="490" y1="110" x2="558" y2="110" stroke="#C0392B" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="524" y="100" font-size="11.5" fill="#B23B2E" text-anchor="middle">307</text>
+    <path d="M 676 162 C 676 196, 382 196, 382 168" fill="none" stroke="#C0392B" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+    <text x="529" y="212" font-size="11.5" fill="#B23B2E" text-anchor="middle">点页头购物车（角标 2）→ 又被 307 送回同一张收据</text>
+
+    <!-- ══ B. 目标 ══ -->
+    <text x="0" y="278" font-size="15" font-weight="700" fill="#3F6B2E">目标：成交即清空购物车；收据页独立，靠购物车页的入口进入</text>
+
+    <rect x="0" y="294" width="204" height="104" rx="6" fill="#fff" stroke="#DED7CC" stroke-width="1.2"/>
+    <text x="16" y="320" font-size="14.5" fill="#212121">完成订单</text>
+    <text x="16" y="342" font-size="12" fill="#6C5C53">checkout 点「确认付款」</text>
+    <text x="16" y="362" font-size="12" fill="#7C8894">直接落到收据页（不经过购物车页）</text>
+
+    <rect x="274" y="294" width="216" height="104" rx="6" fill="#fff" stroke="#DED7CC" stroke-width="1.2"/>
+    <text x="290" y="320" font-size="14.5" fill="#212121">收据页（不变）</text>
+    <text x="290" y="342" font-size="12" fill="#7C8894">/c/&lt;token&gt;/receipt</text>
+    <text x="290" y="364" font-size="12" fill="#6C5C53">页头购物车：无角标，可点</text>
+    <text x="290" y="384" font-size="12" fill="#6C5C53">金额 / 商品 / 个资快照全不动</text>
+
+    <rect x="564" y="294" width="224" height="104" rx="6" fill="#F3F7EF" stroke="#C9D8BC" stroke-width="1.4"/>
+    <text x="580" y="320" font-size="14.5" fill="#212121">购物车页 = 已清空说明</text>
+    <text x="580" y="342" font-size="12" fill="#7C8894">/c/&lt;token&gt; · 200（不再 3xx）</text>
+    <text x="580" y="364" font-size="12" fill="#527036">「订单已完成，购物车已清空」</text>
+    <text x="580" y="384" font-size="12" fill="#527036">CTA：查看订单收据 → /receipt</text>
+
+    <rect x="868" y="282" width="282" height="128" rx="6" fill="#F4F8EF" stroke="#C9D8BC" stroke-width="1.2"/>
+    <text x="884" y="306" font-size="12.5" font-weight="700" fill="#3F6B2E">统一成同一个事实</text>
+    <g font-size="11.5" fill="#5B6670">
+      <text x="884" y="328">· 知道 token（有车）→ 图标一律可点</text>
+      <text x="884" y="348">· 0 件 → 无角标，不再 aria-disabled</text>
+      <text x="884" y="368">· Cart DTO：converted → items 为空</text>
+      <text x="884" y="388">· 列表页 / 详情页角标同样归 0</text>
+    </g>
+
+    <line x1="204" y1="346" x2="268" y2="346" stroke="#527036" stroke-width="1.5" marker-end="url(#ag)"/>
+    <line x1="490" y1="330" x2="558" y2="330" stroke="#527036" stroke-width="1.5" marker-end="url(#ag)"/>
+    <text x="524" y="320" font-size="11.5" fill="#3F6B2E" text-anchor="middle">点购物车（0 件可点）</text>
+    <path d="M 676 398 C 676 432, 382 432, 382 404" fill="none" stroke="#527036" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ag)"/>
+    <text x="529" y="448" font-size="11.5" fill="#3F6B2E" text-anchor="middle">「查看订单收据」→ 回到同一条收据 URL（永久可用的入口）</text>
+
+    <!-- ══ C. 不变的部分 ══ -->
+    <rect x="0" y="478" width="1150" height="150" rx="6" fill="#FBFAF7" stroke="#E4DED4" stroke-width="1" stroke-dasharray="3 3"/>
+    <text x="18" y="502" font-size="12.5" font-weight="700" fill="#212121">这轮不改的东西（上一轮已经验收过的）</text>
+    <g font-size="12" fill="#5B6670">
+      <text x="18" y="528">· 永久链接承诺：/c/&lt;token&gt; 永不 404；成交后它仍然打开，只是画的是「已清空」而不是收据。</text>
+      <text x="18" y="550">· 收据页还是独立 URL（/c/&lt;token&gt;/receipt），成交后 checkout 仍然直接跳这里，不做成功页轮播。</text>
+      <text x="18" y="572">· 金额与商品仍只取 order 的成交快照；取消订单（30 分钟窗口）仍只在收据页，不能取消已取消的单。</text>
+      <text x="18" y="594">· 成交入口仍只有 WEB_ONLY 的 confirm；MCP 仍 8 个工具、没有成交工具；REST 契约不变。</text>
+      <text x="18" y="616" fill="#8A5A00">· 数据库里的 cart_items 保留做审计，但 Cart DTO 对已成交车一律回空 items（REST / MCP / 页面同一个人事实）。</text>
+    </g>
+  </svg>
+</div>
