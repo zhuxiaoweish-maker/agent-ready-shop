@@ -14,7 +14,7 @@
  */
 
 import type { AvailabilityItemDto } from '../../contracts/availability';
-import type { ProductDto } from '../../contracts/product';
+import { MAX_PRODUCT_LIMIT, type ProductDto } from '../../contracts/product';
 import { PRICING_THRESHOLDS } from '../../domain/pricing';
 import { formatTWD } from '../../lib/money';
 import { classifyProductAvailability } from './availability';
@@ -125,6 +125,15 @@ export const CATALOG_COPY = {
 
 /** 列表页表单锚点（与 `STORE_SHELL_HREFS.search` 的 `/#search` 对应）。 */
 export const CATALOG_SEARCH_ANCHOR_ID = 'search';
+
+/**
+ * 首页一次渲染的商品上限。
+ *
+ * 搜索默认只回 50 件（D-07 v2），首页要显式给一个上限才能继续显示完整目录；
+ * 这里复用入口契约的 200，不另写一个魔数。目录超过 200 件时首页会截断，
+ * 长期解是真正的列表分页 / 批次可售量，不在本轮（spec 0009 §1.4）。
+ */
+export const HOME_CATALOG_LIMIT = MAX_PRODUCT_LIMIT;
 
 /** 商品卡目标路由；详情页由后续 ticket 落地。 */
 export function productHref(productId: string): string {
