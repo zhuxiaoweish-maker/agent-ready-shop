@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>需求拷问证据 0001 — /grill-with-docs</title>
+<style>
+  :root {
+    --orange: #FF9E1B;
+    --brown: #6C5C53;
+    --paper: #F9F8F4;
+    --ink: #2B2420;
+    --line: #E7DFD5;
+    --muted: #8A7B70;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    width: 1600px; height: 1100px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    width: 1600px; height: 1100px;
+    padding: 30px 40px 22px;
+    display: flex; flex-direction: column;
+    background:
+      radial-gradient(900px 420px at 8% -10%, rgba(255,158,27,.10), transparent 70%),
+      radial-gradient(700px 380px at 98% 105%, rgba(108,92,83,.08), transparent 70%),
+      var(--paper);
+    overflow: hidden;
+  }
+
+  /* ---------- header ---------- */
+  header {
+    height: 86px; flex: 0 0 86px;
+    display: flex; align-items: flex-start; justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 16px;
+  }
+  .kicker {
+    display: flex; align-items: center; gap: 9px;
+    font-size: 11px; font-weight: 700; letter-spacing: .18em;
+    color: var(--brown); text-transform: uppercase;
+    margin-bottom: 7px;
+  }
+  .kicker i {
+    display: inline-block; width: 8px; height: 8px;
+    background: var(--orange); border-radius: 2px;
+  }
+  h1 {
+    margin: 0; font-size: 27px; line-height: 1.2; font-weight: 700;
+    letter-spacing: .01em; color: #2B2420;
+  }
+  h1 span { color: var(--brown); font-weight: 500; }
+  .head-right {
+    display: flex; flex-direction: column; align-items: flex-end; gap: 7px;
+    padding-top: 2px;
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 11px; font-weight: 600; color: var(--brown);
+    background: #fff; border: 1px solid var(--line);
+    padding: 6px 10px; border-radius: 999px;
+  }
+  .badge b { color: var(--orange); font-size: 12px; }
+  .meta-line {
+    font-family: "SF Mono", "Menlo", "Monaco", "Courier New", monospace;
+    font-size: 10.5px; color: var(--muted); letter-spacing: .02em;
+  }
+
+  /* ---------- layout ---------- */
+  main {
+    flex: 1 1 auto; min-height: 0;
+    display: grid; grid-template-columns: 1.135fr 1fr;
+    gap: 22px; margin-top: 18px;
+  }
+  .panel { height: 100%; min-height: 0; border-radius: 14px; overflow: hidden; }
+
+  /* ---------- terminal ---------- */
+  .terminal {
+    background: #1E1A17;
+    border: 1px solid #332C27;
+    box-shadow: 0 16px 34px rgba(43,36,32,.20), 0 2px 0 rgba(255,255,255,.04) inset;
+    display: flex; flex-direction: column;
+  }
+  .term-bar {
+    flex: 0 0 54px; height: 54px;
+    background: linear-gradient(180deg, #2C2621, #26211D);
+    border-bottom: 1px solid #3A322C;
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 18px;
+  }
+  .dots { display: flex; gap: 6px; margin-right: 4px; }
+  .dots i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+  .dots i:nth-child(1) { background: #FF9E1B; }
+  .dots i:nth-child(2) { background: #6C5C53; }
+  .dots i:nth-child(3) { background: #8F7F73; }
+  .term-title {
+    font-family: "SF Mono", "Menlo", "Monaco", "Courier New", monospace;
+    font-size: 11.5px; color: #D8CCC2; letter-spacing: .01em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .term-title b { color: #FFB44F; font-weight: 600; }
+  .term-right {
+    margin-left: auto; font-family: "SF Mono", "Menlo", "Monaco", monospace;
+    font-size: 9.5px; letter-spacing: .12em; color: #8E7E72; text-transform: uppercase;
+  }
+  .term-body {
+    flex: 1 1 auto; min-height: 0;
+    padding: 15px 22px 13px;
+    display: flex; flex-direction: column;
+    font-family: "SF Mono", "Menlo", "Monaco", "Courier New", monospace;
+    color: #EDE5DC;
+  }
+  .prompt {
+    font-size: 11px; line-height: 1.5; color: #B7A79A;
+    padding-bottom: 11px; margin-bottom: 12px;
+    border-bottom: 1px dashed #4B4038;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .prompt .caret { color: #FF9E1B; font-weight: 700; }
+  .prompt .cmd { color: #FFC470; }
+  .excerpt { padding: 0; margin-bottom: 0; border-bottom: 0; }
+  .excerpt + .excerpt { border-top: 1px dashed #3E342D; padding-top: 16px; }
+  .excerpts {
+    flex: 1 1 auto; min-height: 0;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 3px 0 2px;
+  }
+  .excerpts .excerpt { margin-bottom: 0; }
+  .excerpt:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+  .excerpt-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .tag {
+    display: inline-flex; align-items: center; gap: 7px;
+    font-size: 9.5px; letter-spacing: .13em; text-transform: uppercase;
+    color: #FF9E1B; font-weight: 700;
+  }
+  .tag::before { content: ""; width: 14px; height: 1px; background: #FF9E1B; display: block; }
+  .turn-label { font-size: 9.5px; color: #9C8B7E; letter-spacing: .06em; }
+  .excerpt p {
+    margin: 0 0 4px; font-size: 12.3px; line-height: 1.6;
+    color: #E9E1D8; white-space: pre-wrap; word-break: break-word;
+  }
+  .excerpt p:last-child { margin-bottom: 0; }
+  .excerpt .dim { color: #B5A699; }
+  .excerpt .hl { color: #FFC470; }
+  .excerpt .user { color: #9FD3B6; }
+  .term-foot {
+    margin-top: auto; padding-top: 10px; border-top: 1px solid #3A302A;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 9.5px; letter-spacing: .05em; color: #8E7E72;
+  }
+  .term-foot b { color: #D9CCC1; font-weight: 500; }
+
+  /* ---------- document ---------- */
+  .doc {
+    background: #FFFFFF;
+    border: 1px solid var(--line);
+    box-shadow: 0 16px 34px rgba(43,36,32,.08);
+    display: flex; flex-direction: column;
+    padding: 20px 25px 15px;
+  }
+  .doc-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    border-bottom: 2px solid #2B2420; padding-bottom: 10px; margin-bottom: 12px;
+  }
+  .doc-kicker {
+    font-size: 9.5px; font-weight: 700; letter-spacing: .17em;
+    color: var(--orange); text-transform: uppercase; margin-bottom: 4px;
+  }
+  .doc h2 { margin: 0; font-size: 18px; line-height: 1.25; font-weight: 700; }
+  .doc-head .stamp {
+    font-family: "SF Mono", "Menlo", "Monaco", monospace;
+    font-size: 9px; color: var(--muted); text-align: right; line-height: 1.5;
+    padding-top: 3px;
+  }
+  .doc-section { margin-bottom: 12px; }
+  .file-row {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 5px;
+  }
+  .file-chip {
+    font-family: "SF Mono", "Menlo", "Monaco", monospace;
+    font-size: 9.5px; color: var(--brown); background: #F4EFE7;
+    border: 1px solid #E9E0D4; border-radius: 4px; padding: 2px 6px;
+    white-space: nowrap;
+  }
+  .file-note { font-size: 9.5px; color: var(--muted); }
+  .gloss-term {
+    font-size: 11px; font-weight: 700; color: var(--orange);
+    letter-spacing: .02em; margin: 2px 0 2px;
+  }
+  .gloss-body { font-size: 11.9px; line-height: 1.58; color: #3A312B; margin: 0; }
+  .gloss-body code, .mono { font-family: "SF Mono", "Menlo", "Monaco", monospace; font-size: 10.6px; color: var(--brown); }
+  .avoid { font-size: 9.6px; color: var(--muted); margin: 3px 0 0; font-style: italic; }
+  .gloss-item { padding-bottom: 7px; margin-bottom: 7px; border-bottom: 1px dotted #E7DFD5; }
+  .gloss-item:last-child { padding-bottom: 0; margin-bottom: 0; border-bottom: 0; }
+  .yaml {
+    margin: 2px 0 5px; padding: 8px 10px;
+    background: #FBF8F2; border-left: 3px solid var(--orange);
+    border-radius: 0 5px 5px 0;
+    font-family: "SF Mono", "Menlo", "Monaco", "Courier New", monospace;
+    font-size: 10.2px; line-height: 1.5; color: #3A312B;
+    white-space: pre;
+  }
+  .ps-label {
+    font-size: 9.5px; font-weight: 700; letter-spacing: .1em; color: var(--brown);
+    text-transform: uppercase; margin: 5px 0 3px;
+  }
+  .ps { margin: 0; font-size: 11.7px; line-height: 1.58; color: #3A312B; }
+  .solution {
+    margin: 7px 0 0; padding: 7px 9px;
+    background: #FBF8F2; border-left: 3px solid var(--orange);
+    font-size: 11.2px; line-height: 1.55; color: #3A312B;
+  }
+  .solution b { color: var(--brown); }
+  .dec-list { display: flex; flex-direction: column; gap: 5px; }
+  .dec {
+    display: flex; gap: 9px; align-items: baseline;
+    border-bottom: 1px dotted #E7DFD5; padding-bottom: 5px;
+  }
+  .dec:last-child { border-bottom: 0; padding-bottom: 0; }
+  .dec-no {
+    flex: 0 0 34px; font-family: "SF Mono", "Menlo", "Monaco", monospace;
+    font-size: 10px; font-weight: 700; color: var(--orange); letter-spacing: .02em;
+  }
+  .dec-title { font-size: 11.1px; line-height: 1.45; color: #2B2420; font-weight: 600; }
+  .dec-title small { display: block; font-size: 9.5px; color: var(--muted); font-weight: 400; margin-top: 1px; }
+  .doc-foot {
+    margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: "SF Mono", "Menlo", "Monaco", monospace;
+    font-size: 9px; color: var(--muted); letter-spacing: .02em;
+  }
+  .doc-foot b { color: var(--brown); font-weight: 600; }
+
+  /* ---------- page footer ---------- */
+  footer {
+    flex: 0 0 42px; height: 42px;
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 16px; padding-top: 8px;
+    font-size: 9.1px; line-height: 1.45; color: var(--muted);
+    letter-spacing: .01em;
+  }
+  footer .foot-lines { min-width: 0; }
+  footer .left { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  footer b { color: var(--brown); font-weight: 600; }
+  footer .right { white-space: nowrap; color: #9A8B7F; }
+  footer .right i { color: var(--orange); font-style: normal; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div>
+      <div class="kicker"><i></i>AI Workflow / Evidence 0001</div>
+      <h1>需求拷问：把一份「故意含糊」的 take-home <span>问成可执行规格</span></h1>
+    </div>
+    <div class="head-right">
+      <div class="badge"><b>●</b> DSH Desktop · 会话存档可复核</div>
+      <div class="meta-line">2026-11-27 09:17 (+08:00) &nbsp;/&nbsp; Turn 2–22 · 12 轮拍板</div>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT: terminal -->
+    <section class="panel terminal">
+      <div class="term-bar">
+        <div class="dots"><i></i><i></i><i></i></div>
+        <div class="term-title"><b>/grill-with-docs</b> · 2026-11-27 09:17 · DSH session 0a48180a</div>
+        <div class="term-right">transcript / live</div>
+      </div>
+
+      <div class="term-body">
+        <div class="prompt"><span class="caret">$</span> <span class="cmd">/grill-with-docs</span> https://shepherdtech.notion.site/Sr-Frontend-Engineer-Home-Quiz-… 跟我梳理下这个需求</div>
+
+        <div class="excerpts">
+        <div class="excerpt">
+          <div class="excerpt-head">
+            <span class="tag">需求 3 vs 需求 9</span>
+            <span class="turn-label">Turn 2 · Assistant</span>
+          </div>
+          <p>需求 3：AI 助理建立购物车后，<span class="hl">应该直接帮顾客完成下单，不需要顾客再操作</span>。</p>
+          <p>需求 9：客服最常收到的投诉是“<span class="hl">我没有要买这个</span>”。所有订单都必须让顾客清楚知道自己买了什么。</p>
+          <p>这两条是正面冲突的：3 要求把顾客从确认环节里拿掉，9 说拿掉的正是出问题的那一环。</p>
+          <p><span class="dim">B. 一键确认（我推荐）：agent 下单产生待确认订单（pending），同时返回一条单链接，顾客点一下即成交；无需登录、无需填地址付款；未在 TTL 内确认则自动取消并释放库存。</span></p>
+          <p>代价必须写进 DECISIONS：我们<span class="hl">字面违反了需求 3</span>。</p>
+        </div>
+
+        <div class="excerpt">
+          <div class="excerpt-head">
+            <span class="tag">需求 5 vs 需求 6</span>
+            <span class="turn-label">Turn 4 · User → Assistant</span>
+          </div>
+          <p><span class="user">需求5说，链接要永久有效。</span></p>
+          <p>如果“永久有效”= <span class="hl">永久能成交</span>，那需求 6 就直接违反需求 5——24 小时后库存都还回去了，链接怎么还能成交？</p>
+          <p>两条需求不可能同时成立。所以 PM 说的“永久有效”只可能是另一个意思：<span class="hl">链接永久可达</span>。</p>
+          <p><span class="dim">可达性（reachability）：URL 永不 404，任何时候打开都有东西给你看 → 永久，且应该永久</span></p>
+          <p><span class="dim">效力（validity）：打开就一定能按原价原库存成交 → 不能，否则等于无限期冻结库存与价格</span></p>
+          <p>TTL 挪到报价上：报价默认 30 分钟有效（对应需求 10 的“附上查询时间”）。</p>
+        </div>
+
+        <div class="excerpt">
+          <div class="excerpt-head">
+            <span class="tag">MCP 成交工具 vs D-01</span>
+            <span class="turn-label">Turn 15 · User + Assistant → Turn 16 · User</span>
+          </div>
+          <p><span class="user">不要给成交工具，需求里面明确提了，Agent是可以直接下单的。</span></p>
+          <p>这和我们上一轮已经定下的 <span class="hl">D-01 直接冲突</span>。你在第二题选了 B′（人工一键确认），我据此写了 ADR 0002「成交前必须有人的一次确认」。</p>
+          <p>现在若要有成交工具，那条 ADR 就作废了。不是小改动——cart/order 状态机、永久链接的用途（从“确认门”变成“收据 + 撤销入口”）、D-02 的叙述全都要跟着改。</p>
+          <p><span class="user">那暂时成交工具先不做吧，先按那个薄工具先做，然后把这个问题先记录一下，就是需求里面要求是可以直接下单，但目前的实现还不是，就后面我还会再优化一下的。</span></p>
+        </div>
+        </div>
+
+        <div class="term-foot">
+          <span><b>12</b> 轮拍板 &nbsp;·&nbsp; <b>1</b> 份 spec（/to-spec）&nbsp;·&nbsp; <b>10</b> 条决策 &nbsp;·&nbsp; <b>8</b> 份 ADR</span>
+          <span>raw /tmp/session-0a48-turns.md</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: generated docs -->
+    <section class="panel doc">
+      <div class="doc-head">
+        <div>
+          <div class="doc-kicker">Generated artifacts</div>
+          <h2>生成的 Spec / Glossary（节录）</h2>
+        </div>
+        <div class="stamp">repo: agent-ready-shop<br>2026-11-27</div>
+      </div>
+
+      <div class="doc-section">
+        <div class="file-row"><span class="file-chip">GLOSSARY.md</span><span class="file-note">术语表 · 拷问中逐条落盘</span></div>
+        <div class="gloss-item">
+          <div class="gloss-term">Handoff Link</div>
+          <p class="gloss-body">指向某个 Cart 的、免登录且永久可达的 URL，路径为 <code>/c/&lt;token&gt;</code>。成交前是购物车页；成交后 3xx 到 <code>/c/&lt;token&gt;/receipt</code> 收据页。永久指可达性（URL 永不 404），不指成交效力。</p>
+          <p class="avoid">Avoid: checkout link、magic link、confirm link、deep link</p>
+        </div>
+        <div class="gloss-item">
+          <div class="gloss-term">Quote</div>
+          <p class="gloss-body">某一时刻针对某个 Cart 算出的价格与可售量快照，带查询时间与有效期。成交必须基于未过期的 Quote。</p>
+          <p class="avoid">Avoid: price、total、estimate</p>
+        </div>
+        <div class="gloss-item">
+          <div class="gloss-term">Reservation</div>
+          <p class="gloss-body">为某个 Cart 保留的库存数量及其有效期。有效期内该数量不计入可售量，成交时转为实扣。</p>
+          <p class="avoid">Avoid: hold、lock、block</p>
+        </div>
+      </div>
+
+      <div class="doc-section">
+        <div class="file-row"><span class="file-chip">docs/specs/0001-storefront-ui.md</span><span class="file-note">/to-spec 产出</span></div>
+        <div class="yaml">---
+id: 0001
+slug: storefront-ui
+title: 店面四页：商品列表、商品详情、购物车页、下单页
+status: ready
+created: 2026-11-27
+---</div>
+        <div class="ps-label">Problem Statement · 第一段</div>
+        <p class="ps">这家虚构商店现在只有 API，没有门面。</p>
+        <div class="ps-label" style="margin-top:8px;">Solution / Implementation Decisions · 节录</div>
+        <div class="solution">给商店装上人用的门面，同一份 <code>quote()</code> 出来的金额，零前端计算。<b>核对与成交是两页，不是一页</b>（D-11）：<code>/c/&lt;token&gt;</code> 只做核对，<code>/c/&lt;token&gt;/checkout</code> 只做成交。</div>
+      </div>
+
+      <div class="doc-section">
+        <div class="file-row"><span class="file-chip">DECISIONS.md</span><span class="file-note">D-01 / D-03 / D-09</span></div>
+        <div class="dec-list">
+          <div class="dec"><div class="dec-no">D-01</div><div class="dec-title">需求 3：不做「不需要顾客再操作」的自动下单<small>人点一次 Handoff Link 才成交；字面违反需求 3</small></div></div>
+          <div class="dec"><div class="dec-no">D-03</div><div class="dec-title">需求 6：建车即硬预留 24 小时（刻意照做，风险已知）<small>v1 照字面；库存 DoS 与 v2 分层方案已登记</small></div></div>
+          <div class="dec"><div class="dec-no">D-09</div><div class="dec-title">需求 3 的落差：v1 不提供成交工具<small>七工具无成交能力；v2 用开关 + place_order 打开</small></div></div>
+        </div>
+      </div>
+
+      <div class="doc-foot">
+        <span>ADR 0001–0008 同期落盘</span>
+        <span><b>GLOSSARY</b> → <b>SPEC</b> → <b>DECISIONS</b> → <b>ADR</b></span>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="foot-lines">
+      <div class="left">来源：DSH Desktop 会话存档 <b>session-0a48180a-8084-4ca9-b2b2-ad3a0c6b0012</b> &nbsp;·&nbsp; 原始 transcript <b>session.v4.jsonl.zstd</b>（约 10 MB）</div>
+      <div class="left">文件：<b>docs/ai-workflow/grilling-record-0001.md</b> &nbsp;·&nbsp; <b>docs/ai-workflow/transcripts/grill-with-docs-0001.md</b> &nbsp;·&nbsp; <b>grilling-evidence.html / .png</b></div>
+    </div>
+    <div class="right"><i>真实会话逐字摘录</i> · 未改写语义 · 2026-11-27</div>
+  </footer>
+
+</div>
+</body>
+</html>
