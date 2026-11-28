@@ -357,12 +357,18 @@ Production URL: https://agent-ready-shop.netlify.app
 | `GET /c/<token>` | `200`；`x-robots-tag: noindex, nofollow`、`referrer-policy: no-referrer`、`cache-control: no-store`；`aria-label="購物車，共 1 件商品"` |
 | `GET /c/<token>/checkout` | `200`；同上安全头；HTML 含商品图 CDN URL |
 | `POST /api/handoffs/<token>/confirm`（`Origin`/`Referer`/`Sec-Fetch-Site: same-origin`） | `201`，`created: true`，订单 `confirmed`，商品行带 `image_url` 快照 |
-| 收据 `GET /c/<token>` | `200`，含「模擬付款，不會真實扣款」 |
+| 成交后 `GET /c/<token>` | `307`，`Location: .../c/<token>/receipt`（D-28：不再原地渲染收据） |
+| 收据 `GET /c/<token>/receipt` | `200`，含「模擬付款，不會真實扣款」；安全头同上 |
 | `GET /api/handoffs/<token>` | `200`，`order.status=confirmed` |
 | MCP `initialize` | `200`，`protocolVersion=2025-06-18` |
 | MCP `tools/list` | **恰好 7 个**：`search_products`、`get_product`、`check_availability`、`get_reviews`、`create_cart`、`get_cart`、`update_cart`；无成交工具 |
 | MCP `search_products`（`q:"貓"`） | `200`，`total=62` |
 | MCP `create_cart`（P001×1） | `200`，`created_channel=agent`，`agent_discount=18`，`total=331`（`floor((249+100)×95/100)`，AI 95 折含运费） |
+
+> D-28 / spec 0008（2026-11-28）：成交后的收据改在 `/c/<token>/receipt`。上表的
+> 「成交后 `GET /c/<token>`」与「收据」两行是拆分后的验收口径，重新部署后要按这两行
+> 重跑；其余各行是 2026-11-28 的线上实测（拆分前的构建，成交后仍是同一条
+> `/c/<token>` 渲染收据）。
 
 金额锚点：网页建车 P001×1 是 `249 / 0 / −100 / 0 / 349`；agent 渠道同一行
 商品是 `249 / 0 / −100 / 18 / 331`，差额就是 95 折，符合 `pricing.ts` 的
@@ -646,13 +652,18 @@ curl -sS -X POST "$BASE/api/handoffs/$TOKEN/confirm" \
 `pricing.total=349`。
 
 ```bash
-curl -sS "$BASE/c/$TOKEN" -o /tmp/receipt.html
+# 成交后旧链接应 3xx 到收据页（不直接回收据 HTML）
+curl -sSI "$BASE/c/$TOKEN" | grep -iE '^(HTTP|location)'
+# 收据页本体
+curl -sS "$BASE/c/$TOKEN/receipt" -o /tmp/receipt.html
 grep -c '訂購總額' /tmp/receipt.html   # 1
 grep -c '模擬付款' /tmp/receipt.html   # 1
 ```
 
-收据页 `HTTP 200`，同时仍带 `X-Robots-Tag: noindex, nofollow`、
-`Referrer-Policy: no-referrer`、`Cache-Control: ... no-store ...`。
+`/c/<token>` 回 `307` + `Location: .../c/<token>/receipt`；收据页 `HTTP 200`，
+同时仍带 `X-Robots-Tag: noindex, nofollow`、`Referrer-Policy: no-referrer`、
+`Cache-Control: ... no-store ...`。本节其余 curl 与实测是拆分前旧构建的记录；
+D-28 / spec 0008 之后按上面两条 URL 验收。
 
 ### 7.4 远程 MCP（官方 SDK）
 

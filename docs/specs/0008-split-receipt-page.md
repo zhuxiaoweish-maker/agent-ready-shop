@@ -20,6 +20,8 @@ depends_on:
 
 ## 背景與回饋原文
 
+> 註：以下語境與「現狀」描述的是實作前的狀態；D-28 已落地，落地事實見〈實現後記〉。
+
 使用者原話（2026-11-28）：
 
 > 「购物车和订单结账之后已完成这个页面，不应该合到一起，要拆开来做。」
@@ -39,7 +41,7 @@ depends_on:
 - **`src/app/c/[token]/cancel-order.tsx`**：收據態的取消島，端點是 `POST /api/handoffs/<token>/cancel`；成功後 `router.refresh()` 由伺服器重渲染同一頁成「已取消」收據。
 - **`next.config.ts`**：`/c/:path*` 統一掛 `X-Robots-Tag: noindex, nofollow`、`Referrer-Policy: no-referrer`、`Cache-Control: no-store`，`/checkout` 子路由已被覆蓋。
 - **原型**：`docs/prototypes/storefront/storefront-v3.html` 把購物車與收據標成「P3 購物車 + 收據（同一個網址）」（:809），但收據本身是獨立一屏：獨立 `.receipt` 樣式、`route: 'receipt'`、`document.title = 'SHEPHERD｜收據'`。視覺上沒有「合在一起」的版面，合在一起的只有 URL。
-- **既有文檔中的同 URL 描述**（本輪不逐一改寫，T2 同步）：`docs/api.md` §1.4 明寫 `/c/<token>`「不做 302」、`docs/architecture.md` :76–77 的狀態機「同一 URL 變收據」與 :130 的「購物車頁四態」、`README.md` :119「同一條連結變成收據」、`docs/deployment.md` :357–360 的收據驗證表。這些在實作後都必須更新，否則會與程式相反。
+- **既有文檔中的同 URL 描述**（本輪不逐一改寫，T2 同步）：`docs/api.md` §1.4 明寫 `/c/<token>`「不做 302」、`docs/architecture.md` :76–77 的狀態機「同一 URL 變收據」與 :130 的「購物車頁四態」、`README.md` :119「同一條連結變成收據」、`docs/deployment.md` :357–360 的收據驗證表。這些在實作後都必須更新，否則會與程式相反。（T2 已完成同步，見〈實現後記〉。）
 
 ## 決定（D-28）
 
@@ -91,7 +93,7 @@ depends_on:
 
 ### 下單頁 `/c/<token>/checkout`
 
-- `checkout.ts`：`receiptHref` 改為 `/c/<token>/receipt`；**`back.href` 必須另外設成 `/c/<token>`**（現在兩者共用同一個區域變數，這是最容易回歸的一處）。
+- `checkout.ts`：`receiptHref` 改為 `/c/<token>/receipt`；**`back.href` 必須另外設成 `/c/<token>`**（現在兩者共用同一個區域變數，這是最容易回歸的一處）。（已過時：第四輪 D-26 已刪除結帳頁返回連結，`CheckoutFormState` 沒有 `back` 欄位；見〈實現後記〉。）
 - `checkout-form.tsx` 的 `window.location.assign(view.receiptHref)` 不變（模型改了就生效）；只更新「成交後回同一條連結」的註解。
 - `CheckoutRejectedState.redirectTo` 保持 `/c/<token>`（mutation 不變）；已成交時依序 `/c/<token>` → 3xx → `/c/<token>/receipt`，多一跳接受。若實作想省這一跳，只能改 `redirectTo` 並同步測試，但**不是本 spec 的驗收要求**。
 - `/c/<token>/checkout` 直接打開的行為、`QUOTE_EXPIRED` 就地刷新、地址簿與金額摘要全部不動。
@@ -137,7 +139,7 @@ depends_on:
 **純函數 / view model（Vitest，node 環境）**
 
 - 新增 `receiptHref(token)` 純函數（建議放在 `_view-models/handoff.ts`，與 `/c/<token>/checkout` 的 URL 拼接同一處），單測：一般 token → `/c/<token>/receipt`。若同時抽 `cartHref(token)`，一併鎖住。
-- `checkout.test.ts`：`view.receiptHref` 由 `/c/${TOKEN}` 改為 `/c/${TOKEN}/receipt`；**新增／保留** `view.back` 斷言為 `{ label: '← 回到購物車', href: `/c/${TOKEN}` }`。這條測試是用來防止「receiptHref 與 back.href 共用變數」回歸的，不能只改期望值而不補 back。
+- `checkout.test.ts`：`view.receiptHref` 由 `/c/${TOKEN}` 改為 `/c/${TOKEN}/receipt`；**新增／保留** `view.back` 斷言為 `{ label: '← 回到購物車', href: `/c/${TOKEN}` }`。這條測試是用來防止「receiptHref 與 back.href 共用變數」回歸的，不能只改期望值而不補 back。（已過時：`back` 已由 D-26 刪除，本輪只鎖 `receiptHref`；見〈實現後記〉。）
 - `handoff.test.ts`：四態狀態機不變，既有 receipt 測試（`order !== null` → receipt、取消窗、金額）照舊；若把 `buildReceipt` 公開為 `buildReceiptView(token, order, now)`，補一個直接呼叫的測試，斷言 `kind === 'receipt'`、`cancel.endpoint` 與訂單快照。
 - 不為拆頁重寫金額／文案測試：收據視圖模型沒有改，只有入口 URL 改了。
 
@@ -175,7 +177,7 @@ depends_on:
   - `src/app/c/[token]/page.tsx`：移除收據 JSX／`CancelOrder`／`ProductThumb`；`order !== null` → `redirect(receiptHref(token))`；保留 review／empty／void 與 `CartEditor`；改寫頁面註解。
   - `src/app/c/[token]/receipt/page.tsx`（新檔）：`getHandoffPreview()` → `notFound()`（`CART_NOT_FOUND`）→ `order === null` 時 `redirect(cartHref)` → `buildReceiptView()` → 渲染搬過來的 `ReceiptPage`／`ReceiptSection`／`CancelOrder`；`force-dynamic`、`runtime = 'nodejs'`、metadata 照舊。若檔案過長，可把純呈現區塊抽成 `receipt/receipt-view.tsx`，但不要為了「共用」把收據留在購物車頁。
   - `src/app/_view-models/handoff.ts`：公開 `receiptHref(token)`（可選 `cartHref`）與 `buildReceiptView()`；更新頂部「四態共用一條 URL」的註解；狀態機判定順序不動。
-  - `src/app/_view-models/checkout.ts`：`receiptHref` 改 `/c/<token>/receipt`；`back.href` 分離成 `/c/<token>`；更新 `CheckoutFormState.receiptHref`、`buildCheckoutView`、`CheckoutRejectedState` 的註解。
+  - `src/app/_view-models/checkout.ts`：`receiptHref` 改 `/c/<token>/receipt`；`back.href` 分離成 `/c/<token>`；更新 `CheckoutFormState.receiptHref`、`buildCheckoutView`、`CheckoutRejectedState` 的註解。（`back` 一項已過時：D-26 已刪除，見〈實現後記〉。）
   - `src/app/c/[token]/checkout/checkout-form.tsx`：只改註解（邏輯已用 `view.receiptHref`）。
   - `src/app/c/[token]/checkout/page.tsx`、`src/app/c/[token]/cancel-order.tsx`、`next.config.ts`：註解同步（「已成交落地即收據」「收據頁 `/c/<token>`」等），無行為變更。
   - 測試：`src/app/_view-models/checkout.test.ts`（`receiptHref` + `back`）、`src/app/_view-models/handoff.test.ts`（`receiptHref`／`buildReceiptView`）；需要時新增 `receipt-href` 小測試。
@@ -194,6 +196,48 @@ depends_on:
 
 ---
 
-## 實現後記
+## 實現後記（2026-11-28）
 
-> 待 T1／T2 完成後補：實際路由行為（curl 的 3xx／200 與安全頭）、測試計數、與本 spec 的偏差。本節只記錄落地事實，不改寫上面的驗收條件。
+> 本節只記錄落地事實，不改寫上面的驗收條件；D-28 的完整理由見 `DECISIONS.md` 與 `docs/adr/0003-permanent-handoff-link.md`。
+
+### 落地檔案
+
+- **新增 `src/app/c/[token]/receipt/page.tsx`**：`getHandoffPreview()` → token 不存在 `notFound()`（404）→ 沒有 order `redirect(cartHref(token))` → 有 order 用 `buildReceiptView(token, order, now)` 渲染收據；`export const dynamic = 'force-dynamic'`、`runtime = 'nodejs'`、`HANDOFF_COPY.metaTitle`、`robots: { index: false, follow: false }` 照舊。
+- **`src/app/c/[token]/page.tsx`**：`order !== null` 在 `getProductsByIds()`／`getAvailability()` **之前** `redirect(receiptHref(token))`；收據 JSX 整段移除；review／empty／void 三態與 `CartEditor` 不變；`switch` 的 `receipt` 分支（防禦性、不可達）同樣以 `redirect(receiptHref(token))` 收尾；頁面註解改寫成「購物車三態 + 成交後 3xx 到收據頁」。
+- **`src/app/_view-models/handoff.ts`**：新增 `cartHref()`／`receiptHref()` 兩個 URL 拼接唯一處；`buildReceipt()` 改為導出 `buildReceiptView()`，不再依賴商品目錄／庫存（收據只用成交快照）。
+- **`src/app/_view-models/checkout.ts`**：`receiptHref` → `/c/<token>/receipt`；`CheckoutFormState` 沒有 `back`（D-26 已刪），本輪未做 back 拆分。
+- **`src/app/c/[token]/checkout/checkout-form.tsx`**：只改註解，仍是 `window.location.assign(view.receiptHref)`。
+- **註解同步**：`src/app/c/[token]/checkout/page.tsx`、`src/app/c/[token]/cancel-order.tsx`（原本寫「收據頁 `/c/<token>`」的句子改指 `/c/<token>/receipt`）；`next.config.ts` 的註解未動——`/c/:path*` 已覆蓋新子路由，冒煙也確認三個安全頭都在。
+- **測試**：`src/app/_view-models/checkout.test.ts` 的 `receiptHref` 斷言改為 `/c/${TOKEN}/receipt`；`src/app/_view-models/handoff.test.ts` +3（`receiptHref`、`cartHref`、`buildReceiptView`）。路由層的 `redirect()`／`notFound()` 仍不進 node 單測（依本 spec 的 Testing Decisions）。
+
+### 收據 JSX 遷移
+
+收據整段 JSX 共 **143 行**原樣搬到 `receipt/page.tsx`，只把組件名 `ReceiptPage` → `ReceiptView`；DOM 結構、class、文案、圖標、間距、響應式斷點與搬遷前逐字一致（文本 diff 比對確認），所以沒有觸發 Open Design。
+
+### Gates（T1 實測）
+
+- `pnpm test`：**26 files / 418 tests** 全綠。
+- `pnpm typecheck`：綠。
+- `bash scripts/check-pricing-guard.sh`：綠。
+- `pnpm build`：綠；路由表含 `ƒ /c/[token]/receipt`。
+- 沒有新增文案與金額運算，D-12 copy guard 與 pricing guard 都不受影響。
+
+### SSR 冒煙（`next start`，3011 端口、本 worktree 本地庫）
+
+| 情境 | 請求 | 結果 |
+|---|---|---|
+| 成交前 | `GET /c/<token>` | `200` |
+| 成交前 | `GET /c/<token>/receipt` | `307` → `/c/<token>` |
+| 成交後 | `GET /c/<token>` | `307` → `/c/<token>/receipt`（不渲染收據 HTML） |
+| 成交後 | `GET /c/<token>/receipt` | `200`，帶 `X-Robots-Tag: noindex, nofollow`、`Referrer-Policy: no-referrer`、`Cache-Control: no-store` |
+| 取消後 | `GET /c/<token>/receipt` | `200`，已取消 badge、沒有「取消訂單」按鈕 |
+| token 不存在 | `/c/<token>`、`/c/<token>/receipt` | 兩條都 `404`，404 頁不輸出 token |
+| 已成交 | `GET /c/<token>/checkout` | `307` → `/c/<token>`（再多一跳才到收據，符合本 spec「接受多一跳」） |
+
+### 與本 spec 的偏差
+
+1. **`back` 拆分已過時**：spec 寫「`receiptHref` 與 `back.href` 共用變數、必須拆開」，但第四輪 D-26 / spec 0006 已把結帳頁的返回連結整條刪掉，`CheckoutFormState` 沒有 `back` 欄位。實作只改 `receiptHref`，沒有也不需要做 back 拆分；正文相關句子已就地加註「已過時，見實現後記」。
+2. **`next.config.ts` 註釋未改**：`/c/:path*` 已覆蓋 `/c/<token>/receipt`，SSR 冒煙確認三個安全頭都生效，不需要新規則，也沒有改註釋。
+3. **`/c/<token>/checkout` 已成交時多一跳**：`checkout → /c/<token> → /c/<token>/receipt`。照 spec 接受，沒有改 `CheckoutRejectedState.redirectTo`。
+4. **頁籤標題仍是 `購物車｜SHEPHERD`**：與現狀一致；spec 已把「改成訂單收據」列為另案文案變更。
+5. **文檔同步（T2）**：`docs/api.md`、`docs/architecture.md`、`README.md`、`docs/deployment.md`、`docs/design-brief.md`、`DECISIONS.md`（D-02／D-11 修訂註記）、`docs/prototypes/storefront/README.md` 已同步「兩條 URL」口徑。**仍有殘留**：`GLOSSARY.md`（`Handoff Link`／`Receipt` 條目仍寫「成交後同一條 URL 呈現收據」）不在本輪授權的寫作用域；`docs/diagrams/sequence.html`（兩處「同一條 URL 變收據」）需連同 `.png` 重繪，本輪未動。兩者待另案處理。

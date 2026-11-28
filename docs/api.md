@@ -27,7 +27,8 @@
 | GET | `/api/handoffs/[token]` | 交接链接预览 | web | 已成交时 `order` 非 null（收据） |
 | POST | `/api/handoffs/[token]/confirm` | **唯一成交入口** | **web** | 必须带 `recipient`；只接受网页来源 |
 | POST | `/api/handoffs/[token]/cancel` | 取消成交（30 分钟窗口） | **web** | 只接受网页来源；按 `order_items` 回池；重复取消幂等 |
-| GET | `/c/[token]` | 人类永久链接页（购物车四态） | web | 页面（可核对 / 空车 / 已作废 / 收据），不是 JSON；安全头见 §1.4 |
+| GET | `/c/[token]` | 人类永久链接页（购物车页三态） | web | 页面（可核对 / 空车 / 已作废），不是 JSON；已成交 → 3xx 到 `/c/[token]/receipt`；安全头见 §1.4 |
+| GET | `/c/[token]/receipt` | 收据页（成交后的 3xx 落点） | web | 页面（订单快照），不是 JSON；没有 order → 3xx 回 `/c/[token]`；token 不存在 → 404；安全头见 §1.4 |
 | POST | `/api/mcp` | 远程 MCP | **agent** | 见 §2 |
 
 ### 1.1 统一信封与 `as_of`
@@ -60,22 +61,26 @@
 
 请求体里出现 `channel` / `created_channel` 会被 strict zod schema 拒绝（`INVALID_INPUT`）；`X-Channel` 之类请求头不会被读取。渠道随记录落库：`Cart.created_channel`、`Order.created_channel`，以及成交入口的 `Order.checkout_channel`（本期恒为 `web`）。
 
-### 1.4 `/c/<token>`：永久链接现在是页面
+### 1.4 `/c/<token>` 与 `/c/<token>/receipt`：永久链接是页面
 
-ADR 0003 要求交接链接**永久可达**。自 ticket #3 起 `/c/<token>` 是一个 Server Component 页面，不是 JSON，也不做 302：永久可达的承诺只挂在这一条 URL 上，二次跳转会把「链接有效」变成「跳转链有效」。
+ADR 0003 要求交接链接**永久可达**。自 ticket #3 起 `/c/<token>` 是 Server Component 页面，不是 JSON；自 D-28 / spec 0008 起，成交后的收据拆到 `/c/<token>/receipt`，`/c/<token>` 不再「同一 URL 原地变收据」。
 
-页面按四态渲染，**token 不存在才 404**（车存在但空 / 已作废 / 已成交都照常打开）：
+**永久可达的承诺只挂在 `/c/<token>` 这一条 URL 上**（`handoff_url` 就是它）：它永不 404；成交后以 3xx（GET 下 307，语义等同 302，见 D-17）回应，`Location` 是 `/c/<token>/receipt`。收据页用同一个 token，不引入 order token 或第二套 URL 体系；3xx 只发生在页面层，`/api/**` 仍然不重定向（见 §1）。
 
-| 状态 | 判定 | 页面内容 |
-| --- | --- | --- |
-| 收据 | `order` 非 null | 订单编号 + 成交快照（五段金额取 `order.pricing`；商品行带下单时的图片快照 `image_url`）+ 掩码地址卡（姓名 / 手机 / 地址，Email 有值时多一行）+ 模拟付款声明；**30 分钟窗口内**多一个「取消訂單」按钮与剩余时间（`cancel_deadline`），超窗只解释期限已过，已取消只给状态说明；不显示渠道字段 |
-| 已作废 | `cart.state === 'void'` | 作废说明 +「回到商品頁」 |
-| 空车 | 没有商品行 | 空车说明 +「回到商品頁」 |
-| 可核对 | 其余 | 商品明细（数量可 −/+、移除）+ 五段金额 + 报价有效期 +「前往結帳」（链接到 `/c/<token>/checkout`）；数量变化后由服务端重新报价并提示「已重新報價」 |
+两条 URL 都按「token 存在与否 + 有没有 order」判定，**token 不存在才 404**（车存在但空 / 已作废 / 已成交都照常打得开，成交后多一跳）：
 
-页面读数据**直接调应用服务层**（`getHandoffPreview`：重新报价并落一份 Quote 快照），不经自己的 REST。每次打开都得到最新报价，页面展示的 `expires_at` 永远来自这份快照；页面上不出现任何个资输入框。收据态用成交时的快照，不随商品改名/改价变化。
+| URL | 状态 | 判定 | 页面内容 |
+| --- | --- | --- | --- |
+| `/c/<token>/receipt` | 收据 | `order` 非 null | 订单编号 + 成交快照（五段金额取 `order.pricing`；商品行带下单时的图片快照 `image_url`）+ 掩码地址卡（姓名 / 手机 / 地址，Email 有值时多一行）+ 模拟付款声明；**30 分钟窗口内**多一个「取消訂單」按钮与剩余时间（`cancel_deadline`），超窗只解释期限已过，已取消只给状态说明；不显示渠道字段 |
+| `/c/<token>` | 已成交 | `order` 非 null | 不渲染收据 HTML，3xx 到 `/c/<token>/receipt`（`Location` 带同一个 token） |
+| `/c/<token>` | 已作废 | `cart.state === 'void'` | 作废说明 +「回到商品頁」 |
+| `/c/<token>` | 空车 | 没有商品行 | 空车说明 +「回到商品頁」 |
+| `/c/<token>` | 可核对 | 其余 | 商品明细（数量可 −/+、移除）+ 五段金额 + 报价有效期 +「前往結帳」（链接到 `/c/<token>/checkout`）；数量变化后由服务端重新报价并提示「已重新報價」 |
+| `/c/<token>/receipt` | 没有 order | `order` 为 null | 不渲染收据 HTML，3xx 回 `/c/<token>`（已作废 / 空车 / 可核对由购物车页说清楚） |
 
-响应头由 `next.config.ts` 的 `headers()` 对 `/c/:path*` 统一设置（`/c/<token>/checkout` 一并覆盖）：
+两个页面读数据都**直接调应用服务层**（`getHandoffPreview`），不经自己的 REST。购物车页每次打开重新报价并落一份 Quote 快照，展示的 `expires_at` 永远来自这份快照；收据页只读成交快照（`order.pricing` 与 `order_items`），不重新报价、不随商品改名 / 改价变化。购物车页不出现任何个资输入框。没有 order 的车打开收据页会先走同一条 `getHandoffPreview()`（相当于重新报价一次）再 3xx 回购物车页。
+
+响应头由 `next.config.ts` 的 `headers()` 对 `/c/:path*` 统一设置（`/c/<token>/checkout` 与 `/c/<token>/receipt` 一并覆盖）：
 
 ```
 X-Robots-Tag: noindex, nofollow
@@ -207,8 +212,9 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/cancel" \
   `/api/products/[id]/reviews`、`/api/availability`、`/api/carts`、
   `/api/carts/[id]`、`/api/handoffs/[token]`、`/api/handoffs/[token]/confirm`、
   `/api/handoffs/[token]/cancel`
-- 人类交接链接：`/c/<token>`（永久可达；购物车页四态，成交后同一条链接变收据；
-  收据在 30 分钟窗口内可取消，取消后同一条链接变「已取消」收据）
+- 人类交接链接：`/c/<token>`（永久可达；购物车页三态：核对 / 空车 / 已作废。
+  成交后 `/c/<token>` 3xx 到 `/c/<token>/receipt` 收据页；收据在 30 分钟窗口内可取消，
+  取消后仍在同一条收据 URL 上渲染「已取消」收据）
 - 远程 MCP（agent 入口，channel = agent）：`/api/mcp`，七个工具：
   `search_products`、`get_product`、`check_availability`、`get_reviews`、
   `create_cart`、`get_cart`、`update_cart`。没有成交工具：成交只能由人打开
@@ -365,7 +371,7 @@ pnpm dev           # http://localhost:3000
 ## 5. 测试
 
 ```bash
-pnpm test        # vitest：415 个用例 / 26 个文件
+pnpm test        # vitest：418 个用例 / 26 个文件
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 ```

@@ -34,7 +34,7 @@ pnpm start:local
 ## 测试
 
 ```bash
-pnpm test        # Vitest：26 个文件 / 415 个用例
+pnpm test        # Vitest：26 个文件 / 418 个用例
 pnpm typecheck   # tsc --noEmit
 pnpm build       # 生产构建
 bash scripts/check-pricing-guard.sh
@@ -116,4 +116,4 @@ curl -sS http://localhost:3000/api/mcp \
 
 ### 一条完整链路
 
-让 agent「搜一下猫粮，然后建一辆车」→ 它返回 `handoff_url` → 人打开 `https://<host>/c/<token>` 核对商品与金额 → 点「前往结账」填收货信息 → 点「确认付款」→ 同一条链接变成收据。
+让 agent「搜一下猫粮，然后建一辆车」→ 它返回 `handoff_url` → 人打开 `https://<host>/c/<token>` 核对商品与金额 → 点「前往结账」填收货信息 → 点「确认付款」→ 落在收据页 `/c/<token>/receipt`。成交后再打开旧的交接链接 `/c/<token>`，会 3xx 到同一条收据页；交接链接本身仍永久可达。
