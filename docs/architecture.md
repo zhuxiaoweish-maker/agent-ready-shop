@@ -1,6 +1,7 @@
 # 应用架构
 
-> 状态：已实现的部分与代码一致（418 个测试通过 / 26 个测试文件）；标 🔲 的是尚未落地。
+> 状态：已实现的部分与代码一致（测试文件数 / 用例数以 T3 实跑为准，不在文档里写死）；标 🔲 的是尚未落地。
+> D-07 v2（spec 0009）的商品分页 / 过滤与评论摘要已先写入本文件，实作由 T1 / T2 落地；落地前以 spec 0009 为准。
 > 相关决策：`DECISIONS.md`、`docs/adr/`、接口清单 `docs/api.md`、术语 `GLOSSARY.md`。
 
 ## 1. 一句话
@@ -20,7 +21,7 @@
              └───────────────┬─────────────────────────────┘
              ┌───────────────▼─────────────────────────────┐
              │  domain/  纯规则：pricing · inventory        │
-             │           cart-service（事务边界）            │
+             │           review-summary · cart-service      │
              └───────────────┬─────────────────────────────┘
              ┌───────────────▼─────────────────────────────┐
              │  db/  Drizzle schema + libSQL client + seed   │
@@ -41,17 +42,18 @@
 三条已经写成事实的护栏：
 
 - **定价常量守卫**：`scripts/check-pricing-guard.sh` 扫全仓库，`0.95 / 95/100 / 990 / 1000` 只许出现在 `src/domain/pricing.ts`，否则 CI 红。
-- **工具清单断言**：MCP 用真 SDK 列工具，名字必须恰好是那 7 个，`confirm|place|order|pay|checkout` 命中即失败。
+- **工具清单断言**：MCP 用真 SDK 列工具，名字必须恰好是那 8 个，`confirm|place|order|pay|checkout` 命中即失败。
 - **渠道不可自报**：`channel` 是入口常量（REST=`web`、MCP=`agent`），请求体里出现就 400；工具 schema 里根本没有这个参数。
 
 ## 3. 两个入口，一条链路
 
 | MCP 工具（agent） | 用例（server） | REST（web） |
 |---|---|---|
-| `search_products` | `catalog.search` | `GET /api/products` |
+| `search_products`（分页 + 过滤） | `catalog.search` | `GET /api/products` |
 | `get_product` | `catalog.get` | `GET /api/products/[id]` |
 | `check_availability` | `availability.batch` | `POST /api/availability` |
 | `get_reviews` | `catalog.reviews` | `GET /api/products/[id]/reviews` |
+| `get_review_summary` | `reviews.summary`（`domain/review-summary` 纯函数） | `GET /api/products/[id]/reviews/summary` |
 | `create_cart` + `idempotencyKey` | `carts.create`（立即 24h 硬预留） | `POST /api/carts` + `Idempotency-Key` |
 | `get_cart` | `carts.get` + 重新报价 | `GET /api/carts/[id]` |
 | `update_cart` | `cart-update` | `PATCH /api/carts/[id]` |
@@ -59,6 +61,8 @@
 | —（刻意不存在） | `handoff.cancel` | `POST /api/handoffs/[token]/cancel` |
 
 **成交动作只存在于 REST 一侧**，且要求 `recipient` + 同源校验（`Origin` / `Sec-Fetch-Site`）。AI 助理能把事情办到「车建好、库存留住、链接给出」，最后一下由人点。这是 ADR 0007 的接口级表达。
+
+商品搜索的两个入口共用 `src/server/catalog.ts` 的 `searchProducts()`：REST 的 `q` / `category` / `price_min` / `price_max` / `in_stock` / `limit` / `cursor` 与 MCP 的 `q` / `category` / `priceMin` / `priceMax` / `inStock` / `limit` / `cursor` 一一对应，默认 `limit=50`、上限 200；过滤与排序下推 SQL，`total` 是过滤后总数。评论摘要的两个入口共用 `GET /api/products/[id]/reviews/summary` / `get_review_summary` 与同一份 DTO；`get_reviews` 仍是完整评论。
 
 ## 4. 状态机
 
@@ -126,7 +130,7 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 | 路由 | 内容 | 状态 |
 |---|---|---|
-| `/` | 商品列表（URL 搜索、2 列 / 4 列网格；排序由服务端决定，页面无排序控件） | ✅ |
+| `/` | 商品列表（URL 搜索、2 列 / 4 列网格；排序由服务端决定，页面无排序控件；首页以受控 `limit=200` 取商品，当前 90 件全显示，**无分页 UI**，D-07 v2） | ✅ |
 | `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论、加入購物車 | ✅ |
 | `/c/[token]` | 购物车页三态（核对 / 空车 / 已作废）：核对金额、零个资；review 态可改数量；成交后 3xx 到收据页（D-28） | ✅ |
 | `/c/[token]/receipt` | 收据页：订单编号 + 成交快照（商品行带下单快照图、收件信息为掩码地址卡）+ 30 分钟窗口内可取消；没有 order 时 3xx 回 `/c/[token]`，token 不存在 404 | ✅ |
@@ -163,13 +167,13 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 ## 10. 规模演进（现在 90 件 → 未来 10 万件）
 
-| 现在 | 10 万件时需要 |
+| 现在（90 件 / 200 条评论） | 10 万件时需要 |
 |---|---|
-| 全量返回但**已是分页信封**（`items/total/next_cursor/as_of`） | 打开 `limit` 默认 50 + cursor 翻页，契约不变 |
-| 评论全量返回（全库 200 条） | 评论单独端点已就绪，加 limit 即可 |
+| 商品搜索默认 `limit=50`、上限 200；`category` / `price_min` / `price_max` / `in_stock` 过滤；WHERE / ORDER / LIMIT / COUNT 下推 SQL（D-07 v2） | 加检索索引或搜索服务；cursor 改 keyset（仍只返回排序结果，不泄露分数） |
+| 首页以受控 `limit=200` 一次取商品（无分页 UI），90 件全显示 | 首页做真正的分页 / 只展示精选，不能靠继续加大 limit |
+| 评论摘要一次调用拿到好评率 / 分布 / 高频优缺点 / 精选；完整评论仍全量（D-07 v2） | 评论列表分页；摘要改用 SQL 聚合 + 物化/缓存，应付单商品大量评论 |
 | 可售量按 `(product_id, expires_at)` 索引扫 | 加预留聚合缓存或物化可用量 |
 | 单机 SQLite | 换远端 Turso / Postgres；超卖防护升级为条件更新 |
-| 搜索在内存里排序 | 引入检索索引（仍只返回排序结果，不泄露分数） |
 
 ## 11. 部署拓扑
 
@@ -184,19 +188,23 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
-## 12. 测试策略（已落地 418 个）
+## 12. 测试策略（总数以 T3 实跑为准）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
-| 领域单元 | 定价八个金额向量 + 属性不变量；库存哨兵；24h 过期 | 19 + 13 |
-| 用例集成 | 幂等建车、超卖拒绝、转单幂等、可用量恢复 | 13 + 2 |
-| 接口契约 | REST 与 MCP 同价、工具清单、渠道落库、报价过期、建车 / 改车限流 | 53+ |
+| 领域单元 | 定价八个金额向量 + 属性不变量；库存哨兵；24h 过期；评论摘要纯函数 | 19 + 13 |
+| 用例集成 | 幂等建车、超卖拒绝、转单幂等、可用量恢复；商品分页 / 过滤 | 13 + 2 |
+| 接口契约 | REST 与 MCP 同价、工具清单（8 个）、渠道落库、报价过期、建车 / 改车限流、REST/MCP 同摘要 | 53+ |
 | 构建守卫 | 定价常量扫描（CI 第一步） | 1 |
-| 冒烟 | `next start` + curl 真服务（REST / MCP / confirm） | 手动 |
+| 冒烟 | `next start` + curl 真服务（REST / MCP / confirm / summary） | 手动 |
+
+表中数量级是历史概数；D-07 v2（spec 0009）落地后的测试文件数与用例数以 T3 实跑为准，不在文档里写死旧总数。
 
 CI 显式包含「跨入口同價」步骤（`.github/workflows/ci.yml` 第二步，`pnpm vitest run src/mcp/tools.test.ts src/domain/pricing.test.ts`）：同一辆车分别经 MCP `get_cart` 与 REST `GET /api/carts/[id]` 读取，五个金额字段逐一相等，证明价格只有 `src/domain/pricing.ts` 一份实现、网页与 agent 接口共用它。
 
 本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；頁頭輪次另加 `src/app/_view-models/header-cart.test.ts`（角標顯示/隱藏、aria-label、事件 payload、token 儲存讀取）；件數口徑修訂再補 `src/app/_view-models/cart-count.test.ts`（Σ quantity 的唯一實作）並在 handoff / checkout 測試鎖住「共 4 件」錨點；第四輪回饋再補 `checkout.test.ts` 的「無 `back`／無返回連結文案」守衛，與 `catalog.test.ts` 的 placeholder 等於「搜尋商品名稱」及「按 Enter」0 筆斷言；既有金额锚点未变。收據拆頁（D-28 / spec 0008）再補：`handoff.test.ts` 的 `receiptHref()`／`cartHref()`（URL 拼接唯一處）與 `buildReceiptView()` 直裝配（不依賴商品目錄／庫存），以及 `checkout.test.ts` 的 `receiptHref` 改指 `/c/<token>/receipt`；拆頁後的 3xx 語義（成交後 `/c/<token>` → receipt、無 order 的 receipt → 購物車、token 不存在兩條都 404）不進 node 單測，由 SSR／curl 冒煙覆蓋（`redirect()`／`notFound()` 依賴 Next 請求上下文，見 spec 0008）。
+
+D-07 v2（spec 0009）再補：商品分頁 / 過濾（預設 50、上限 200、`category` / 價格 / `in_stock`、SQL 下推、首页 `limit=200`）與評論摘要（`src/domain/review-summary.ts` 純函數、REST / MCP 同摘要、注入過濾、8 工具清單）；實際測試檔數與用例數以 T3 實跑為準。
 
 ## 13. 与决策的映射
 
@@ -208,7 +216,7 @@ CI 显式包含「跨入口同價」步骤（`.github/workflows/ci.yml` 第二�
 | D-04 定价 A→B→C | `src/domain/pricing.ts` 唯一实现 + CI 守卫 |
 | D-05 渠道双记 | `orders.created_channel` / `checkout_channel` |
 | D-06 排序加权 | `src/server/catalog.ts` 配置化，响应无痕迹 |
-| D-07 全量返回 | `contracts/envelope.ts` 分页信封 |
+| D-07 商品分页 + 过滤 / 评论摘要 | `contracts/product.ts` + `server/catalog.ts`（WHERE / ORDER / LIMIT / COUNT 下推 SQL）；`domain/review-summary.ts` + REST summary / MCP `get_review_summary`；`contracts/envelope.ts` 分页信封 |
 | D-09 无成交工具 | 工具清单断言 |
 | D-10 订单快照 | `orders` 五列金额 + `order_items` 快照 |
 | D-21 订单行图片快照 | `order_items.image_snapshot` + `OrderItemDto.image_url`；收据渲染快照 |
@@ -224,3 +232,4 @@ CI 显式包含「跨入口同價」步骤（`.github/workflows/ci.yml` 第二�
 3. 🔲 **部署实测**：Vercel + Turso 真实跑一次，并用外部 agent 连 MCP 走一遍。
 4. ✅ **取消订单**：`cancel_deadline` 为唯一窗口依据，领域用例 `src/domain/order-cancel.ts`（状态迁移 + 按 `order_items` 回池 + 幂等），入口 `POST /api/handoffs/[token]/cancel`，页面在 `/c/[token]/receipt`；不产生退款记录（模拟付款）。
 5. 🔲 **README / AI_WORKFLOW / SHARE**：交付文档尚未动笔。
+6. ✅ **`in_stock` 与无限库存哨兵**：2026-11-28 拍板按 `stock <> 0` 判断有货（`-1` 無限庫存哨兵算有货），`stock = 0` 为无货；不扣预留。

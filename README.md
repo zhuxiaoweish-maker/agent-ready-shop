@@ -34,7 +34,7 @@ pnpm start:local
 ## 测试
 
 ```bash
-pnpm test        # Vitest：26 个文件 / 418 个用例
+pnpm test        # Vitest：测试数以实跑为准（T3 会更新为实数）
 pnpm typecheck   # tsc --noEmit
 pnpm build       # 生产构建
 bash scripts/check-pricing-guard.sh
@@ -48,7 +48,7 @@ GitHub Actions（`.github/workflows/ci.yml`）在每次 push 和 PR 上依次跑
 4. **全量测试**：`pnpm test --run`（新步骤不会替代或跳过全量测试）。
 5. **构建**：`pnpm build`。
 
-测试重点：定价管线与金额锚点、库存预留/回池、成交与取消幂等、报价过期/刷新、限流、网页来源校验、MCP 工具清单与跨入口一致、DTO 契约、页面视图模型与文案守卫。
+测试重点：定价管线与金额锚点、库存预留/回池、成交与取消幂等、报价过期/刷新、限流、网页来源校验、商品分页/过滤、评论摘要、MCP 工具清单与跨入口一致、DTO 契约、页面视图模型与文案守卫。
 
 ---
 
@@ -59,17 +59,21 @@ MCP 端点（Streamable HTTP，无状态，每个 POST 自包含）：
 - 本地：`http://localhost:3000/api/mcp`
 - 线上：`https://agent-ready-shop.netlify.app/api/mcp`
 
-工具恰好 7 个：
+工具恰好 8 个：
 
 | 工具 | 类型 | 参数 |
 | --- | --- | --- |
-| `search_products` | 只读 | `q?`、`limit?`、`cursor?` |
+| `search_products` | 只读 | `q?`、`category?`、`priceMin?`、`priceMax?`、`inStock?`、`limit?`（默认 50、上限 200）、`cursor?` |
 | `get_product` | 只读 | `productId` |
 | `check_availability` | 只读 | `productIds[]`（1–100） |
-| `get_reviews` | 只读 | `productId` |
+| `get_reviews` | 只读 | `productId`（完整评论） |
+| `get_review_summary` | 只读 | `productId`（好评率 / 评分分布 / 高频优缺点 / 精选各 ≤3） |
 | `create_cart` | 写 | `items[]` + **`idempotencyKey` 必填** |
 | `get_cart` | 只读 | `cartId`（会重新报价） |
 | `update_cart` | 写 | `cartId`、`items[]`（绝对清单）+ **`idempotencyKey` 必填** |
+
+- **商品搜索默认分页**：`limit` 默认 50、上限 200；`cursor` 取下一页。过滤参数用 `category`（精确）、`priceMin` / `priceMax`（闭区间）、`inStock`（`stock <> 0`，含无限库存哨兵；不扣预留）。不提供 `sort`，默认顺序是店内推荐序。
+- **评论摘要**：`get_review_summary` 一次拿到好评率（rating ≥ 4）、评分分布、高频优缺点与精选好评/差评（各最多 3 条，不足少给）；完整评论仍可用 `get_reviews`，不会为了摘要被截断。
 
 **没有成交工具**：agent 只能建车并返回 `handoff_url`（`/c/<token>`）；人打开链接核对金额、进入 `/c/<token>/checkout` 填收货信息，点「确认付款」后才生成订单。
 

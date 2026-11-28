@@ -10,6 +10,15 @@ _Avoid_: item、SKU（SKU 是 Product 的一个属性，不是 Product 本身）
 **Review**: 顾客对某个 Product 留下的评价内容。
 _Avoid_: comment、feedback
 
+**Review Summary**（评论摘要）: 某个 Product 的评论聚合视图，一次给出好评率、评分分布、高频优缺点与精选评论，供 agent 不必逐条翻阅即可判断口碑；不替代完整评论列表。
+_Avoid_: review report、rating digest、feedback overview
+
+**Positive Rate**（好评率）: Review Summary 中评分 ≥ 4 的评论占全部评论的百分比，保留 1 位小数；没有评论时为 null。
+_Avoid_: satisfaction rate、good rate、score
+
+**Featured Review**（精选评论）: Review Summary 中按固定规则挑出的代表性评论，好评与差评各最多 3 条；不足时少给，不补写，也不摘选注入内容。
+_Avoid_: top review、best review、highlight
+
 **Price**: 某 Product 在某一时刻的单位售价，属于报价快照的一部分，不随页面渲染而重新计算。
 _Avoid_: cost、amount
 
