@@ -21,6 +21,7 @@ import {
   quantitySchema,
 } from './cart';
 import { MAX_AVAILABILITY_IDS } from './availability';
+import { DEFAULT_PRODUCT_LIMIT, MAX_PRODUCT_LIMIT } from './product';
 
 /** 幂等键：与领域层上限一致（200 字符）。 */
 export const idempotencyKeySchema = z.string().trim().min(1).max(200);
@@ -30,11 +31,24 @@ export const mcpCartLineSchema = z.strictObject({
   quantity: quantitySchema,
 });
 
-export const searchProductsArgsSchema = z.strictObject({
-  q: z.string().trim().max(200).optional(),
-  limit: z.number().int().min(1).max(200).optional(),
-  cursor: z.string().trim().max(300).optional(),
-});
+/**
+ * `search_products` 入参：语义与 REST `GET /api/products` 一一对应，只有命名
+ * 从 snake_case 换成 camelCase。`strictObject` 在协议层拒绝未知参数。
+ *
+ * 过滤条件之间是 AND；`category` 精确匹配；`inStock` 只接受 boolean
+ * （`true` = stock <> 0，含 -1 无限库存哨兵；`false` = stock = 0；不扣预留）。
+ * `limit` 默认 50、上限 200，与 REST 共用同一组常数。
+ */
+export const searchProductsArgsSchema = z
+  .strictObject({
+    q: z.string().trim().max(200).optional(),
+    category: z.string().trim().max(100).optional(),
+    priceMin: z.number().int().min(0).optional(),
+    priceMax: z.number().int().min(0).optional(),
+    inStock: z.boolean().optional(),
+    limit: z.number().int().min(1).max(MAX_PRODUCT_LIMIT).default(DEFAULT_PRODUCT_LIMIT),
+    cursor: z.string().trim().max(300).optional(),
+  });
 
 export type SearchProductsArgs = z.infer<typeof searchProductsArgsSchema>;
 
@@ -55,6 +69,16 @@ export const getReviewsArgsSchema = z.strictObject({
 });
 
 export type GetReviewsArgs = z.infer<typeof getReviewsArgsSchema>;
+
+/**
+ * `get_review_summary` 入参：只认商品 ID，strictObject 拒绝未知参数。
+ * 返回与 REST 摘要端点同一份 snake_case DTO（MCP 只有入参是 camelCase）。
+ */
+export const getReviewSummaryArgsSchema = z.strictObject({
+  productId: productIdSchema,
+});
+
+export type GetReviewSummaryArgs = z.infer<typeof getReviewSummaryArgsSchema>;
 
 export const createCartArgsSchema = z.strictObject({
   items: z.array(mcpCartLineSchema).min(1).max(MAX_CART_LINES),

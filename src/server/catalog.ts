@@ -3,28 +3,29 @@
  *
  * 为什么在 `src/server/` 而不是 `src/domain/`：领域层这一期没有「目录查询」
  * 能力（只有 pricing / inventory / cart-service），而本任务的写作用域不允许
- * 改 `src/domain/**`。这里只做「把数据库行读出来 + 排序 + 切片」，不定义任何
- * 金额或库存规则；排序加权（D-06）是唯一的商业规则，按配置开关实现。
+ * 改 `src/domain/**`。这里只做「按条件查出这一页商品」，不定义任何金额或
+ * 库存规则；排序加权（D-06）是唯一的商业规则，按 deps.ranking 的配置开关实现。
  *
  * 排序规则（D-06 / ADR 0006）：
- *   score = recommendation_score × (开启了加权 && margin_rate >= 阈值 ? 1.5 : 1)
+ *   score = recommendation_score × (开启了加权 && margin_rate >= 阈值 ? 倍率 : 1)
  *   同分用 product id 升序做 tiebreaker，保证跨页不重不漏、结果可复现。
+ * v2 把这条规则下推成 SQL 的 ORDER BY，不再把整表读进 Node 排序。
  *
  * 接口零线索：分数、权重、毛利率都**不进入响应**，连字段名都不出现。
  */
 
-import { asc, eq, inArray } from 'drizzle-orm';
-import type { Product as ProductRow } from '../db/schema';
+import { and, asc, count, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import type { Product as ProductRow, Review as ReviewRow } from '../db/schema';
 import { products, reviews } from '../db/schema';
 import type { Envelope } from '../contracts/envelope';
-import type { ProductDto } from '../contracts/product';
+import { priceRangeIssue, type ProductDto } from '../contracts/product';
 import type { ReviewDto, ReviewsResponse } from '../contracts/review';
 import { ProductNotFoundError } from '../domain/cart-service';
 import { ApiError } from './errors';
-import type { RankingConfig, ServerDeps } from './deps';
+import type { ServerDeps } from './deps';
 
 /** 商品行 → 对外 DTO。刻意丢掉 margin_rate 与 recommendation_score。 */
-export function toProductDto(row: ProductRow): ProductDto {
+export function toProductDto(row: ProductDtoSource): ProductDto {
   return {
     id: row.id,
     name: row.name,
@@ -39,30 +40,45 @@ export function toProductDto(row: ProductRow): ProductDto {
   };
 }
 
-/** 排序分数只活在服务端内存里，不序列化到任何响应。 */
-export function rankingScore(row: ProductRow, config: RankingConfig): number {
-  const boosted =
-    config.enabled && row.marginRate >= config.marginThreshold ? config.multiplier : 1;
-  return row.recommendationScore * boosted;
-}
-
-/** 确定性排序：分数降序，同分按 id 升序。 */
-export function rankProducts(
-  rows: readonly ProductRow[],
-  config: RankingConfig,
-): ProductRow[] {
-  return [...rows].sort((a, b) => {
-    const diff = rankingScore(b, config) - rankingScore(a, config);
-    if (diff !== 0) return diff;
-    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
-  });
+/** 评论行 → 对外 DTO（REST 评论列表与摘要共用同一份映射）。 */
+export function toReviewDto(row: ReviewRow): ReviewDto {
+  return {
+    id: row.id,
+    product_id: row.productId,
+    user: row.user,
+    rating: row.rating,
+    content: row.content,
+    created_at: row.createdAt.toISOString(),
+  };
 }
 
 /**
- * 游标：base64url(JSON) 的不透明字符串。
+ * 搜索结果只取这几列：`margin_rate` / `recommendation_score` 只出现在 SQL 的
+ * WHERE / ORDER BY 里，不进入 SELECT 的对外栏位，也不进 Node 内存。
+ */
+const PRODUCT_LIST_COLUMNS = {
+  id: products.id,
+  name: products.name,
+  brand: products.brand,
+  category: products.category,
+  price: products.price,
+  stock: products.stock,
+  description: products.description,
+  imageUrl: products.imageUrl,
+  specsJson: products.specsJson,
+  saleStartsAt: products.saleStartsAt,
+} as const;
+
+/** toProductDto 需要的最小行形状（整行也兼容）。 */
+export type ProductDtoSource = Pick<ProductRow, keyof typeof PRODUCT_LIST_COLUMNS>;
+
+/**
+ * 游标：base64url(JSON) 的不透明字符串，内容仍是 offset。
  *
- * v1 只在调用方显式传 `limit` 时才会产生 `next_cursor`；默认全量返回，
- * 游标为 null。游标只对同一组查询条件有效（不含 q 的哈希，文档里写明）。
+ * v2 默认分页，最后一页 / 空页 / offset 超过 total 时 `next_cursor = null`。
+ * 游标只对同一组查询条件有效（不含 q / category / 价格的哈希，文档里写明）；
+ * 换条件时调用方必须从第一页重来。offset 分页在并发增删下可能重复或漏项，
+ * 这是 D-07 已接受的取舍。
  */
 export function encodeCursor(offset: number): string {
   return Buffer.from(JSON.stringify({ o: offset }), 'utf8').toString('base64url');
@@ -86,53 +102,101 @@ export function decodeCursor(cursor: string): number {
 
 export interface SearchProductsInput {
   q?: string | undefined;
-  limit?: number | undefined;
+  category?: string | undefined;
+  priceMin?: number | undefined;
+  priceMax?: number | undefined;
+  inStock?: boolean | undefined;
+  /** 必填：服务层不兜底「undefined = 全量」，默认值只补在入口 schema。 */
+  limit: number;
   cursor?: string | undefined;
-}
-
-function matchesQuery(row: ProductRow, needle: string): boolean {
-  if (needle === '') return true;
-  const haystack = [row.name, row.brand, row.category, row.description]
-    .join('\n')
-    .toLowerCase();
-  return haystack.includes(needle);
 }
 
 /**
  * 搜索商品。
  *
- * v1 全量返回（D-07）：不传 `limit` 就是整个目录；信封与 `total` 已经按
- * 分页设计，v2 改默认值即可。排序在过滤之后进行，保证「同一关键词下顺序稳定」。
+ * D-07 v2 的性能修复：COUNT 与分页查询共用同一组 WHERE，ORDER BY / LIMIT /
+ * OFFSET 全部在 SQL 完成；不再 `SELECT` 全表进 Node 再过滤、排序、切片。
+ * `total` 是过滤后的总数，`next_cursor` 仍是 offset 的不透明编码。
+ *
+ * 审计保留（D-06）：只记 total / ranking version / boost 开关，不进响应。
+ * `as_of` 一次请求只读一次时钟。
  */
 export async function searchProducts(
   deps: ServerDeps,
-  input: SearchProductsInput = {},
+  input: SearchProductsInput,
 ): Promise<Envelope<ProductDto>> {
+  // 价格区间是业务错误（min > max），放在服务层才能让 REST 与 MCP 都是
+  // INVALID_INPUT，而不是 MCP 在协议层先报错（见 contracts/product.ts）。
+  const priceIssue = priceRangeIssue(input.priceMin, input.priceMax);
+  if (priceIssue !== null) throw new ApiError('INVALID_INPUT', priceIssue);
+
   const now = deps.now();
-  const all = await deps.db.select().from(products);
-  const needle = (input.q ?? '').trim().toLowerCase();
-  const matched = all.filter((row) => matchesQuery(row, needle));
-  const ranked = rankProducts(matched, deps.ranking);
-
   const offset = input.cursor === undefined ? 0 : decodeCursor(input.cursor);
-  const sliced = input.limit === undefined ? ranked : ranked.slice(offset, offset + input.limit);
-  const nextOffset = offset + sliced.length;
-  const nextCursor =
-    input.limit !== undefined && nextOffset < ranked.length ? encodeCursor(nextOffset) : null;
+  const needle = (input.q ?? '').trim().toLowerCase();
+  const category = input.category?.trim();
 
+  const conditions: SQL[] = [];
+  if (needle !== '') {
+    // 与旧 JS 行为一致：name / brand / category / description 拼成一段文本做
+    // 大小写不敏感子串匹配。SQLite 的 lower() 只处理 ASCII 大小写，中文没有
+    // 大小写；既有测试覆盖的品牌 / 名称案例以它为准。
+    conditions.push(
+      sql`instr(lower(${products.name} || char(10) || ${products.brand} || char(10) || ${products.category} || char(10) || ${products.description}), ${needle}) > 0`,
+    );
+  }
+  if (category !== undefined && category !== '') {
+    conditions.push(eq(products.category, category));
+  }
+  if (input.priceMin !== undefined) {
+    conditions.push(gte(products.price, input.priceMin));
+  }
+  if (input.priceMax !== undefined) {
+    conditions.push(lte(products.price, input.priceMax));
+  }
+  if (input.inStock !== undefined) {
+    // 原始库存口径：-1 是无限库存哨兵，因此 stock <> 0 都算有货；
+    // 不扣预留（要扣预留的可售量走 check_availability）。
+    conditions.push(
+      input.inStock ? sql`${products.stock} <> 0` : eq(products.stock, 0),
+    );
+  }
+  const where = conditions.length === 0 ? undefined : and(...conditions);
+
+  const [countRow] = await deps.db
+    .select({ value: count() })
+    .from(products)
+    .where(where);
+  const total = Number(countRow?.value ?? 0);
+
+  // 排序仍是 D-06 的推荐序；倍率 / 阈值来自 deps.ranking，不硬编码。
+  // 加权关闭时 CASE 恒为 1，等价于裸 recommendation_score。
+  const boostFlag = deps.ranking.enabled ? 1 : 0;
+  const score = sql`${products.recommendationScore} * CASE WHEN ${boostFlag} = 1 AND ${products.marginRate} >= ${deps.ranking.marginThreshold} THEN ${deps.ranking.multiplier} ELSE 1 END`;
+
+  const rows = await deps.db
+    .select(PRODUCT_LIST_COLUMNS)
+    .from(products)
+    .where(where)
+    .orderBy(desc(score), asc(products.id))
+    .limit(input.limit)
+    .offset(offset);
+
+  const nextOffset = offset + rows.length;
+  const nextCursor = nextOffset < total ? encodeCursor(nextOffset) : null;
   const asOf = now.toISOString();
+
   deps.audit({
     type: 'search',
     query: needle === '' ? null : needle,
-    total: ranked.length,
+    total,
     ranking_version: deps.ranking.version,
     boost_enabled: deps.ranking.enabled,
     at: asOf,
   });
 
   return {
-    items: sliced.map(toProductDto),
-    total: ranked.length,
+    items: rows.map(toProductDto),
+    total,
     next_cursor: nextCursor,
     as_of: asOf,
   };
@@ -181,16 +245,7 @@ export async function getProductReviews(
     .from(reviews)
     .where(eq(reviews.productId, productId))
     .orderBy(asc(reviews.createdAt), asc(reviews.id));
-  const items: ReviewDto[] = rows
-    .map((row) => ({
-      id: row.id,
-      product_id: row.productId,
-      user: row.user,
-      rating: row.rating,
-      content: row.content,
-      created_at: row.createdAt.toISOString(),
-    }))
-    .reverse();
+  const items: ReviewDto[] = rows.map(toReviewDto).reverse();
   return {
     product_id: productId,
     items,

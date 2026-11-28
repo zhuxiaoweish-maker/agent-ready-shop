@@ -2,6 +2,8 @@
 
 > 最后验证：2026-11-28，分支 `deploy/netlify`（基于 `feat/storefront-ui` @ `e6e2e86`）。
 >
+> 工具面：2026-11-28 起 MCP 为 **8 个工具**（新增只读 `get_review_summary`）。本文 §4.5 / §7.4 的实测记录若早于该变更，保留当时的 7 个并已加注；重新部署后按 8 个验收。
+>
 > **当前线上形态**：Netlify 长期部署 **https://agent-ready-shop.netlify.app**，
 > 没有过期时间。Next.js 16.4.6 由 Netlify 官方 OpenNext adapter
 > （`@netlify/plugin-nextjs` 5.16.9）运行；数据库是 Turso 单库
@@ -361,10 +363,13 @@ Production URL: https://agent-ready-shop.netlify.app
 | 收据 `GET /c/<token>/receipt` | `200`，含「模擬付款，不會真實扣款」；安全头同上 |
 | `GET /api/handoffs/<token>` | `200`，`order.status=confirmed` |
 | MCP `initialize` | `200`，`protocolVersion=2025-06-18` |
-| MCP `tools/list` | **恰好 7 个**：`search_products`、`get_product`、`check_availability`、`get_reviews`、`create_cart`、`get_cart`、`update_cart`；无成交工具 |
+| MCP `tools/list` | **恰好 8 个**（2026-11-28 起）：`search_products`、`get_product`、`check_availability`、`get_reviews`、`get_review_summary`、`create_cart`、`get_cart`、`update_cart`；无成交工具。本表实测的旧构建是 7 个，重新部署后按 8 个验收 |
 | MCP `search_products`（`q:"貓"`） | `200`，`total=62` |
 | MCP `create_cart`（P001×1） | `200`，`created_channel=agent`，`agent_discount=18`，`total=331`（`floor((249+100)×95/100)`，AI 95 折含运费） |
 
+> 工具面（2026-11-28）：MCP 工具 7 → 8，新增只读 `get_review_summary`；上表的
+> `tools/list` 行已按新工具面更新，实际线上要重新部署后才会看到第 8 个工具。
+>
 > D-28 / spec 0008（2026-11-28）：成交后的收据改在 `/c/<token>/receipt`。上表的
 > 「成交后 `GET /c/<token>`」与「收据」两行是拆分后的验收口径，重新部署后要按这两行
 > 重跑；其余各行是 2026-11-28 的线上实测（拆分前的构建，成交后仍是同一条
@@ -541,11 +546,11 @@ https://<部署域名>/api/mcp
 ```
 
 当前是 **无鉴权** 开放（`MCP_API_KEY` 未设置）。Transport 是 Streamable HTTP、
-无状态、JSON 响应；没有 session id，每个 POST 自包含。7 个工具：
+无状态、JSON 响应；没有 session id，每个 POST 自包含。8 个工具（2026-11-28 起）：
 
 ```
 search_products, get_product, check_availability, get_reviews,
-create_cart, get_cart, update_cart
+get_review_summary, create_cart, get_cart, update_cart
 ```
 
 没有成交工具（D-09）：成交只能由人打开 `handoff_url` 点一次。
@@ -572,7 +577,7 @@ curl -sS "https://<部署域名>/api/mcp" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-期望 `result.tools` 恰好 7 个，名字与上面一致。
+期望 `result.tools` 恰好 8 个，名字与上面一致。
 
 生产建议：在 Vercel 环境变量加 `MCP_API_KEY`（临时部署用 `--env` 再传一次），
 客户端认证选 Bearer 并填该 key；否则任何知道 URL 的人都能建车并占用 24h
@@ -702,7 +707,8 @@ MCP_URL="https://<name>.tmp.now/api/mcp" NODE_USE_ENV_PROXY=1 node /tmp/verify-m
 tools: check_availability,create_cart,get_cart,get_product,get_reviews,search_products,update_cart
 ```
 
-7 个工具齐全；`search_products` 传 `q:"貓"` 返回 3 个商品
+7 个工具齐全（2026-11-27 存档时点；2026-11-28 起工具面为 8 个，新增
+`get_review_summary`，重新部署后 `tools/list` 应多出它）；`search_products` 传 `q:"貓"` 返回 3 个商品
 （P026 機能優格丁、P005 貓咪餐包、P063 貓咪 95% 鮮食主食餐包），
 说明远程 MCP 与 Turso 数据链路正常。
 

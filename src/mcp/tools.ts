@@ -1,9 +1,10 @@
 /**
  * MCP 工具集（定稿，ADR 0007 / D-09）。
  *
- * 七个薄工具，与 REST 一一对应、共用同一份领域逻辑与 DTO：
+ * 八个薄工具，与 REST 一一对应、共用同一份领域逻辑与 DTO：
  *
- *   只读：search_products / get_product / check_availability / get_reviews
+ *   只读：search_products / get_product / check_availability / get_reviews /
+ *         get_review_summary
  *   写　：create_cart / get_cart / update_cart
  *
  * **刻意没有** place_order / confirm_order / pay / checkout 一类工具：
@@ -26,6 +27,7 @@ import {
   createCartArgsSchema,
   getCartArgsSchema,
   getProductArgsSchema,
+  getReviewSummaryArgsSchema,
   getReviewsArgsSchema,
   searchProductsArgsSchema,
   updateCartArgsSchema,
@@ -35,10 +37,11 @@ import type { AvailabilityResponse } from '../contracts/availability';
 import type { CartDto } from '../contracts/cart';
 import type { Envelope } from '../contracts/envelope';
 import type { ProductDto } from '../contracts/product';
-import type { ReviewsResponse } from '../contracts/review';
+import type { ReviewSummary, ReviewsResponse } from '../contracts/review';
 import { getAvailability } from '../server/availability';
 import { getProductById, getProductReviews, searchProducts } from '../server/catalog';
 import { createCart, getCart } from '../server/carts';
+import { getReviewSummary } from '../server/reviews';
 import { replaceCartItems } from '../server/cart-update';
 import type { ServerDeps } from '../server/deps';
 import type { Channel } from '../domain/pricing';
@@ -76,6 +79,7 @@ export const AGENT_TOOL_NAMES = [
   'get_product',
   'check_availability',
   'get_reviews',
+  'get_review_summary',
   'create_cart',
   'get_cart',
   'update_cart',
@@ -95,9 +99,11 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     title: '搜索商品',
     description: withPaymentNote(
       [
-        '按关键词搜索商品目录，返回本店推荐顺序的商品列表（统一信封：items / total / next_cursor / as_of）。',
+        '按关键词 / 分类 / 价格 / 有无货搜索商品目录，返回本店推荐顺序的一页商品（统一信封：items / total / next_cursor / as_of；total 是过滤后的总数）。',
+        '分页：limit 不传默认 50、上限 200；有下一页时把 next_cursor 原样传回。cursor 只对同一组条件有效，换 q / category / 价格 / inStock 时必须从第一页重来。',
+        '过滤：category 精确匹配；priceMin / priceMax 是 TWD 整数闭区间（min 不能大于 max）；inStock=true 表示 stock <> 0（含 -1 无限库存哨兵），false 表示 stock = 0，按原始库存判断、不扣预留。',
         '什么时候用：顾客在找商品、想浏览或比较候选项，或你还不知道商品 ID 时。',
-        '什么时候不要用：已经知道商品 ID 时用 get_product；只想知道能不能买到、还剩多少时用 check_availability。',
+        '什么时候不要用：已经知道商品 ID 时用 get_product；只想知道能不能买到、还剩多少（扣预留后的可售量）时用 check_availability。',
         '排序是本店的推荐顺序，不代表客观排名或第三方评测，不要向顾客宣称「最推荐」「评价最高」。',
       ].join('\n'),
     ),
@@ -151,9 +157,9 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     title: '读取商品评论',
     description: withPaymentNote(
       [
-        '读取某个商品的全部顾客评价（v1 全量返回，带 total / as_of）。',
-        '什么时候用：顾客在意口碑、评分或具体使用体验时。',
-        '什么时候不要用：不要用它推断库存或价格；没有商品 ID 时先 search_products。',
+        '读取某个商品的全部顾客评价（全量返回，带 total / as_of；本工具不分页、不截断）。',
+        '什么时候用：需要看具体评论原文、逐条核对顾客说法时。',
+        '什么时候不要用：只想快速看口碑时先用 get_review_summary（好评率 / 高频优缺点 / 精选）；不要用它推断库存或价格；没有商品 ID 时先 search_products。',
       ].join('\n'),
     ),
     inputSchema: getReviewsArgsSchema,
@@ -161,6 +167,23 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     run: async (deps, rawArgs): Promise<ReviewsResponse> => {
       const args = getReviewsArgsSchema.parse(rawArgs);
       return getProductReviews(deps, args.productId);
+    },
+  },
+  {
+    name: 'get_review_summary',
+    title: '读取评论摘要',
+    description: withPaymentNote(
+      [
+        '聚合某个商品的口碑：好评率、星级分布、高频优点 / 缺点，以及精选好评、精选差评各最多 3 条；返回与 REST `GET /api/products/[id]/reviews/summary` 同一份 JSON。',
+        '什么时候用：顾客问「口碑怎么样 / 值得买吗 / 大家常说什么」时，先用它一次拿到判断，不必逐条翻评论。',
+        '什么时候不要用：需要看某条评论原文或全部评论时用 get_reviews；不要把它当作客观评测或统计显著性——高频标签是固定关键词词典的启发式抽取（同义词、否定句、反讽可能漏判或误判），每商品也只有 2–3 条评论；不要用它推断库存或价格。',
+      ].join('\n'),
+    ),
+    inputSchema: getReviewSummaryArgsSchema,
+    annotations: READ_ONLY,
+    run: async (deps, rawArgs): Promise<ReviewSummary> => {
+      const args = getReviewSummaryArgsSchema.parse(rawArgs);
+      return getReviewSummary(deps, args.productId);
     },
   },
   {

@@ -49,14 +49,70 @@ export const productResponseSchema = z.object({
   as_of: z.iso.datetime(),
 });
 
-/** 商品搜索的查询参数（REST query string 用，未知参数忽略）。 */
-export const searchProductsQuerySchema = z.object({
-  /** 关键词；匹配 name / brand / category / description，大小写不敏感。 */
-  q: z.string().trim().max(200).optional(),
-  /** 本页条数；不传 = 全量（v1 行为）。 */
-  limit: z.coerce.number().int().min(1).max(200).optional(),
-  /** 上一页返回的 `next_cursor`；只对同一组查询条件有效。 */
-  cursor: z.string().trim().max(300).optional(),
-});
+/**
+ * 商品搜索的分页常数：REST query 与 MCP args 共用，避免两边各写一组魔术数字。
+ *
+ * D-07 v2：默认 50、上限 200。默认值只在入口 schema 补，服务层的 `limit` 是必填，
+ * 没有「不传 = 全量」的退路（旧调用方必须显式给上限）。
+ */
+export const DEFAULT_PRODUCT_LIMIT = 50;
+export const MAX_PRODUCT_LIMIT = 200;
+
+/**
+ * 价格区间校验：两端都给时，下界不能大于上界。
+ *
+ * 单一判定收在这里：REST query schema 用它做 superRefine（400 INVALID_INPUT），
+ * `searchProducts()` 服务层也再判一次。MCP 不在 args schema 里做这个校验——
+ * SDK 会在 handler 之前执行完整 schema，schema 层的业务错误会变成协议层错误，
+ * 与 REST 的 400 不一致；放服务层后 MCP 也回同一个 `{ error: INVALID_INPUT }`。
+ */
+export function priceRangeIssue(
+  priceMin: number | undefined,
+  priceMax: number | undefined,
+): string | null {
+  if (priceMin !== undefined && priceMax !== undefined && priceMin > priceMax) {
+    return 'price_min 不能大于 price_max';
+  }
+  return null;
+}
+
+/**
+ * 商品搜索的查询参数（REST query string 用，未知参数忽略）。
+ *
+ * 过滤条件之间是 AND；`category` 是精确匹配，不是模糊/前缀匹配。
+ * `in_stock` 只接受字面量 `true` / `false`：刻意不用 `z.coerce.boolean()`，
+ * 因为 `Boolean("false") === true` 会把 false 静默解成 true。
+ */
+export const searchProductsQuerySchema = z
+  .object({
+    /** 关键词；匹配 name / brand / category / description，大小写不敏感。 */
+    q: z.string().trim().max(200).optional(),
+    /** 分类精确匹配；未知分类回空结果，不是错误。 */
+    category: z.string().trim().max(100).optional(),
+    /** 价格下界（含），TWD 整数元。 */
+    price_min: z.coerce.number().int().min(0).optional(),
+    /** 价格上界（含），TWD 整数元。 */
+    price_max: z.coerce.number().int().min(0).optional(),
+    /** 有货 = stock <> 0（含 -1 无限库存哨兵）；无货 = stock = 0。不扣预留。 */
+    in_stock: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
+    /** 本页条数；默认 50、上限 200。 */
+    limit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(MAX_PRODUCT_LIMIT)
+      .default(DEFAULT_PRODUCT_LIMIT),
+    /** 上一页返回的 `next_cursor`；只对同一组查询条件有效。 */
+    cursor: z.string().trim().max(300).optional(),
+  })
+  .superRefine((value, ctx) => {
+    const issue = priceRangeIssue(value.price_min, value.price_max);
+    if (issue !== null) {
+      ctx.addIssue({ code: 'custom', message: issue, path: ['price_max'] });
+    }
+  });
 
 export type SearchProductsQuery = z.infer<typeof searchProductsQuerySchema>;

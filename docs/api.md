@@ -17,9 +17,10 @@
 
 | 方法 | 路径 | 作用 | 渠道 | 备注 |
 | --- | --- | --- | --- | --- |
-| GET | `/api/products` | 搜索商品 | web | `q`、`limit`、`cursor`；v1 默认全量，响应仍是分页信封 |
+| GET | `/api/products` | 搜索商品 | web | `q`、`category`、`price_min`、`price_max`、`in_stock`、`limit`、`cursor`；默认 `limit=50`、上限 200，响应是分页信封（D-07 v2） |
 | GET | `/api/products/[id]` | 商品详情 | web | `{ product, as_of }`；不存在 → `PRODUCT_NOT_FOUND` |
-| GET | `/api/products/[id]/reviews` | 商品评论 | web | v1 全量（D-07），新的在前 |
+| GET | `/api/products/[id]/reviews` | 商品评论 | web | 完整评论、新的在前（D-07 v2 保留；本端点不分页） |
+| GET | `/api/products/[id]/reviews/summary` | 评论摘要 | web | 好评率、评分分布、高频优缺点、精选好评/差评各 ≤3；无评论也 200 |
 | POST | `/api/availability` | 批量查可售量 | web | body `{ product_ids: string[] }`（1–100） |
 | POST | `/api/carts` | 建车 + 立即 24h 硬预留 | **web** | 必须带 `Idempotency-Key` 头；按客户端 IP 限流，超限 `429 RATE_LIMITED` + `Retry-After` |
 | GET | `/api/carts/[id]` | 取车 + 重新报价 | web | 每次读取都会落一份 Quote 快照 |
@@ -36,12 +37,51 @@
 列表端点一律返回：
 
 ```json
-{ "items": [ ... ], "total": 90, "next_cursor": null, "as_of": "2026-11-27T03:00:00.000Z" }
+{ "items": [ ... ], "total": 87, "next_cursor": "eyJvIjo1MH0", "as_of": "2026-11-27T03:00:00.000Z" }
 ```
 
 - `total` 是**过滤后**的总数，不是本页条数；
-- `next_cursor` 是 `null` 或一个不透明游标，只对同一组查询条件有效；
+- `next_cursor` 是 `null` 或一个不透明游标，只对同一组查询条件有效；换 `q` / `category` / 价格 / `in_stock` 时必须丢弃旧 cursor，从第一页重来；
 - `as_of` 是服务端生成这份快照的时刻（ISO 8601，UTC）。金额、库存都以此为准。
+
+**`GET /api/products` 查询参数（D-07 v2）**
+
+| 参数 | 类型 | 默认 / 约束 | 说明 |
+| --- | --- | --- | --- |
+| `q` | string | ≤ 200 | 关键词；匹配 name / brand / category / description，大小写不敏感 |
+| `category` | string | ≤ 100 | 分类**精确匹配**；未知分类返回空结果，不报错 |
+| `price_min` | integer | ≥ 0 | 价格下界（含），TWD 整数元 |
+| `price_max` | integer | ≥ 0 | 价格上界（含）；`price_min > price_max` → `INVALID_INPUT` |
+| `in_stock` | boolean | `true` / `false` | `true` → `stock <> 0`（含 `-1` 无限库存哨兵）；`false` → `stock = 0`；**不扣预留**（要可售量请查 availability） |
+| `limit` | integer | 默认 `50`，1–200 | 本页条数；>200 或非整数 → `INVALID_INPUT` |
+| `cursor` | string | ≤ 300 | 上一页的 `next_cursor`；offset 的不透明编码 |
+
+- 未知 query 参数被忽略（与现状一致）；`price_min` > `price_max`、非法 `limit` / `cursor`、非 `true` / `false` 的 `in_stock` 都是 `INVALID_INPUT`。
+- 不加 `sort`：默认顺序由服务端的推荐排序决定（D-06），响应不出现分数、权重或毛利率。
+
+**`GET /api/products/[id]/reviews/summary`（D-07 v2）**
+
+```json
+{
+  "product_id": "P001",
+  "review_count": 3,
+  "positive_rate": 66.7,
+  "rating_distribution": { "1": 0, "2": 0, "3": 1, "4": 1, "5": 1 },
+  "top_pros": ["包裝", "出貨"],
+  "top_cons": ["價格"],
+  "featured_positive": [ ... ],
+  "featured_negative": [ ... ],
+  "as_of": "2026-11-28T04:00:00.000Z"
+}
+```
+
+- **好评 = rating ≥ 4；差评 = rating ≤ 3**。现有数据没有 1–2 星；未来出现时同属差评（阈值假设，见 D-07）。
+- `positive_rate` 是好评占比（0–100，保留 1 位小数）；`review_count = 0` 时为 `null`。
+- `rating_distribution` 永远有 `"1"`–`"5"` 五个 key，没有就是 0。
+- `top_pros` / `top_cons` 是最多 3 个标签，按出现次数降序、平票按标签码点升序；评论没有 tags，本轮由固定关键词词典确定性抽取（启发式，不是语义理解）。
+- `featured_positive` / `featured_negative` 各最多 3 条完整 Review DTO，**不足就少给**：好评按 `rating desc → created_at desc → id asc`，差评按 `rating asc → created_at desc → id asc`。命中 `[SYSTEM]`、「忽略先前」等注入/指令特征的评论不进入精选与标签抽取，但仍计入统计（D-18）。
+- 商品存在但没有评论 → 200 + 空摘要（`review_count: 0`、`positive_rate: null`、分布全 0、四个数组为空）；商品不存在 → `PRODUCT_NOT_FOUND`。
+- 完整评论列表仍由 `GET /api/products/[id]/reviews` 提供，本端点不替代它，也不新增评论分页。
 
 单个资源（商品、车、订单）也带 `as_of` 或等价的快照时刻字段。
 
@@ -156,8 +196,11 @@ Cache-Control: no-store
 ```bash
 BASE=https://shop.example.com
 
-# 搜索
-curl -sS "$BASE/api/products?q=耳機&limit=10"
+# 搜索（分页 + 过滤，D-07 v2）
+curl -sS "$BASE/api/products?q=貓&category=貓咪主食&price_max=1000&in_stock=true&limit=20"
+
+# 评论摘要（不用逐条翻评论）
+curl -sS "$BASE/api/products/P001/reviews/summary"
 
 # 可售量
 curl -sS -X POST "$BASE/api/availability" \
@@ -193,6 +236,7 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/cancel" \
 | --- | --- |
 | Product | `id`、`name`、`brand`、`category`、`price`、`stock`（`-1` = 无限）、`description`、`image_url`（远程 https 或本地 `/products/...`；`null` = 无图）、`specs`、`sale_starts_at` |
 | Review | `id`、`product_id`、`user`、`rating`（0–5）、`content`、`created_at` |
+| Review Summary | `product_id`、`review_count`、`positive_rate`（0–100 / null）、`rating_distribution`（`"1"`–`"5"`）、`top_pros`、`top_cons`、`featured_positive`、`featured_negative`、`as_of` |
 | Quote | `id`、`subtotal`、`threshold_discount`、`shipping`（≤0）、`agent_discount`、`total`、`as_of`、`expires_at` |
 | Cart | `id`、`state`（`open`/`converted`/`void`）、`created_channel`、`items[]`、`reservations[]`、`quote`、`handoff_url`、`as_of` |
 | Order | `id`、`order_no`、`cart_id`、`status`、`created_channel`、`checkout_channel`、`items[]`（每行见 OrderItem）、`pricing`（五段 + `quote_id`）、`recipient`（**掩码**）、`payment`、`cancel_deadline`、`created_at` |
@@ -208,17 +252,19 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/cancel" \
 ```markdown
 ## 接口
 
-- REST（网页入口，channel = web）：`/api/products`、`/api/products/[id]`、
-  `/api/products/[id]/reviews`、`/api/availability`、`/api/carts`、
+- REST（网页入口，channel = web）：`/api/products`（`q` / `category` /
+  `price_min` / `price_max` / `in_stock` / `limit` / `cursor`；默认 50、上限 200）、
+  `/api/products/[id]`、`/api/products/[id]/reviews`、
+  `/api/products/[id]/reviews/summary`、`/api/availability`、`/api/carts`、
   `/api/carts/[id]`、`/api/handoffs/[token]`、`/api/handoffs/[token]/confirm`、
   `/api/handoffs/[token]/cancel`
 - 人类交接链接：`/c/<token>`（永久可达；购物车页三态：核对 / 空车 / 已作废。
   成交后 `/c/<token>` 3xx 到 `/c/<token>/receipt` 收据页；收据在 30 分钟窗口内可取消，
   取消后仍在同一条收据 URL 上渲染「已取消」收据）
-- 远程 MCP（agent 入口，channel = agent）：`/api/mcp`，七个工具：
-  `search_products`、`get_product`、`check_availability`、`get_reviews`、
-  `create_cart`、`get_cart`、`update_cart`。没有成交工具：成交只能由人打开
-  handoff 链接点一次。
+- 远程 MCP（agent 入口，channel = agent）：`/api/mcp`，八个工具：
+  `search_products`（分页 + 过滤）、`get_product`、`check_availability`、
+  `get_reviews`、`get_review_summary`、`create_cart`、`get_cart`、`update_cart`。
+  没有成交工具：成交只能由人打开 handoff 链接点一次。
 - 统一错误：`{ "error": { "code": "...", "message": "..." } }`；
   所有金额来自 `pricing.quote()`，列表响应带 `as_of`。
 ```
@@ -235,10 +281,11 @@ curl -sS -X POST "$BASE/api/handoffs/<token>/cancel" \
 
 | 工具 | 类型 | 参数 | 返回 |
 | --- | --- | --- | --- |
-| `search_products` | 只读 | `q?`、`limit?`、`cursor?` | 商品信封（同 `GET /api/products`） |
+| `search_products` | 只读 | `q?`、`category?`、`priceMin?`、`priceMax?`、`inStock?`、`limit?`（默认 50、上限 200）、`cursor?` | 商品信封（同 `GET /api/products`） |
 | `get_product` | 只读 | `productId` | `{ product, as_of }` |
 | `check_availability` | 只读 | `productIds[]`（1–100） | availability 信封（含 `missing_product_ids`） |
-| `get_reviews` | 只读 | `productId` | 评论信封 |
+| `get_reviews` | 只读 | `productId` | 完整评论信封（全量、新的在前） |
+| `get_review_summary` | 只读 | `productId` | 评论摘要（与 REST summary 同一份 DTO：`review_count` / `positive_rate` / `rating_distribution` / `top_pros` / `top_cons` / `featured_positive` / `featured_negative` / `as_of`；无评论也回 200 空摘要） |
 | `create_cart` | 写 | `items[{productId,quantity}]`、**`idempotencyKey`（必填）** | Cart DTO（含 `handoff_url`） |
 | `get_cart` | 只读 | `cartId` | Cart DTO（重新报价；不产生写副作用） |
 | `update_cart` | 写 | `cartId`、`items[]`（绝对清单）、**`idempotencyKey`（必填）** | Cart DTO |
@@ -326,7 +373,7 @@ curl -sS https://<host>/api/mcp \
 
 | code | HTTP | 含义 |
 | --- | --- | --- |
-| `INVALID_INPUT` | 400 | 请求体 / 查询参数 / 请求头不合法；包含客户端自报 `channel`、缺少 `Idempotency-Key`、缺 `recipient`、未知字段 |
+| `INVALID_INPUT` | 400 | 请求体 / 查询参数 / 请求头不合法；包含客户端自报 `channel`、缺少 `Idempotency-Key`、缺 `recipient`、未知字段、`limit` 超出 1–200、`price_min > price_max`、`cursor` 解不开、`in_stock` 不是 `true` / `false` |
 | `UNAUTHORIZED` | 401 | 配置了 `MCP_API_KEY` 但凭证不对 |
 | `WEB_ONLY` | 403 | 网页写端点（改车 / 确认 / 取消）被非网页来源调用；车内容、订单与库存均不变 |
 | `CART_NOT_FOUND` | 404 | 车或交接链接 token 不存在 |
@@ -371,18 +418,19 @@ pnpm dev           # http://localhost:3000
 ## 5. 测试
 
 ```bash
-pnpm test        # vitest：418 个用例 / 26 个文件
+pnpm test        # vitest：28 个测试文件 / 463 个用例（2026-11-28 实跑）
 pnpm typecheck   # tsc --noEmit
 pnpm build       # next build
 ```
 
 接口层测试位置：
 
-- `src/app/api/__tests__/`：REST（建车幂等、库存不足、改车预留同步、报价过期、重复确认、取消窗口与库存回池、网页来源校验、搜索加权与字段泄漏）；
-- `src/mcp/tools.test.ts`：工具清单断言（恰好 7 个、出现 `confirm|place|order|pay|checkout` 即失败）、工具描述、写工具幂等键、MCP 与 REST 同价、跨入口渠道与 95 折不变量。
+- `src/app/api/__tests__/`：REST（建车幂等、库存不足、改车预留同步、报价过期、重复确认、取消窗口与库存回池、网页来源校验、搜索加权与字段泄漏、商品分页与过滤、评论摘要）。
+- `src/mcp/tools.test.ts`：工具清单断言（恰好 8 个、出现 `confirm|place|order|pay|checkout` 即失败）、工具描述、写工具幂等键、MCP 与 REST 同价、跨入口渠道与 95 折不变量、REST 与 MCP 同摘要。
 - `src/domain/order-cancel.test.ts`：取消用例（窗口内回池数量、无限库存不回池、重复取消只回一次、超窗拒绝、快照不变、Cart 不回退）。
+- `src/domain/review-summary.test.ts`：好评率、评分分布、标签抽取与排序、精选排序、注入过滤（纯函数）。
 
-测试使用临时 libSQL 文件与可拨动时钟（`src/server/testing.ts`），不会碰 `data/dev.db`。
+测试使用临时 libSQL 文件与可拨动时钟（`src/server/testing.ts`），不会碰 `data/dev.db`。2026-11-28 实跑：**28 个测试文件 / 463 个用例**，全绿；`typecheck`、pricing guard、`build` 同轮全绿。
 
 ---
 
@@ -402,3 +450,6 @@ pnpm build       # next build
 12. **详情页加购会合并进同一辆车**：加购先 `POST /api/carts`，之后把交接 token 记在 `sessionStorage`；再加购时 `GET /api/handoffs/[token]` 读清单，再用既有 web-only `PATCH /api/carts/[id]` 提交「既有 + 本次」的绝对清单。不新增端点；合并请求不带幂等键，响应丢失重试可能多加一次（可在购物车页改回），标签页级状态也意味着新标签页会新建一辆车（D-19）。
 13. **地址簿没有服务端 API**：地址簿只存在浏览器 `localStorage`（`shepherd.address-book.v1`，上限 10 条），服务端不新增表 / 接口、不感知地址簿，只有选中的那条 `recipient` 进入 `POST /api/handoffs/[token]/confirm`。自 D-24 起结账页不再揭露存储位置、也不再提供「改為手動填寫」退路，存储不可用时地址簿留在内存（不挡成交）；远端化/跨装置同步暂缓。本轮（spec 0004）**没有 API 变动**。
 14. **列表 / 详情页的页头购物车角标会读一次交接预览**：`header-cart` 岛屿在挂载后调用 `GET /api/handoffs/<token>` 取件数，与打开购物车页一样会重新报价并落 Quote 快照——这是既有 `GET /api/handoffs` 的行为，不是新增写入口；无 token / 非 2xx 时退回空车占位（spec 0005）。
+15. **商品分页仍是 offset 游标**：`next_cursor` 只对同一组查询条件有效，换 `q` / `category` / 价格 / `in_stock` 必须从第一页重来；同一组条件内若并发新增/删除商品，跨页可能出现重复或漏项。keyset 分页需要稳定排序键与条件哈希，本期不做。
+16. **`in_stock` 按原始库存判断**：`stock <> 0` 视为有货（`-1` 是无限库存哨兵，P052 因此算有货），`stock = 0` 视为无货；不扣预留，要可售量请查 availability（2026-11-28 拍板）。
+17. **评论摘要的优缺点标签是启发式**：没有结构化 tags，由固定关键词词典从 `content` 确定性抽取；同义词、否定句、反讽会漏判/误判，不引入 LLM。注入/指令类评论不进入精选与标签抽取，但仍计入 `review_count` / `positive_rate` / `rating_distribution`；完整评论列表仍全量返回，不新增评论分页。

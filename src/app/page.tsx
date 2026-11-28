@@ -5,7 +5,11 @@ import { createServerDeps } from '../server/deps';
 import { ProductCard } from './_components/product-card';
 import { SearchIcon } from './_components/icons';
 import { StoreShell } from './_components/store-shell';
-import { buildCatalogView, CATALOG_COPY } from './_view-models/catalog';
+import {
+  buildCatalogView,
+  CATALOG_COPY,
+  HOME_CATALOG_LIMIT,
+} from './_view-models/catalog';
 
 /**
  * 商品列表页 `/`。
@@ -40,7 +44,11 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
   const now = new Date();
   const deps = createServerDeps({ now: () => now });
 
-  const products = await searchProducts(deps, { q: query });
+  // 首页显式传受控上限（200），否则会掉进搜索的默认 50 件；不新增分页 UI。
+  const products = await searchProducts(deps, {
+    q: query,
+    limit: HOME_CATALOG_LIMIT,
+  });
   const availability = await getAvailability(
     deps,
     products.items.map((product) => product.id),
