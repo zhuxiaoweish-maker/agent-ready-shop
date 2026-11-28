@@ -9,6 +9,7 @@ import type {
   HandoffVoidState,
 } from '../../_view-models/handoff';
 import { buildHandoffView, HANDOFF_COPY } from '../../_view-models/handoff';
+import { totalCartUnits } from '../../_view-models/cart-count';
 import type { HeaderCartSummary } from '../../_view-models/header-cart';
 import { AmountRows } from '../../_components/amount-rows';
 import { StoreShell } from '../../_components/store-shell';
@@ -94,7 +95,8 @@ export default async function HandoffPage({ params }: HandoffPageProps) {
   });
 
   // 頁頭購物車（spec 0005）：四態都指向同一條交接連結；件數與頁面「共 N 件」
-  // 同源（review = 車的品項行數、receipt = 訂單行數、空車 / 作廢 = 0）。
+  // 同源（D-25 修訂：總件數 Σ quantity；review = 車的數量合計、receipt = 訂單行
+  // 數量合計、空車 / 作廢 = 0）。
   const headerCart = headerCartFor(view, token);
 
   switch (view.kind) {
@@ -115,7 +117,7 @@ function headerCartFor(
   switch (view.kind) {
     case 'review':
     case 'receipt':
-      return { href: `/c/${token}`, count: view.items.length };
+      return { href: `/c/${token}`, count: totalCartUnits(view.items) };
     case 'empty_cart':
     case 'void':
       // 空車不可點、無角標（原型 §04 B1）；仍保留連結資料，未來若要開放

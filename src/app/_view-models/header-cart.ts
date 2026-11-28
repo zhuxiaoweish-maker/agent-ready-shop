@@ -6,8 +6,9 @@
  *   客戶端島 `_components/header-cart.tsx`，這裡只回答「有車 / 空車 / 未知」
  *   三態、角標顯示謂詞、aria-label 與事件 payload 校驗，因此可在 node 環境直測
  *   （倉庫沒有 DOM 測試環境）。
- * - 件數口徑與頁面「共 N 件」同源（`cart.items.length`，D-25）；本模組只決定
- *   顯示與否與文案，不碰金額、庫存或報價。
+ * - 件數口徑是「總件數」（Σ quantity，唯一實作在 `_view-models/cart-count.ts`），
+ *   與頁面「共 N 件」同源（D-25 修訂）；本模組只決定顯示與否與文案，不碰金額、
+ *   庫存或報價。
  * - 視覺（44×44、22 icon、角標 17×17 / top 6 / right 4）在元件與樣式常數裡，
  *   唯一來源是 `docs/prototypes/header-actions/header-actions.html`。
  *
@@ -19,6 +20,7 @@
  */
 
 import { HEADER_ACTIONS_COPY } from '../_components/copy';
+import { totalCartUnits, type CartQuantityLine } from './cart-count';
 
 /** sessionStorage key：只存交接 token，與詳情頁加購共用（D-19）。 */
 export const HANDOFF_TOKEN_STORAGE_KEY = 'shepherd.handoff_token';
@@ -30,7 +32,7 @@ export const CART_CHANGED_EVENT = 'shepherd:cart-changed';
 export interface HeaderCartSummary {
   /** 交接連結 `/c/<token>`；沒有獨立 `/cart` 路由（D-25）。 */
   href: string;
-  /** 品項行數；與頁面「共 N 件」同源。0 = 空車。 */
+  /** 總件數（Σ quantity）；與頁面「共 N 件」同源。0 = 空車。 */
   count: number;
 }
 
@@ -133,7 +135,7 @@ export function handoffHref(token: string): string {
 export interface CartChangedDetail {
   /** 加購後的交接 token（舊車失效重建時可能與加購前不同）。 */
   token: string;
-  /** 加購後 `cart.items.length`，與頁面「共 N 件」同源。 */
+  /** 加購後車的總件數（Σ quantity），與頁面「共 N 件」同源。 */
   count: number;
 }
 
@@ -189,19 +191,39 @@ export function readHandoffToken(
   }
 }
 
-/** 從 `GET /api/handoffs/<token>` 的 HandoffPreview 取件數；形狀不對回 null。 */
-export function readHandoffItemCount(payload: unknown): number | null {
+/**
+ * 從 `GET /api/handoffs/<token>` 的 HandoffPreview 取總件數（Σ quantity）；
+ * 形狀不對回 null，讓客戶端島保留空車佔位而不是顯示錯數字。
+ */
+export function readHandoffUnitCount(payload: unknown): number | null {
   if (typeof payload !== 'object' || payload === null) return null;
-  return readItemsLength((payload as { cart?: unknown }).cart);
+  return readItemsUnitCount((payload as { cart?: unknown }).cart);
 }
 
-/** 從 CartDto（POST / PATCH 的回應）直接取件數；形狀不對回 null。 */
-export function readCartItemCount(payload: unknown): number | null {
-  return readItemsLength(payload);
+/** 從 CartDto（POST / PATCH 的回應）直接取總件數；形狀不對回 null。 */
+export function readCartUnitCount(payload: unknown): number | null {
+  return readItemsUnitCount(payload);
 }
 
-function readItemsLength(value: unknown): number | null {
+/**
+ * items 陣列 → Σ quantity。
+ *
+ * 任何一行缺 quantity / 非正整數就整份回 null：寧可退回空車佔位，也不把
+ * 壞資料加總成一個看似正常的角標數字。
+ */
+function readItemsUnitCount(value: unknown): number | null {
   if (typeof value !== 'object' || value === null) return null;
   const items = (value as { items?: unknown }).items;
-  return Array.isArray(items) ? items.length : null;
+  if (!Array.isArray(items) || !items.every(isQuantityLine)) return null;
+  return totalCartUnits(items);
+}
+
+function isQuantityLine(value: unknown): value is CartQuantityLine {
+  if (typeof value !== 'object' || value === null) return false;
+  const quantity = (value as { quantity?: unknown }).quantity;
+  return (
+    typeof quantity === 'number' &&
+    Number.isSafeInteger(quantity) &&
+    quantity > 0
+  );
 }

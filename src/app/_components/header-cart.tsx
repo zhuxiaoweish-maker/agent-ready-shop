@@ -5,12 +5,12 @@
  *
  * 兩種資料來源：
  * - **document 頁**（購物車 / 下單 / 收據）：`serverCart` 由伺服器傳入已知的
- *   token 與件數，首屏即最終狀態；有車 → `<a href="/c/<token>">` + 角標，
+ *   token 與總件數，首屏即最終狀態；有車 → `<a href="/c/<token>">` + 角標，
  *   0 件 → 不可點的 `aria-disabled` 按鈕。不做 fetch、不監聽事件。
  * - **default 頁**（列表 / 詳情）：不傳 `serverCart`。SSR 與首帧一律渲染
  *   「未知 / 空車」佔位（無角標、不可點），掛載後才讀
  *   `sessionStorage['shepherd.handoff_token']`、`GET /api/handoffs/<token>`
- *   （cache no-store）解析件數，並監聽加購成功事件
+ *   （cache no-store）解析總件數，並監聽加購成功事件
  *   `shepherd:cart-changed` 更新。這樣首帧與 SSR 一致，不會 hydration
  *   mismatch，也不會在未 hydrate 時產生死鏈或 404。
  *
@@ -28,7 +28,7 @@ import {
   buildHeaderCartView,
   handoffHref,
   parseCartChangedDetail,
-  readHandoffItemCount,
+  readHandoffUnitCount,
   readHandoffToken,
   type HandoffTokenStorage,
   type HeaderCartState,
@@ -81,7 +81,7 @@ export function HeaderCart({ serverCart }: HeaderCartProps) {
           // 404 / 非 2xx：保留空車佔位，不造成死鏈。
           if (!response.ok) return;
           const payload: unknown = await response.json().catch(() => null);
-          const count = readHandoffItemCount(payload);
+          const count = readHandoffUnitCount(payload);
           if (cancelled || count === null || liveUpdateVersion.current > 0) return;
           setResolved(
             buildHeaderCartView({ href: handoffHref(token), count }),

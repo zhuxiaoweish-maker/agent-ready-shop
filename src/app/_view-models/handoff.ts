@@ -43,6 +43,7 @@ import type { HandoffPreview } from '../../contracts/handoff';
 import type { OrderDto } from '../../contracts/order';
 import type { ProductDto } from '../../contracts/product';
 import { formatTWD } from '../../lib/money';
+import { totalCartUnits } from './cart-count';
 import {
   buildSummary,
   buildValidity,
@@ -222,7 +223,7 @@ function buildReview(
     announce: validity.label,
     cartId: cart.id,
     title: HANDOFF_COPY.cartTitle,
-    countLabel: HANDOFF_COPY.count(cart.items.length),
+    countLabel: HANDOFF_COPY.count(totalCartUnits(cart.items)),
     itemsTitle: HANDOFF_COPY.itemsTitle,
     itemColumns: HANDOFF_COPY.itemColumns,
     items: buildReviewItems(

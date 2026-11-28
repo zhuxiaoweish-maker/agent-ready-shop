@@ -40,6 +40,7 @@ export const HANDOFF_COPY = {
   paymentDeclaration: '模擬付款，不會真實扣款',
   unitPrice: '單價',
   quantity: (value: number) => `× ${value}`,
+  /** 「共 N 件」：N 是總件數（Σ quantity），唯一口徑在 `cart-count.ts`。 */
   count: (value: number) => `共 ${value} 件`,
   announceReceipt: '已完成・此連結永久有效',
   announceCancelled: '已取消・此連結永久有效',

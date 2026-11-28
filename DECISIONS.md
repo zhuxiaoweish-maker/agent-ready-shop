@@ -472,14 +472,21 @@
 **我的假設**：本店沒有會員體系與個人中心路由（spec 0001 明列不做帳號）；也沒有獨立 `/cart` 路由——人類的購物車頁就是交接連結 `/c/<token>`。原型（`docs/prototypes/storefront/storefront-v3.html`、`docs/prototypes/checkout-v2/checkout-v2.html`）頁頭已經有會員中心與購物車 icon（含 `cart-badge`），只是實現的 `StoreShell` 刻意沒放。
 
 **我的判斷**：在共用 `StoreShell` 增加頁頭動作區，並且**先由 Open Design 產出/確認頁頭狀態原型**（AGENTS 硬規則 1/9），實現只照原型落地：
-1. **購物車 icon + 件數角標**：角標數字與頁面「共 N 件」同源（`cart.items.length`）；0 或未知時不顯示角標。`document` 頁（購物車／下單／收據）由伺服器傳入已知交接 token 與件數，icon 直接連結 `/c/<token>`；`default` 頁（列表／詳情）由客戶端島從 `sessionStorage['shepherd.handoff_token']` 解析、`GET /api/handoffs/<token>` 取件數，並監聽加購後的事件更新。
+1. **購物車 icon + 件數角標**：角標數字與頁面「共 N 件」同源，口徑是**總件數（Σ quantity）**；0 或未知時不顯示角標。`document` 頁（購物車／下單／收據）由伺服器傳入已知交接 token 與總件數，icon 直接連結 `/c/<token>`；`default` 頁（列表／詳情）由客戶端島從 `sessionStorage['shepherd.handoff_token']` 解析、`GET /api/handoffs/<token>` 取總件數，並監聽加購後的事件更新。
 2. **無車／未 hydrate**：icon 仍渲染但不可導航（`aria-disabled`）、不顯示角標，避免死鏈與 404。
 3. **會員中心 icon**：只放佔位 `<button aria-label="會員中心">`（Open Design 原型 §07 定稿：不加「即將開放」文案、不加 disabled 外觀），不新增路由、不實現功能；已知這是一個「死控件」，等帳號體系再談（風險記錄於此）。
 4. 不加分類導覽、不改搜尋 pill、不新增 `/cart` 路由；金額、庫存、報價、成交、MCP 全部不動。
 
-**取捨**：① 沒有 `/cart` 路由，購物車 icon 只能指向交接連結；沒有車時只能做不可點佔位。② 角標用「品項行數」而不是「總數量」，是為了與頁面既有「共 N 件」同源、不製造第二套口徑；若之後要改成總件數，應同時改頁面標籤。③ 會員 icon 是明確的佔位死控件，不是遺漏；aria-label 標示尚未開放。④ 頁頭 icon 的視覺（尺寸、間距、角標位置、focus/hover、390px 移動端）全部由 Open Design 原型定，實現不得自創。
+**取捨**：① 沒有 `/cart` 路由，購物車 icon 只能指向交接連結；沒有車時只能做不可點佔位。② 角標口徑最初選「品項行數」以與頁面「共 N 件」同源；2026-11-28 使用者回饋後反轉為「總件數」（見下方修訂），口徑仍只有一套。③ 會員 icon 是明確的佔位死控件，不是遺漏；aria-label 標示尚未開放。④ 頁頭 icon 的視覺（尺寸、間距、角標位置、focus/hover、390px 移動端）全部由 Open Design 原型定，實現不得自創。
 
-**我會怎麼回覆 PM**：頁頭右側補上購物車 icon 和件數角標，有車時點它回到那張交接車；個人中心 icon 先放著，等有帳號功能再做。會員 icon 現在點了不會有反應，是刻意的佔位。
+**修訂（2026-11-28，使用者回饋）**：使用者問「頭部購物車 icon 上的數字目前代表多少種商品還是多少個商品」，並要求「改為總件數」。原口徑 `cart.items.length`（品項行數）在加數量時角標不變，與一般電商直覺不符；因此：
+- 角標、購物車頁／下單頁的「共 N 件」、加購事件的 `count`、購物車 aria-label 全部改為 **Σ quantity 的總件數**；
+- 唯一實作是 `src/app/_view-models/cart-count.ts` 的 `totalCartUnits()`；頁面與客戶端島不得各自加總；
+- 事件 payload 的 `count` 由 `readCartUnitCount()` 從 CartDto 解析，解析失敗才退回本次送出清單的數量合計；
+- **視覺完全沒有改**（角標數字、尺寸、位置、字重、aria-label 句型都照原原型），只改計數口徑，因此不需要重跑 Open Design，也不改 header 原型檔案；
+- 同一商品的 3 件現在顯示 3（原為 1 行）；兩種商品各 1 件顯示 2（與原相同）。
+
+**我會怎麼回覆 PM**：頁頭右側補上購物車 icon 和件數角標，有車時點它回到那張交接車；個人中心 icon 先放著，等有帳號功能再做。會員 icon 現在點了不會有反應，是刻意的佔位。角標數字是「車裡總共幾件」（同一商品買 3 件算 3），與購物車頁的「共 N 件」同一個數字。
 
 ---
 

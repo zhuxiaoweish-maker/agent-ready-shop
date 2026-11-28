@@ -84,7 +84,7 @@ function CheckoutPageView({
     <StoreShell
       variant="document"
       announce={view.announce}
-      headerCart={{ href: `/c/${view.token}`, count: view.items.lines.length }}
+      headerCart={{ href: `/c/${view.token}`, count: view.items.unitCount }}
     >
       <div className="mb-4.5 flex flex-col items-start gap-0.5">
         <a

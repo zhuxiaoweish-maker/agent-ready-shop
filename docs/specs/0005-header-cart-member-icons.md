@@ -87,9 +87,9 @@ depends_on:
 
 ### 2. 口徑落地
 
-- 角標 = **品項行數**（與頁面「共 N 件」同源）；0 / 未知不顯示角標。
-- document 頁（購物車／下單／收據）由伺服器傳 token + 件數：review/receipt = `items.length`，empty/void = 0；首屏即最終狀態。
-- default 頁（列表／詳情）由客戶端島在掛載後讀 `sessionStorage['shepherd.handoff_token']` → `GET /api/handoffs/<token>` 取件數，並監聽加購事件；SSR 與島首幀一致（無角標、不可點），不會 hydration mismatch。
+- 角標 = **總件數（Σ quantity）**（與頁面「共 N 件」同源；唯一實作 `_view-models/cart-count.ts`，2026-11-28 口徑修訂見 §6）；0 / 未知不顯示角標。
+- document 頁（購物車／下單／收據）由伺服器傳 token + 總件數：review/receipt = 車／單商品行 `quantity` 之和，empty/void = 0；首屏即最終狀態。
+- default 頁（列表／詳情）由客戶端島在掛載後讀 `sessionStorage['shepherd.handoff_token']` → `GET /api/handoffs/<token>` 取總件數，並監聽加購事件；SSR 與島首幀一致（無角標、不可點），不會 hydration mismatch。
 - 無車：`<button aria-disabled="true" aria-label="購物車，尚無商品">`，無 href、無角標、`--mut`、無 hover，保留 44×44 與 focus 框。
 - 會員：`<button aria-label="會員中心">` 刻意佔位，無功能、無路由、不做 disabled 外觀（Open Design §07）。
 - 視覺照原型：44×44 按鈕、22 icon、gap 4、hover `--pill`、2px 深棕 focus；角標 17×17 / 4px 方形 / top 6 / right 4 / 2px 白描邊 / `tabular-nums`；document 無搜尋；header 高度/內距/字標/陰影不動。
@@ -97,7 +97,7 @@ depends_on:
 
 ### 3. 測試與 gates
 
-- `pnpm test`：**25 files / 408 tests** 全綠（較上輪 24 / 389 新增 19 個 `header-cart` 純邏輯測試）；`pnpm typecheck`、`pnpm build`、`bash scripts/check-pricing-guard.sh` 均通過（合併後 HEAD `3eebbc8` 的乾淨 worktree）。
+- `pnpm test`：**26 files / 413 tests** 全綠（本輪原 25 / 408；2026-11-28 口徑修訂新增 `cart-count` 3 個測試與 `header-cart` 1 個，見 §6）；`pnpm typecheck`、`pnpm build`、`bash scripts/check-pricing-guard.sh` 均通過（合併後 HEAD `3eebbc8` 的乾淨 worktree）。
 - 未做 DOM 測試（倉庫 node 環境）；原型未做自動化驗證（硬規則 2）。
 
 ### 4. 偏差與假設
@@ -111,5 +111,15 @@ depends_on:
 ### 5. 已知限制
 
 - default 頁為了角標會在掛載後讀一次 `GET /api/handoffs/<token>`，與打開購物車頁一樣會重新報價並落 Quote 快照（`docs/api.md` §6 #14）。
-- 會員 icon 是刻意死控件；購物車無車時不可點（D-25）。角標口徑是品項行數，不是數量合計。
+- 會員 icon 是刻意死控件；購物車無車時不可點（D-25）。角標口徑是總件數（Σ quantity），見 §6。
 - `checkout-v2` 原型 header 未同步（設計稿仍是唯一來源）。
+
+### 6. 修訂：角標改為總件數（2026-11-28）
+
+使用者驗收線上站後提問「頭部購物車 icon 上的數字目前代表的是有多少種商品、還有多少個商品」，確認後要求「改為總件數」。原口徑 `cart.items.length`（品項行數）在全站統一改為 **Σ quantity**：
+
+- 角標、購物車頁／下單頁「共 N 件」、加購事件 `count`、購物車 aria-label 全部改為總件數；唯一實作是 `src/app/_view-models/cart-count.ts` 的 `totalCartUnits()`，新增 `cart-count.test.ts` 鎖住「3 件 + 1 件 = 4」。
+- `header-cart.ts` 的網路解析更名為 `readHandoffUnitCount()` / `readCartUnitCount()`：逐行要求 `quantity` 為正整數，任一壞資料整份回 `null`，客戶端島退回空車佔位而不是顯示錯誤數字。
+- `CheckoutItemsViewModel` 新增 `unitCount`，下單頁頭直接取用；購物車頁／收據頁頭由 `totalCartUnits(view.items)` 計算。
+- **視覺未變**：角標仍是純數字，尺寸／位置／字重／aria-label 句型都照原原型；這是計數業務規則變更，不是 UI 變更，因此沒有重跑 Open Design，也未改 `docs/prototypes/header-actions/**`。
+- Gates：26 files / 413 tests、typecheck、build、pricing guard 全綠；Netlify 重新部署後同一口徑上線（例：1 行 × 3 件 → 角標 `3`、「共 3 件」；原口徑會顯示 `1`）。

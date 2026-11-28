@@ -522,7 +522,9 @@ describe('商品明细：常显、带图、没有折叠与行小计（D-22 / D-1
   it('明细不再有展开/收起：首屏就有全部行与「共 N 件」', () => {
     const view = formView();
 
-    expect(view.items.countLabel).toBe('共 3 件');
+    // 「共 N 件」= 總件數（Σ quantity）：1 + 2 + 1 = 4，不是 3 行（D-25 修訂）。
+    expect(view.items.countLabel).toBe('共 4 件');
+    expect(view.items.unitCount).toBe(4);
     expect('expandLabel' in view.items).toBe(false);
     expect('collapseLabel' in view.items).toBe(false);
     expect(view.items.lines).toHaveLength(3);
