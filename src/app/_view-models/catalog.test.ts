@@ -238,6 +238,18 @@ describe('搜索与空状态', () => {
     });
   });
 
+  it('placeholder 只提示搜尋，不再写「按 Enter 送出」（D-27）', () => {
+    const item = product({ id: 'P001' });
+    const view = viewOf([item], [availabilityFor(item)]);
+
+    expect(view.search.placeholder).toBe('搜尋商品名稱');
+    expect(view.search.placeholder).not.toMatch(/Enter/i);
+    // 文案守卫：整个 CATALOG_COPY 也不再出现「按 Enter」提示。
+    expect(
+      collectStrings(CATALOG_COPY).filter((text) => /按\s*Enter/i.test(text)),
+    ).toEqual([]);
+  });
+
   it('无结果时给出空状态与「清除搜尋」，链接回列表页', () => {
     const view = viewOf([], [], { query: '不存在' });
 

@@ -403,7 +403,16 @@ describe('可填写态：收货信息表单', () => {
     expect(view.token).toBe(TOKEN);
     expect(view.quoteId).toBe('qte_test');
     expect(view.receiptHref).toBe(`/c/${TOKEN}`);
-    expect(view.back).toEqual({ label: '← 回到購物車', href: `/c/${TOKEN}` });
+  });
+
+  it('不再有返回链接（D-26）：模型没有 back，文案表没有 backToCart', () => {
+    const view = formView();
+
+    expect(view).not.toHaveProperty('back');
+    expect(Object.keys(CHECKOUT_COPY)).not.toContain('backToCart');
+    // 文案守卫：连同箭头的整句「← 回到購物車」在文案表与模型里都是 0 笔。
+    expect(collectStrings(CHECKOUT_COPY)).not.toContain('← 回到購物車');
+    expect(collectStrings(view)).not.toContain('← 回到購物車');
   });
 
   it('报价 id 为 null（即时计算、未落库）时也如实进入模型，由提交侧省略', () => {
