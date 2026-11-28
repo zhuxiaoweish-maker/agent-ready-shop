@@ -36,7 +36,6 @@ import {
   buildValidity,
   HANDOFF_COPY,
   specLabelOf,
-  type HandoffCta,
   type HandoffSummary,
   type HandoffValidity,
 } from './handoff';
@@ -104,7 +103,6 @@ export interface CheckoutFormState {
   /** 成交成功后回同一条链接（收据态），不新增成功页。 */
   receiptHref: string;
   title: string;
-  back: HandoffCta;
   fieldsTitle: string;
   fields: CheckoutFieldViewModel[];
   items: CheckoutItemsViewModel;
@@ -199,7 +197,6 @@ const QUOTE_EXPIRED_NOTICE = '報價已過期，已為你刷新，請再確認�
 export const CHECKOUT_COPY = {
   metaTitle: '結帳｜SHEPHERD',
   title: '結帳',
-  backToCart: '← 回到購物車',
   fieldsTitle: '收貨資訊',
   fields: {
     name: {
@@ -458,7 +455,6 @@ function buildForm(
     quoteId: cart.quote.id,
     receiptHref,
     title: CHECKOUT_COPY.title,
-    back: { label: CHECKOUT_COPY.backToCart, href: receiptHref },
     fieldsTitle: CHECKOUT_COPY.fieldsTitle,
     fields: buildFields(),
     items: buildItems(cart, productsById),

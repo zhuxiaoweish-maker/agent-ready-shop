@@ -34,7 +34,7 @@ pnpm start:local
 ## 测试
 
 ```bash
-pnpm test        # Vitest：26 个文件 / 413 个用例
+pnpm test        # Vitest：26 个文件 / 415 个用例
 pnpm typecheck   # tsc --noEmit
 pnpm build       # 生产构建
 bash scripts/check-pricing-guard.sh

@@ -115,7 +115,7 @@ export const CATALOG_COPY = {
   title: '商品',
   announce: PROMO_ANNOUNCEMENT,
   searchLabel: '搜尋商品',
-  searchPlaceholder: '搜尋商品名稱，按 Enter 送出',
+  searchPlaceholder: '搜尋商品名稱',
   clearSearch: '清除搜尋',
   catalogEmpty: '目前沒有商品',
   snapshotLabel: '價格與庫存快照時間',

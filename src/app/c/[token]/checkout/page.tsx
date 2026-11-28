@@ -86,13 +86,7 @@ function CheckoutPageView({
       announce={view.announce}
       headerCart={{ href: `/c/${view.token}`, count: view.items.unitCount }}
     >
-      <div className="mb-4.5 flex flex-col items-start gap-0.5">
-        <a
-          href={view.back.href}
-          className="inline-flex min-h-tap items-center text-copy font-semibold text-cocoa underline decoration-1 underline-offset-4 transition-colors hover:text-brown-ink"
-        >
-          {view.back.label}
-        </a>
+      <div className="mb-4.5">
         <h1 className="text-title font-semibold tracking-[0.02em] text-brown-ink">
           {view.title}
         </h1>
