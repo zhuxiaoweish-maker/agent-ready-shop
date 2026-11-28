@@ -9,7 +9,7 @@
  * - 请求体只有 `{ recipient, quote_id }`。`recipient` 只可能是「地址簿里选中的
  *   那一条」，经 `buildCheckoutSubmission()` 转成契约形状；所有收件人输入只
  *   发生在地址管理 sheet 的「新增收貨地址／編輯收貨地址」表单里；
- * - 成功后 `window.location.assign('/c/<token>')` 回同一条链接看收据；
+ * - 成功后 `window.location.assign('/c/<token>/receipt')` 去独立收据页（D-28）；
  * - 失败后地址选择留在本地 state；`QUOTE_EXPIRED` 先提示、再 `router.refresh()`
  *   拿新报价与新 `quote_id`，行为与改版前一致。
  *
@@ -97,7 +97,7 @@ export function CheckoutForm({ view }: CheckoutFormProps) {
       const payload: unknown = await response.json().catch(() => null);
 
       if (response.ok) {
-        // 成交后回同一条链接（收据态），不新增成功页。
+        // 成交后去独立收据页（view.receiptHref），不新增成功页。
         window.location.assign(view.receiptHref);
         return;
       }

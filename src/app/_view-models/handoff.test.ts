@@ -24,8 +24,11 @@ import {
 } from './copy-guard.testing';
 import {
   buildHandoffView,
+  buildReceiptView,
   cancelOrderErrorMessage,
+  cartHref,
   HANDOFF_COPY,
+  receiptHref,
   updateCartErrorMessage,
 } from './handoff';
 
@@ -290,6 +293,31 @@ describe('四态判定：优先级与互斥', () => {
       voidView().kind,
     ];
     expect(new Set(kinds).size).toBe(4);
+  });
+});
+
+describe('页面 URL 与收据装配（D-28 拆页）', () => {
+  it('receiptHref：一般 token → /c/<token>/receipt（成交後導向與 3xx 共用）', () => {
+    expect(receiptHref(TOKEN)).toBe(`/c/${TOKEN}/receipt`);
+  });
+
+  it('cartHref：一般 token → /c/<token>（購物車頁、頁頭購物車與回退導向共用）', () => {
+    expect(cartHref(TOKEN)).toBe(`/c/${TOKEN}`);
+  });
+
+  it('buildReceiptView 直接由訂單建出收據態，不需要商品目錄 / 庫存查詢', () => {
+    const view = buildReceiptView(TOKEN, orderDto(), NOW);
+
+    expect(view.kind).toBe('receipt');
+    expect(view.items).toHaveLength(3);
+    expect(view.cancel.endpoint).toBe(`/api/handoffs/${TOKEN}/cancel`);
+    expect(view.summary.lines.map((line) => line.valueLabel)).toEqual([
+      'NT$2,810',
+      '-NT$100',
+      'NT$0',
+      '-NT$136',
+      'NT$2,574',
+    ]);
   });
 });
 

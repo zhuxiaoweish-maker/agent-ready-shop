@@ -35,6 +35,7 @@ import {
   buildSummary,
   buildValidity,
   HANDOFF_COPY,
+  receiptHref,
   specLabelOf,
   type HandoffSummary,
   type HandoffValidity,
@@ -100,7 +101,7 @@ export interface CheckoutFormState {
    * `null` 只可能出现在「即时计算、尚未落库」的报价上；提交侧此时省略该字段。
    */
   quoteId: string | null;
-  /** 成交成功后回同一条链接（收据态），不新增成功页。 */
+  /** 成交成功後導向收據頁 `/c/<token>/receipt`；不新增成功頁。 */
   receiptHref: string;
   title: string;
   fieldsTitle: string;
@@ -123,7 +124,7 @@ export interface CheckoutRefreshedState
   notice: string;
 }
 
-/** 车不可成交：页面层 302 回购物车页（已成交落地即收据），不渲染输入框。 */
+/** 车不可成交：页面层 302 回购物车页（已成交再由购物车页 3xx 到收据页），不渲染输入框。 */
 export interface CheckoutRejectedState {
   kind: 'rejected';
   /** 不可成交的人话原因；页面不渲染（直接跳转），但模型与测试需要它。 */
@@ -447,13 +448,12 @@ function buildForm(
   const validity = buildValidity(cart.quote, now);
   const summary = buildSummary(cart.quote, CHECKOUT_COPY.amountsTitle);
   const totalLine = summary.lines.find((line) => line.id === 'total');
-  const receiptHref = `/c/${token}`;
 
   return {
     kind: 'form',
     token,
     quoteId: cart.quote.id,
-    receiptHref,
+    receiptHref: receiptHref(token),
     title: CHECKOUT_COPY.title,
     fieldsTitle: CHECKOUT_COPY.fieldsTitle,
     fields: buildFields(),
@@ -484,7 +484,7 @@ function rejected(reason: string, token: string): CheckoutRejectedState {
  * 构建下单页三态。
  *
  * 判定顺序照 spec：车可成交 → `form`；否则 → `rejected` 并由页面层 302 回
- * `/c/<token>`（已成交同样回购物车页，落地即收据）。`refreshed_after_expiry`
+ * `/c/<token>`（已成交同样回购物车页，购物车页再 3xx 到收据页）。`refreshed_after_expiry`
  * 不参与首屏判定：它只表达「提交后拿到 QUOTE_EXPIRED」这一刻。
  *
  * token 不存在不在这里处理：那是页面层的 `notFound()`（ADR 0003 只承诺车存在
@@ -493,7 +493,7 @@ function rejected(reason: string, token: string): CheckoutRejectedState {
 export function buildCheckoutView(input: CheckoutViewModelInput): CheckoutPageState {
   const { cart, order } = input.preview;
 
-  // 已成交：回购物车页看到的就是收据（story 67 的落地方式）。
+  // 已成交：回购物车页会再 3xx 到收据页（story 67 的落地方式）。
   if (order !== null) {
     return rejected(CHECKOUT_COPY.rejected.completed, input.token);
   }
