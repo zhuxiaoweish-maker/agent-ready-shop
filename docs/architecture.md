@@ -128,7 +128,7 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 | `/` | 商品列表（URL 搜索、2 列 / 4 列网格；排序由服务端决定，页面无排序控件） | ✅ |
 | `/p/[id]` | 详情：规格、可售量 + `as_of`、全部评论、加入購物車 | ✅ |
 | `/c/[token]` | 购物车页四态（核对 / 空车 / 已作废 / 收据）：核对金额、零个资；review 态可改数量；收据商品行带下单快照图、收件信息为掩码地址卡，30 分钟窗口内可取消 | ✅ |
-| `/c/[token]/checkout` | 下单页：「← 回到購物車」在「結帳」標題上方（D-24）+ 收货地址卡（本机地址簿切换 / 管理，D-23；地址输入只在管理 sheet，无手动填写，D-24）+ 商品明细常显带图 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
+| `/c/[token]/checkout` | 下单页：無返回連結（返回靠頁頭購物車 icon，D-26）+ 收货地址卡（本机地址簿切换 / 管理，D-23；地址输入只在管理 sheet，无手动填写，D-24）+ 商品明细常显带图 + 金额摘要 + 確認付款；车不可成交时重定向回购物车页 | ✅ |
 | `/api/**` | REST + MCP（含建车 / 改车限流、改车 web-only、取消端点） | ✅ |
 
 交接链路拆成两步（D-11）：核对要慢、成交要快，不放在同一页；个资只出现在 `/checkout`，永久链接承诺仍只挂在 `/c/[token]` 上。地址簿只存在浏览器（D-23）：不新增服务端表或接口，只有被选中的那条 Recipient 随 confirm 提交；自 D-24 起页面不再揭露存储位置、也不再提供「改為手動填寫」退路，存储不可用时地址簿留在内存（不挡成交），远端化/跨装置同步暂缓。
@@ -182,7 +182,7 @@ subtotal = thresholdDiscount + shipping + agentDiscount + total
 
 MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被函数时长限制约束，所以 README 必须给「一条指令本地启动」的兜底路径。
 
-## 12. 测试策略（已落地 413 个）
+## 12. 测试策略（已落地 415 个）
 
 | 层 | 覆盖 | 数量级 |
 |---|---|---|
@@ -194,7 +194,7 @@ MCP 必须跑在 Node runtime（不能 Edge）；serverless 上长连接会被�
 
 CI 显式包含「跨入口同價」步骤（`.github/workflows/ci.yml` 第二步，`pnpm vitest run src/mcp/tools.test.ts src/domain/pricing.test.ts`）：同一辆车分别经 MCP `get_cart` 与 REST `GET /api/carts/[id]` 读取，五个金额字段逐一相等，证明价格只有 `src/domain/pricing.ts` 一份实现、网页与 agent 接口共用它。
 
-本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；頁頭輪次另加 `src/app/_view-models/header-cart.test.ts`（角標顯示/隱藏、aria-label、事件 payload、token 儲存讀取）；件數口徑修訂再補 `src/app/_view-models/cart-count.test.ts`（Σ quantity 的唯一實作）並在 handoff / checkout 測試鎖住「共 4 件」錨點；既有金额锚点未变。
+本轮新增的覆盖集中在 `src/lib/address-book*.test.ts`（增删改 / 默认 / 上限 10 / 损坏存储 / SSR）与 `src/app/_view-models/checkout.test.ts`（明细带图、地址卡与提交谓词、四字段长度、地址簿文案与 toast）；頁頭輪次另加 `src/app/_view-models/header-cart.test.ts`（角標顯示/隱藏、aria-label、事件 payload、token 儲存讀取）；件數口徑修訂再補 `src/app/_view-models/cart-count.test.ts`（Σ quantity 的唯一實作）並在 handoff / checkout 測試鎖住「共 4 件」錨點；第四輪回饋再補 `checkout.test.ts` 的「無 `back`／無返回連結文案」守衛，與 `catalog.test.ts` 的 placeholder 等於「搜尋商品名稱」及「按 Enter」0 筆斷言；既有金额锚点未变。
 
 ## 13. 与决策的映射
 
