@@ -27,7 +27,7 @@ import { MemberIcon, SearchIcon } from './icons';
  * - document：会员 → 购物车（单据页刻意不放搜寻，见原型 §04）；
  * - 会员是占位 `<button>`：无点击行为、无路由、不做禁用灰（D-25 的已知死控件）；
  * - 购物车是 `header-cart` 客户端岛：document 页由 `headerCart` 传入已知
- *   token + 件数，default 页不传，由岛在挂载后读 sessionStorage 解析。
+ *   token + 總件數，default 页不传，由岛在挂载后读 sessionStorage 解析。
  *
  * 仍然刻意没有的东西：分类导航（没有对应路由，加了就是死链）、独立 `/cart`
  * 路由与会员功能。

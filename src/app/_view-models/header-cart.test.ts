@@ -19,8 +19,8 @@ import {
   buildHeaderCartView,
   handoffHref,
   parseCartChangedDetail,
-  readCartItemCount,
-  readHandoffItemCount,
+  readCartUnitCount,
+  readHandoffUnitCount,
   readHandoffToken,
   shouldShowCartBadge,
   type HandoffTokenStorage,
@@ -128,33 +128,53 @@ describe('parseCartChangedDetail()：加購事件 payload 容錯', () => {
   });
 });
 
-describe('readHandoffItemCount()：HandoffPreview → 件數', () => {
-  it('取 cart.items.length', () => {
+describe('readHandoffUnitCount()：HandoffPreview → 總件數', () => {
+  it('Σ quantity，不是品項行數：行數 2 但件數 3+1=4', () => {
     expect(
-      readHandoffItemCount({
-        cart: { items: [{ product_id: 'P001' }, { product_id: 'P002' }] },
+      readHandoffUnitCount({
+        cart: {
+          items: [
+            { product_id: 'P001', quantity: 3 },
+            { product_id: 'P002', quantity: 1 },
+          ],
+        },
       }),
-    ).toBe(2);
-    expect(readHandoffItemCount({ cart: { items: [] } })).toBe(0);
+    ).toBe(4);
+    expect(readHandoffUnitCount({ cart: { items: [] } })).toBe(0);
   });
 
   it('形狀不對回 null（客戶端島保留空車佔位）', () => {
-    expect(readHandoffItemCount(null)).toBeNull();
-    expect(readHandoffItemCount({})).toBeNull();
-    expect(readHandoffItemCount({ cart: null })).toBeNull();
-    expect(readHandoffItemCount({ cart: { items: 'x' } })).toBeNull();
+    expect(readHandoffUnitCount(null)).toBeNull();
+    expect(readHandoffUnitCount({})).toBeNull();
+    expect(readHandoffUnitCount({ cart: null })).toBeNull();
+    expect(readHandoffUnitCount({ cart: { items: 'x' } })).toBeNull();
+  });
+
+  it('任一行的 quantity 不是正整數就整份回 null，不把壞資料加總成角標', () => {
+    const invalidQuantityRows: unknown[] = [
+      { product_id: 'P001' }, // 缺 quantity
+      { product_id: 'P001', quantity: 0 },
+      { product_id: 'P001', quantity: -1 },
+      { product_id: 'P001', quantity: 1.5 },
+      { product_id: 'P001', quantity: '2' },
+    ];
+    for (const row of invalidQuantityRows) {
+      expect(readHandoffUnitCount({ cart: { items: [row] } })).toBeNull();
+    }
   });
 });
 
-describe('readCartItemCount()：CartDto → 件數（POST / PATCH 回應）', () => {
-  it('CartDto 的 items 直接在頂層', () => {
-    expect(readCartItemCount({ items: [{ product_id: 'P001' }] })).toBe(1);
-    expect(readCartItemCount({ items: [] })).toBe(0);
+describe('readCartUnitCount()：CartDto → 總件數（POST / PATCH 回應）', () => {
+  it('CartDto 的 items 直接在頂層，取 Σ quantity', () => {
+    expect(
+      readCartUnitCount({ items: [{ quantity: 2 }, { quantity: 3 }] }),
+    ).toBe(5);
+    expect(readCartUnitCount({ items: [] })).toBe(0);
   });
 
   it('preview 形狀或非物件回 null', () => {
-    expect(readCartItemCount({ cart: { items: [] } })).toBeNull();
-    expect(readCartItemCount(null)).toBeNull();
+    expect(readCartUnitCount({ cart: { items: [] } })).toBeNull();
+    expect(readCartUnitCount(null)).toBeNull();
   });
 });
 

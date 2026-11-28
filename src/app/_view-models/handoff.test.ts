@@ -315,7 +315,8 @@ describe('可核对态：商品行与五段金额', () => {
       unitPriceLabel: 'NT$420',
       quantityLabel: '× 2',
     });
-    expect(view.countLabel).toBe('共 3 件');
+    // 「共 N 件」= 總件數（Σ quantity）：1 + 2 + 1 = 4，不是 3 行（D-25 修訂）。
+    expect(view.countLabel).toBe('共 4 件');
   });
 
   it('购物车行带商品目录的 imageUrl；无图商品保留品类文字作占位（D-21 成交前实时图）', () => {

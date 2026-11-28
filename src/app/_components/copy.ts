@@ -41,6 +41,6 @@ export const HEADER_ACTIONS_COPY = {
   memberAriaLabel: '會員中心',
   /** 空車 / 未解析：購物車不可點，仍保留 44×44 可聚焦區。 */
   emptyCartAriaLabel: '購物車，尚無商品',
-  /** 有車：件數與頁面「共 N 件」同源（`cart.items.length`）。 */
+  /** 有車：總件數（Σ quantity），與頁面「共 N 件」同源。 */
   cartAriaLabel: (count: number) => `購物車，共 ${count} 件商品`,
 } as const;

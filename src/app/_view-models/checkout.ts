@@ -30,6 +30,7 @@ import type { RecipientDto } from '../../contracts/recipient';
 import { RECIPIENT_MAX_LENGTHS } from '../../contracts/recipient';
 import type { AddressBook, AddressBookEntry } from '../../lib/address-book';
 import { formatTWD } from '../../lib/money';
+import { totalCartUnits } from './cart-count';
 import {
   buildSummary,
   buildValidity,
@@ -73,8 +74,10 @@ export interface CheckoutItemViewModel {
 
 export interface CheckoutItemsViewModel {
   title: string;
-  /** 「共 3 件」：明细常显时仍保留的计数。 */
+  /** 「共 4 件」：N 是總件數（Σ quantity），不是行數（D-25 修訂）。 */
   countLabel: string;
+  /** 總件數（Σ quantity）；頁頭購物車角標與 `countLabel` 同源。 */
+  unitCount: number;
   /** 行内「單價」「數量」两个小标签（不显示行小计，D-16）。 */
   columns: { unitPrice: string; quantity: string };
   lines: CheckoutItemViewModel[];
@@ -414,9 +417,11 @@ function buildItems(
   cart: HandoffPreview['cart'],
   productsById: ReadonlyMap<string, ProductDto>,
 ): CheckoutItemsViewModel {
+  const unitCount = totalCartUnits(cart.items);
   return {
     title: CHECKOUT_COPY.itemsTitle,
-    countLabel: CHECKOUT_COPY.count(cart.items.length),
+    countLabel: CHECKOUT_COPY.count(unitCount),
+    unitCount,
     columns: CHECKOUT_COPY.itemColumns,
     lines: cart.items.map((item) => {
       const product = productsById.get(item.product_id);

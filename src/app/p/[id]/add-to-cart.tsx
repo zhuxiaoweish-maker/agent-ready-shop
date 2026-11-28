@@ -14,7 +14,7 @@
  *   忘掉它并静默新建一辆；其它失败保留当前车、给人话，按钮可重试；
  * - 单件商品在车里的总数量上限 10（与「单次最多 10 件」同一口径）；到上限时
  *   不发请求，明确告知「数量没有变更」；
- * - 加购成功后派发 `shepherd:cart-changed`（detail = 交接 token + 品项行数），
+ * - 加购成功后派发 `shepherd:cart-changed`（detail = 交接 token + 車的總件數），
  *   页头购物车岛据此即时更新角标；事件不是资料源，派发失败不影响加购；
  * - `Idempotency-Key` 只在建车时使用，且**建车成功后轮换**：双击/失败重试复用
  *   同一把钥匙（不会建出两辆车），旧车失效后再建车用新钥匙（不会拿回旧车）。
@@ -44,7 +44,7 @@ import {
 import {
   CART_CHANGED_EVENT,
   HANDOFF_TOKEN_STORAGE_KEY,
-  readCartItemCount,
+  readCartUnitCount,
   type CartChangedDetail,
 } from '../../_view-models/header-cart';
 
@@ -259,10 +259,11 @@ export function AddToCart({
       handoffUrl === null
         ? token
         : (tokenFromHandoffUrl(handoffUrl) ?? token);
-    // 頁頭角標口徑是「品項行數」（cart.items.length），不是數量合計；
-    // PATCH 回應是 CartDto，解析不到時退回本次送出的絕對清單行數。
-    const itemCount = readCartItemCount(patchPayload) ?? merged.items.length;
-    announceCartChanged(nextToken, itemCount);
+    // 頁頭角標口徑是「總件數」（Σ quantity，D-25 修訂），不是行數；
+    // PATCH 回應是 CartDto，解析不到時退回本次送出的絕對清單數量合計。
+    const unitCount =
+      readCartUnitCount(patchPayload) ?? merged.totalQuantity;
+    announceCartChanged(nextToken, unitCount);
     return {
       kind: 'added',
       notice: cartNotice(nextToken, merged.totalQuantity, merged.capped),
@@ -295,8 +296,8 @@ export function AddToCart({
       return { kind: 'failed' };
     }
 
-    // 新建的车只有本次这一行；响应解析不到时按 1 行处理。
-    announceCartChanged(token, readCartItemCount(payload) ?? 1);
+    // 新建的车只有本次这一行；响应解析不到时按本次加入的件数处理。
+    announceCartChanged(token, readCartUnitCount(payload) ?? amount);
     // 建车成功后轮换幂等键：旧车失效后再建车不会拿回同一辆。
     setIdempotencyKey(crypto.randomUUID());
     return { kind: 'created', token, notice: cartNotice(token, amount, false) };
